@@ -1,5 +1,5 @@
-const BUILD_TS='2026-11-30 14:31 IST'; // release build date (IST)
-const APP_VERSION=1828;
+const BUILD_TS='2026-11-30 15:21 IST'; // release build date (IST)
+const APP_VERSION=1829;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8636,7 +8636,7 @@ async function loadProfitLockStatus(){
   if(j.ruleReplay)acceptRuleReplay(j.ruleReplay);
   const bySym=new Map();
   for(const p of j.positions){if(p&&p.sym)bySym.set(normSym(p.sym),p);}
-  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),lossBudget:j.lossBudget||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},lossBudget:j.lossBudget||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
   const funding=document.getElementById('fLossFunding');if(funding&&!lossFundingDirty&&document.activeElement!==funding&&Number.isFinite(j.lossBudget?.fundingShare))funding.value=+(j.lossBudget.fundingShare*100).toFixed(2);
   const ob=j.openingBasis&&typeof j.openingBasis==='object'?j.openingBasis:{},day=j.openingBasisDay||null,next={};
   for(const [s,v] of Object.entries(ob))if(v&&v.price>0)next[normSym(s)]=Number(v.price);
@@ -8689,7 +8689,8 @@ function profitLockFor(sym){
 }
 function bracketLearningStatusText(){
   const b=PROFIT_LOCK_STATUS.bracket,l=b?.learning;
-  if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'Adaptive distances: awaiting fresh helper status';
+  if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'ATR 5m rebound ratchet · awaiting fresh helper status';
+  if(l.retired||l.disabled)return 'ATR 5m rebound ratchet · Profit hold (-0.25% floor to 15:20)'+(b.positionMonitor?.error?' | position sync retry pending':'');
   const mode=l.adaptiveMode==='validated-live'?'validated and active':'collecting evidence';
   const loss=b.lossLearning,lossText=loss?' | Loss cutoff: '+(loss.mode==='blocked'?'paused':('−'+loss.cutoffPct+'%, '+(loss.mode==='validated-live'?'learned':'collecting')+' ('+Math.min(40,loss.ready||0)+'/40 decisions ready)')):'';
   return 'Adaptive distances: '+mode+' | '+Math.min(40,l.ready||0)+'/40 observations ready'+(l.busy?' | learning in progress':'')+(l.error?' | learning retry pending':'')+(b.positionMonitor?.error?' | position sync retry pending':'')+lossText;
@@ -10052,13 +10053,14 @@ function buildOpenPositionsPanel(query=''){
     const tvDetail=floorModel()==='TV_SCREENER'?tvScreenerDetail({symbol:pos.symbol}):null;
     const radarScore=tvDetail?Number(tvDetail.ratingsPassedCount):btstScoreOf(pos.symbol);
     const radarRank=btstRankOf(pos.symbol);
+    const outlook=PROFIT_LOCK_STATUS?.positionOutlook?.[normSym(pos.symbol)]||null;
     rows.push({
       sym:pos.symbol,qty,avg,ltp,pnlPct,pnlRs,capital,daysHeld,targetPrice,stopPrice,tapeStopPrice,
       afterCostFloor,targetPct,tapePolicy,
       signal:tapePolicy.signal,signalSort:tapePolicy.signalSort,
       flow:Number.isFinite(tapePolicy.flowPct)?+tapePolicy.flowPct.toFixed(2):null,
       baseQty,
-      score:radarScore,rank:radarRank,tvDetail,
+      score:radarScore,rank:radarRank,tvDetail,outlook,outlookPts:outlook?.pts??-99,
       vwapGap:useVwapGap?avwapGapOf(pos.symbol):null,
       setup:scannerRow?.setup||'',
       dayPct:Number.isFinite(tapePolicy.price)&&tapePolicy.open>0
@@ -10203,14 +10205,60 @@ function buildOpenPositionsPanel(query=''){
           return `<div style="display:inline-flex;align-items:center;gap:4px">${badge}${rk}</div>`;
         },
         clrFn:()=>'var(--t1)'}
-      :{key:'score',label:'Model Score',align:'right',bold:true,
+      :{key:'score',label:'Model Scores',align:'right',bold:true,
         fmt:(v,row)=>{
-          if(Number.isFinite(v))return `${modelScoreCell(v)}<span style="font-size:11px;color:var(--t3)"> #${row.rank??'\u2014'}</span>`;
-          const why=btstRanking()?.src?.watchlist?.[normSym(row.sym)]?.reason||'';
-          const shortTag=/price band/i.test(why)?'5% band':/rupee volume/i.test(why)?'1m vol <4L':/Flat \/ circuit/i.test(why)?'flat 1m':/5-day prior/i.test(why)?'loading 5d':/Scanning/i.test(why)?'scanning':/turnover/i.test(why)?'turn <5Cr':'—';
-          return `<span style="font-size:11px;color:var(--t3)" title="${escHtml(why||'No current model score')}">${escHtml(shortTag)}</span>`;
+          const o=row.outlook;
+          let top='';
+          if(Number.isFinite(v)){
+            top=`${modelScoreCell(v)}<span style="font-size:11px;color:var(--t3)"> #${row.rank??'\u2014'}</span>`;
+          }else{
+            const why=btstRanking()?.src?.watchlist?.[normSym(row.sym)]?.reason||'';
+            const dayM=/Day move\s+([+-]?\d+(?:\.\d+)?%)/i.exec(why);
+            const rngM=/Day range position\s+(\d+%)/i.exec(why);
+            const shortTag=/Below session VWAP/i.test(why)?'< VWAP'
+              :dayM?('day '+dayM[1])
+              :rngM?('rng '+rngM[1])
+              :/Thin recent tape/i.test(why)?'thin 5m'
+              :/price band/i.test(why)?'5% band'
+              :/rupee volume/i.test(why)?'1m <4L'
+              :/Flat \/ circuit/i.test(why)?'flat 1m'
+              :/5-day prior/i.test(why)?'loading 5d'
+              :/Scanning/i.test(why)?'scanning'
+              :/turnover/i.test(why)?'turn <5Cr'
+              :'—';
+            top=`<span style="font-size:11px;color:var(--t3)" title="${escHtml(why||'Not in active model shortlist')}">${escHtml(shortTag)}</span>`;
+          }
+          const parts=[];
+          if(o&&Number.isFinite(o.mrmrScore)){
+            const mc=o.mrmrScore>=65?'var(--green)':o.mrmrScore<45?'var(--red)':'var(--amber)';
+            parts.push(`<span style="color:${mc}" title="Live Original mRMR score (0–100, >=65 strong)">mRMR ${Math.round(o.mrmrScore)}</span>`);
+          }
+          if(o&&Number.isFinite(o.mtfPassed)){
+            const tc=o.mtfPassed>=9?'var(--green)':o.mtfPassed<=4?'var(--red)':'var(--amber)';
+            parts.push(`<span style="color:${tc}" title="Live MTF Screener Buy/Strong Buy ratings (out of 12)">MTF ${o.mtfPassed}/12</span>`);
+          }
+          const sub=parts.length?`<div style="font-size:10px;font-weight:600;margin-top:2px;white-space:nowrap">${parts.join('<span style="color:var(--t3)"> · </span>')}</div>`:'';
+          return top+sub;
         },
         clrFn:()=>'var(--t1)'},
+    {key:'outlookPts',label:'Outlook',align:'left',bold:true,
+      fmt:(v,row)=>{
+        const o=row.outlook;
+        if(!o)return '<span style="color:var(--t3);font-size:11px">—</span>';
+        const bg=o.tone==='green'?'rgba(16,185,129,.16)':o.tone==='red'?'rgba(239,68,68,.16)':'rgba(245,158,11,.16)';
+        const fg=o.tone==='green'?'var(--green)':o.tone==='red'?'var(--red)':'var(--amber)';
+        const tipLines=[
+          `${o.label} (score ${o.pts>=0?'+':''}${o.pts})`,
+          ...(Array.isArray(o.reasons)?o.reasons:[]),
+          o.ret5d!=null||o.ret20d!=null?`Trend: 5d ${o.ret5d!=null?(o.ret5d>=0?'+':'')+o.ret5d+'%':'—'} · 20d ${o.ret20d!=null?(o.ret20d>=0?'+':'')+o.ret20d+'%':'—'}`:null,
+          o.be!=null?`Breakeven: ₹${o.be.toFixed(2)} (${o.aboveBe?'cleared':('+'+o.toBePct+'% away')})`:null,
+          o.mrmrScore!=null?`mRMR: ${o.mrmrScore}${o.mrmrTier?' (Tier '+o.mrmrTier+')':''}`:null,
+          o.mtfPassed!=null?`MTF Screener: ${o.mtfPassed}/12 Buy`:null,
+          o.markovScore!=null?`Markov Ensemble: ${o.markovScore}`:null
+        ].filter(Boolean).join('\n');
+        return `<div title="${escHtml(tipLines)}" style="white-space:nowrap"><span style="display:inline-block;padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-size:10px;font-weight:800;letter-spacing:.03em">${escHtml(o.label)}</span><div style="font-size:10px;color:var(--t3);font-weight:500;margin-top:2px">${escHtml(o.sub||'')}</div></div>`;
+      },
+      clrFn:()=>'var(--t1)'},
     {key:'dayPct',label:'Day %',align:'right',fmt:fPerf,clrFn:()=>'var(--t2)'},
 
   ];
