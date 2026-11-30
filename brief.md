@@ -1,10 +1,11 @@
-# Active Task: Deployed v1827 / Operational
+# Active Task: Deployed v1828 / Operational
 
-Rocket Scanner v1827 deployed at 2026-11-27 17:14 IST. System operational and in sync with origin/master.
+Rocket Scanner v1828 deployed at 2026-11-30 14:31 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1828:** Upgrade 3-Wave (WAVE3_1M & WAVE3_1SLOT) to Tight Base Breakout (v2) with strict liquidity and exact-bar guards
 - **v1827:** Switch profit hold to -0.25% floor with no minute timer (15:20 cap) and add WAVE3_1SLOT (3-Wave 1-Slot) to dropdown and Compare
 - **v1826:** Decouple local ATR stop from GTT 0.26% gap, remove downward re-anchor, enforce profitProtected IOC breakeven floor, and align backup GTT with frozen MLoT floor
 - **v1825:** Align MLoT Weighted % with rupee-proceeds weighting (matching Avoided %, no zero-day harmonic collapse)

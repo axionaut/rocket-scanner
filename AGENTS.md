@@ -167,5 +167,11 @@
 - Live and Compare paper exits read the evolving **completed-prior-sessions pre-reversal `p75` peak delay** (`MLOT_HISTORY.getCompletedPeakDelayMin()`, never hardcoded; requires >= 3 completed sessions). Auto `Target + %` (`MLOT_HISTORY.getWeightedMedian()`) also uses completed prior sessions only.
 - On profitable trailing stops only (`stop >= breakeven`), crossing the tracked local ATR stop starts a profit hold (no arbitrary minute timer, capped at `15:20` IST) with a frozen hard **`-0.25%` protective floor** (`max(breakeven, SL * 0.9975)`). The local ATR stop uses pure 5m ATR14 down to 1 exchange tick (decoupled from Zerodha's `0.26%` GTT gap, which applies only to broker GTT placement) and is strictly upward-only (never lowered on crossings, top-ups, or GTT cleanup). A new high clears the hold and resumes trailing; hitting the `-0.25%` floor or `15:20` triggers a `profitProtected` IOC sell floored at recomputed fee-inclusive `beUp` (zero `LOSS_BUDGET` use; a fill between the floor and `beUp` is allowed). New backup GTTs sit at `max(beUp, SL * 0.9975)` when the broker gap permits, while preserving any higher existing confirmed GTT (noted in the UI tooltip). Trigger price source (`LTP` vs `best bid`) stays open for causal testing on recorded quotes. Loss-bearing stops are unaffected.
 
+## 3-Wave Tight Base Breakout (v2) - owner, 30 November 2026
+
+- Upgrades both `WAVE3_1M` and `WAVE3_1SLOT` under policy `wave3-1m-tight-bo-v2` (rejecting legacy `wave3-1m-cash-v1` dip-catching snapshots) to a single unified controlled-strength breakout formula across all 3 waves (`09:20`, `10:30`, `13:00`): `+z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv)` computed across stocks passing `close > session_vwap`, `day_ret` in `[+0.3%, +5.0%]`, and `day_pos >= 0.70` (top 30% of intraday range; requires `>= 10` qualifying stocks so weak-breadth days stay flat).
+- Strict liquidity and signal freshness guards are mandatory: 5-day **median** daily turnover `>= ₹5 Cr` (replacing mean), signal bar rupee volume `>= ₹4L`, `>= 3` of the last 5 completed 1-minute bars `>= ₹1.5L`, and exact wave signal-minute scan freshness (`_lastDoneKey === key && feat.barKey === barKey`) during active wave windows (preempting stale pre-wave scans). Shared `rs-atr5m-rebound-ratchet-v2` + `-0.25%` frozen profit hold to `15:20` remains unchanged.
+
+
 
 
