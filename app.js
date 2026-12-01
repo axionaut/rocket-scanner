@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-01 13:16 IST'; // release build date (IST)
-const APP_VERSION=1835;
+const BUILD_TS='2026-12-01 13:36 IST'; // release build date (IST)
+const APP_VERSION=1836;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -16982,6 +16982,12 @@ async function loadModelComparison(force=false){
   try{
     const d=await readHelperResponse('/api/model-comparison',{timeout:10000});
     _mcState.data=d;_mcState.error=d?.error||null;_mcState.loadedAt=Date.now();
+    if(force||!_mcState.regime||Date.now()-(_mcState.regimeAt||0)>30000){
+      try{
+        const rt=await readHelperResponse('/api/model-comparison/regime-telemetry?limit=200',{timeout:6000});
+        if(rt&&rt.ok){_mcState.regime=rt;_mcState.regimeAt=Date.now();}
+      }catch(_){}
+    }
   }catch(e){
     _mcState.error=e?.message||'Helper unavailable — start Rocket Scanner.bat';
   }finally{
@@ -17003,6 +17009,78 @@ async function resetModelComparison(){
   }catch(e){
     showToast('Could not reset baseline: '+escHtml(e?.message||'unknown error'),5000,true);
   }
+}
+function renderRegimeTelemetryPanel(cols){
+  const rt=_mcState.regime;
+  const rows=Array.isArray(rt?.rows)?rt.rows:[];
+  const byDay=new Map();
+  for(const r of rows){
+    if(!r?.day)continue;
+    let d=byDay.get(r.day);
+    if(!d){d={day:r.day,first:r,last:r,slots:[]};byDay.set(r.day,d);}
+    if(!d.first||String(r.slot)<String(d.first.slot))d.first=r;
+    if(!d.last||String(r.slot)>=String(d.last.slot))d.last=r;
+    d.slots.push(r);
+  }
+  const days=[...byDay.values()];
+  const readyPct=Math.min(100,Math.round((days.length/15)*100));
+  const readyColor=days.length>=15?'var(--green)':'var(--amber)';
+  const buckets=[
+    {id:'UP',label:'Broad Up (>60% > open)',test:b=>b!=null&&b>60,days:[]},
+    {id:'CHOP',label:'Mixed / Chop (40–60%)',test:b=>b!=null&&b>=40&&b<=60,days:[]},
+    {id:'DOWN',label:'Broad Down (<40% > open)',test:b=>b!=null&&b<40,days:[]},
+  ];
+  for(const d of days){
+    const breadth=Number(d.first?.regime?.pctAboveOpen);
+    const bk=buckets.find(b=>b.test(Number.isFinite(breadth)?breadth:null));
+    if(bk)bk.days.push(d);
+  }
+  const modelIds=cols.map(c=>c.id);
+  const shortOf=id=>(cols.find(c=>c.id===id)?.shortName||id);
+  const bucketRows=buckets.map(bk=>{
+    if(!bk.days.length){
+      return `<tr><td><b>${escHtml(bk.label)}</b></td><td class="mc-muted">0</td>${modelIds.map(()=>'<td class="mc-muted">—</td>').join('')}<td class="mc-muted">Awaiting sessions</td></tr>`;
+    }
+    let bestId=null,bestScore=-Infinity,bestNet=-Infinity;
+    const cells=modelIds.map(id=>{
+      const nets=[],rodcs=[];
+      for(const d of bk.days){
+        const m=d.last?.models?.[id];
+        if(!m)continue;
+        if(Number.isFinite(Number(m.dailyNet)))nets.push(Number(m.dailyNet));
+        if(m.rodcPct!=null&&Number.isFinite(Number(m.rodcPct)))rodcs.push(Number(m.rodcPct));
+      }
+      if(!nets.length)return '<td class="mc-muted">—</td>';
+      const avgNet=nets.reduce((a,b)=>a+b,0)/nets.length;
+      const avgRodc=rodcs.length?(rodcs.reduce((a,b)=>a+b,0)/rodcs.length):null;
+      const score=avgRodc!=null?avgRodc:(avgNet/1e5);
+      if(score>bestScore||(score===bestScore&&avgNet>bestNet)){bestScore=score;bestNet=avgNet;bestId=id;}
+      return `<td><span style="color:${mcPnlColor(avgRodc??avgNet)};font-weight:700">${avgRodc!=null?mcFmtPct(avgRodc,true):mcFmtRs(avgNet,true)}</span><span class="mc-subline">${mcFmtRs(avgNet,true)}/d</span></td>`;
+    });
+    const winTxt=bestId?`<span style="color:var(--green);font-weight:700">${escHtml(shortOf(bestId))}</span>`:'<span class="mc-muted">—</span>';
+    return `<tr><td><b>${escHtml(bk.label)}</b></td><td><b>${bk.days.length}</b></td>${cells.join('')}<td>${winTxt}</td></tr>`;
+  }).join('');
+
+  const recentRows=rows.slice(-10).reverse().map(r=>{
+    const rg=r.regime||{};
+    let topId=null,topRodc=-Infinity,topNet=-Infinity;
+    for(const [id,m] of Object.entries(r.models||{})){
+      const rodc=m?.rodcPct!=null&&Number.isFinite(Number(m.rodcPct))?Number(m.rodcPct):null;
+      const net=Number(m?.dailyNet||0);
+      const sc=rodc!=null?rodc:(net/1e5);
+      if(sc>topRodc||(sc===topRodc&&net>topNet)){topRodc=sc;topNet=net;topId=id;}
+    }
+    const topM=topId?r.models[topId]:null;
+    const winStr=topId?`<b style="color:${mcPnlColor(topM?.rodcPct??topM?.dailyNet)}">${escHtml(shortOf(topId))}</b> <span class="mc-muted">(${topM?.rodcPct!=null?mcFmtPct(topM.rodcPct,true)+' · ':''}${mcFmtRs(topM?.dailyNet,true)})</span>`:'—';
+    return `<tr><td><b>${escHtml(r.day)}</b> <span class="mc-muted">${escHtml(r.slot||'')}</span></td><td>${rg.pctAboveOpen!=null?rg.pctAboveOpen.toFixed(1)+'%':'—'} <span class="mc-muted">/ ${rg.pctAboveVwap!=null?rg.pctAboveVwap.toFixed(1)+'%':'—'}</span></td><td>${rg.medianGapPct!=null?mcFmtPct(rg.medianGapPct,true):'—'}</td><td>${rg.iqrDayRetPct!=null?rg.iqrDayRetPct.toFixed(2)+'%':'—'}</td><td>${rg.advDecRatio!=null?rg.advDecRatio.toFixed(2)+'x':'—'}</td><td>${winStr}</td></tr>`;
+  }).join('')||`<tr><td colspan="6" style="text-align:center;color:var(--t3)">No regime checkpoints captured yet — next capture fires at 09:20 / 10:15 / 11:30 / 13:00 / 15:25 IST</td></tr>`;
+
+  return `<div class="mc-card" style="margin-top:14px">`
+    +`<h3><span>📊 Regime Attribution Ledger (Parallel 6-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:${readyColor}">${days.length} / 15 sessions banked (${readyPct}%) · ${rows.length} checkpoints</span></h3>`
+    +`<div class="mc-sub" style="margin:-4px 0 10px">Pairs each session's morning regime (09:20 / earliest slot) with EOD performance across all 6 models neutrally. Read-only until ≥15 sessions prove a regime router beats every standalone model.</div>`
+    +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Regime Winner</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
+    +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (RoDC · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
+    +`</div>`;
 }
 function renderModelComparison(){
   const root=document.getElementById('compareContent');
@@ -17083,6 +17161,7 @@ function renderModelComparison(){
       +`<div class="mc-card"><h3><span>Open Positions</span><span class="mc-muted">${allPositions.length} total</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Model</th><th>Symbol</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Open P&amp;L</th><th>Stop</th></tr></thead><tbody>${posRowsHtml}</tbody></table></div></div>`
       +`<div class="mc-card"><h3><span>Recent Closed Trades</span><span class="mc-muted">${allTrades.length} shown</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>IST</th><th>Model</th><th>Symbol</th><th>Qty</th><th>Entry → Exit</th><th>Net P&amp;L</th><th>Reason</th></tr></thead><tbody>${tradeRowsHtml}</tbody></table></div></div>`
     +`</div>`
+    +renderRegimeTelemetryPanel(cols)
     +`</div>`;
 }
 function syncModelCompareTimer(active){

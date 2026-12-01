@@ -1,10 +1,11 @@
-# Active Task: Deployed v1835 / Operational
+# Active Task: Deployed v1836 / Operational
 
-Rocket Scanner v1835 deployed at 2026-12-01 13:16 IST. System operational and in sync with origin/master.
+Rocket Scanner v1836 deployed at 2026-12-01 13:36 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1836:** Add parallel 6-model Regime Attribution Ledger panel to Compare tab
 - **v1835:** Add lightweight daily regime telemetry ledger (regime_telemetry.jsonl) for model-regime attribution
 - **v1834:** Upgrade Tight Base BO to Continuous Recycling (09:20-14:00, 5m cooldown)
 - **v1833:** Add causal 1m Vol-Collapse peak-exhaustion exit overlay to live and Compare paper
