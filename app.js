@@ -1,5 +1,5 @@
-const BUILD_TS='2026-11-30 15:21 IST'; // release build date (IST)
-const APP_VERSION=1829;
+const BUILD_TS='2026-12-01 09:44 IST'; // release build date (IST)
+const APP_VERSION=1830;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8253,18 +8253,78 @@ function _computeGoalConfig(rawCfg){
           withdrawAmount:linked?fin:withdrawAmount,withdrawFreq:linked?'monthly':withdrawFreq,
           withdrawSource:linked?'finance':'typed',reinvestPct};
 }
-function financeMonthlyWithdrawal(){
-  try{const v=window.RocketFinance&&window.RocketFinance.monthlyWithdrawal();return v>0?Math.round(v):0;}catch(e){return 0;}
+var FINANCIAL_GOAL={sheetId:'19pc6z2orZFksoe3g-UktLcnv8xIrOKErINKEjE3Yuzg',sheet:'Household',cell:'I25',dailyTargetRs:12000,syncedAt:null,error:null};
+function updateGoalButtonLabel(){
+  const btn=document.getElementById('goalBtn');if(!btn)return;
+  const d=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
+  const short=d>=1000?('₹'+(d%1000===0?(d/1000):+(d/1000).toFixed(1))+'K/d'):(d>0?'₹'+d+'/d':'Goal');
+  btn.textContent='🎯 '+short;
+  btn.title=`Daily target ${d>0?fmtINR(d)+'/day':'unset'} synced from Google Sheets (${FINANCIAL_GOAL.sheet}!${FINANCIAL_GOAL.cell})`;
 }
-// Finance data loaded or edited: the goal's withdrawal moved with it.
+function applyFinancialGoal(g){
+  if(!g||typeof g!=='object')return;
+  const prev=FINANCIAL_GOAL.dailyTargetRs;
+  FINANCIAL_GOAL={...FINANCIAL_GOAL,...g};
+  updateGoalButtonLabel();
+  if(FINANCIAL_GOAL.dailyTargetRs!==prev)onFinanceChanged();
+  const dlg=document.getElementById('goalModal');
+  if(dlg&&dlg.open)renderGoalModalBody();
+}
+async function syncFinancialGoalNow(){
+  const btn=document.getElementById('goalSyncBtn');
+  if(btn){btn.disabled=true;btn.textContent='Syncing…';}
+  try{
+    const j=await readHelperResponse('/api/financial-goal?refresh=1',{timeout:10000});
+    if(j&&j.ok)applyFinancialGoal(j);
+  }catch(_){}
+  if(btn){btn.disabled=false;btn.textContent='↻ Sync Sheet';}
+  renderGoalModalBody();
+}
+function renderGoalModalBody(){
+  const body=document.getElementById('goalModalBody');if(!body)return;
+  const d=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
+  const mo=d*21;
+  const basis=getGoalPortfolioBasis();
+  const ach=basis>0?getGoalAchievedDailyRate(basis):null;
+  const achPct=ach!=null?ach*100:null;
+  const liveRsDay=ach!=null&&basis>0?basis*ach:null;
+  const reqCapAtLive=achPct&&achPct>0?d/(achPct/100):null;
+  const reqCapAtV2=d/0.00605; // Tight Base BO v2 44d backtest pace: +0.605%/day net
+  const syncedStr=FINANCIAL_GOAL.syncedAt?new Date(FINANCIAL_GOAL.syncedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'cached';
+  const sheetUrl=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(FINANCIAL_GOAL.sheetId)}/edit`;
+  const banner=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;margin-bottom:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px">
+    <div style="font-size:12px;color:var(--t2)">
+      <b style="color:var(--t1)">Google Sheet Sync:</b> <a href="${sheetUrl}" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none">Financial Planner · ${escHtml(FINANCIAL_GOAL.sheet)}!${escHtml(FINANCIAL_GOAL.cell)}</a>
+      <span style="color:var(--t3)"> · ${escHtml(syncedStr)}</span>
+      ${FINANCIAL_GOAL.error?`<div style="color:var(--amber);margin-top:2px">Sync note: ${escHtml(FINANCIAL_GOAL.error)}</div>`:''}
+    </div>
+    <button id="goalSyncBtn" class="btn" onclick="syncFinancialGoalNow()" style="padding:5px 10px;font-size:12px">↻ Sync Sheet</button>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:14px">
+    ${goalTile('Daily Target (I25)',d>0?fmtINR(d):'—','var(--green)',mo>0?fmtINR(mo)+' / month (21d)':'Sync sheet to load')}
+    ${goalTile('Current Pace (30d)',liveRsDay!=null?fmtSignedINR(liveRsDay)+'/d':'—',liveRsDay>0?(liveRsDay>=d?'var(--green)':'var(--amber)'):'var(--t3)',achPct!=null?(achPct>=0?'+':'')+achPct.toFixed(2)+'%/d · '+(d>0?(liveRsDay/d*100).toFixed(1)+'% of goal':''):'Need tradebook history')}
+    ${goalTile('Capital Needed',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +0.605%/d (Tight Base BO v2)${reqCapAtLive&&reqCapAtLive<1e8?' · Live pace: ₹'+(reqCapAtLive/1e5).toFixed(1)+'L':''}`)}
+  </div>`;
+  body.innerHTML=banner+buildGoalPopoverContent();
+}
+function openGoalModal(){
+  const dlg=document.getElementById('goalModal');if(!dlg)return;
+  renderGoalModalBody();
+  if(!dlg.open)dlg.showModal();
+}
+function closeGoalModal(){
+  const dlg=document.getElementById('goalModal');if(dlg&&dlg.open)dlg.close();
+}
+function financeMonthlyWithdrawal(){
+  const d=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
+  return d>0?Math.round(d*21):0;
+}
+// Goal source updated: recalculate goal/compounding math.
 function onFinanceChanged(){
   _goalCfgMemo=null;_goalRateCache=null;
   try{invalidateTargetAnchorCaches();renderStats();refreshGoalReadout();}catch(e){}
 }
-function openGoalInFinance(){
-  switchTab(3);
-  requestAnimationFrame(()=>{const el=document.getElementById('finGoal');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});});
-}
+function openGoalInFinance(){ return openGoalModal(); }
 function goalRemainingDays(g){return Math.max(0,Number(g.days)||0);}
 // Implied calendar end date: walk N trading days forward from today (display hint only).
 function goalImpliedEndDate(remainingDays){
@@ -8637,6 +8697,7 @@ async function loadProfitLockStatus(){
   const bySym=new Map();
   for(const p of j.positions){if(p&&p.sym)bySym.set(normSym(p.sym),p);}
   PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},lossBudget:j.lossBudget||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  if(j.financialGoal)applyFinancialGoal(j.financialGoal);
   const funding=document.getElementById('fLossFunding');if(funding&&!lossFundingDirty&&document.activeElement!==funding&&Number.isFinite(j.lossBudget?.fundingShare))funding.value=+(j.lossBudget.fundingShare*100).toFixed(2);
   const ob=j.openingBasis&&typeof j.openingBasis==='object'?j.openingBasis:{},day=j.openingBasisDay||null,next={};
   for(const [s,v] of Object.entries(ob))if(v&&v.price>0)next[normSym(s)]=Number(v.price);
@@ -9045,7 +9106,7 @@ function buildGoalPopoverContent(){
     <label><span style="${_lbl}">By</span><input id="goalEnd" type="date" min="${getSessionDate()}" value="${g.endDate}" style="${goalFieldStyle()}" oninput="onGoalChange()" onchange="onGoalChange(true)" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'" title="Deadline for the earnings target. Trading days left are counted from today to this date, skipping weekends and NSE holidays."></label>
   </div>
   <div class="goal-form-secondary">
-    ${g.withdrawSource==='finance'?`<label><span style="${_lbl}">Withdraw ₹ · from Finance</span><input id="goalWd" type="number" value="${g.withdrawAmount}" readonly title="Your gross monthly trading target from the Finance tab (monthly need + tax). Change expenses, EMIs or incomes there to change it." style="${goalFieldStyle()};opacity:.8;cursor:default"></label>`:`<label><span style="${_lbl}">Withdraw ₹</span><input id="goalWd" type="number" min="0" step="100" placeholder="0" value="${g.withdrawAmount?g.withdrawAmount:''}" oninput="onGoalChange()" onchange="onGoalChange(true)" title="A FIXED rupee amount you take out of the account on the schedule beside this — rent, salary, expenses. It leaves whether or not the day earned, so it shrinks the compounding base and RAISES the daily rate the goal needs. Separate from Reinvest %, which only splits the days that do earn. Blank or 0 = no scheduled withdrawal." style="${goalFieldStyle()}" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'"></label>`}
+    ${g.withdrawSource==='finance'?`<label><span style="${_lbl}">Withdraw ₹ · from Sheet I25</span><input id="goalWd" type="number" value="${g.withdrawAmount}" readonly title="Monthly gross trading target synced from Google Sheets Financial Planner (Household!I25 × 21 trading days). Edit I25 in Google Sheets to update." style="${goalFieldStyle()};opacity:.8;cursor:default"></label>`:`<label><span style="${_lbl}">Withdraw ₹</span><input id="goalWd" type="number" min="0" step="100" placeholder="0" value="${g.withdrawAmount?g.withdrawAmount:''}" oninput="onGoalChange()" onchange="onGoalChange(true)" title="A FIXED rupee amount you take out of the account on the schedule beside this — rent, salary, expenses. It leaves whether or not the day earned, so it shrinks the compounding base and RAISES the daily rate the goal needs. Separate from Reinvest %, which only splits the days that do earn. Blank or 0 = no scheduled withdrawal." style="${goalFieldStyle()}" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'"></label>`}
     <label><span style="${_lbl}">Every</span><select id="goalWdFreq" ${g.withdrawSource==='finance'?'disabled ':''}onchange="onGoalChange(true)" title="How often the Withdraw ₹ amount leaves the account. Daily = every trading day; Weekly = the first trading day of each new week; Monthly = the first trading day of each new month." style="${goalFieldStyle()}" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'">
       <option value="daily"${g.withdrawFreq==='daily'?' selected':''}>Day</option>
       <option value="weekly"${g.withdrawFreq==='weekly'?' selected':''}>Week</option>
@@ -17028,15 +17089,14 @@ function syncModelCompareTimer(active){
   if(active)_mcPollTimer=setInterval(()=>{if(document.getElementById('tab4')?.classList.contains('act'))loadModelComparison(false);else syncModelCompareTimer(false);},5000);
 }
 function switchTab(n){
-  document.querySelectorAll('#mainTabs .tab').forEach((t,i)=>t.classList.toggle('act',i===n));
-  document.querySelectorAll('.tp').forEach((t,i)=>t.classList.toggle('act',i===n));
+  document.querySelectorAll('#mainTabs .tab').forEach(t=>t.classList.toggle('act',Number(t.dataset.tab)===n));
+  document.querySelectorAll('.tp').forEach(t=>t.classList.toggle('act',t.id==='tab'+n));
   updateTabCounts();
   // Rebuild on open only when the data behind it actually moved since the last build - switching
   // tabs back and forth was rebuilding the full ledger and the trade analytics every time.
   if(n===1&&(METHODOLOGY_DIRTY||!METHODOLOGY_BUILT)) renderMethodology();
   // Performance analytics are intentionally deferred so tab switching paints immediately.
   if(n===2){if(PERF_DIRTY||!PERF_RENDERED)schedulePerformanceRender();}
-  if(n===3&&window.RocketFinance) window.RocketFinance.render();
   if(n===4){renderModelComparison();loadModelComparison(true);syncModelCompareTimer(true);}else{syncModelCompareTimer(false);}
   // v1101: a hidden grid has clientWidth 0, so balancing on the tab it lives in is the only moment
   // the column count can actually be computed. rAF lets the tab paint first.

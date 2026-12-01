@@ -21,11 +21,10 @@
  <div class="hdr-r" id="hdrR">
 
   <div class="tabs" id="mainTabs" style="margin:0;border:0;gap:4px">
-   <div class="tab act" onclick="switchTab(0)">📋 Rankings <span id="tabCount0" style="font-size:12px;opacity:.7"></span></div>
-   <div class="tab" onclick="switchTab(1)">🔬 Methodology <span id="tabCount1" style="font-size:12px;opacity:.7"></span></div>
-   <div class="tab" onclick="switchTab(2)">📈 Performance</div>
-   <div class="tab" onclick="switchTab(3)">💰 Finance <span id="tabCount3" style="font-size:12px"></span></div>
-   <div class="tab" onclick="switchTab(4)">⚖ Compare <span id="tabCount4" style="font-size:12px;opacity:.7"></span></div>
+   <div class="tab act" data-tab="0" onclick="switchTab(0)">📋 Rankings <span id="tabCount0" style="font-size:12px;opacity:.7"></span></div>
+   <div class="tab" data-tab="1" onclick="switchTab(1)">🔬 Methodology <span id="tabCount1" style="font-size:12px;opacity:.7"></span></div>
+   <div class="tab" data-tab="2" onclick="switchTab(2)">📈 Performance</div>
+   <div class="tab" data-tab="4" onclick="switchTab(4)">⚖ Compare <span id="tabCount4" style="font-size:12px;opacity:.7"></span></div>
   </div>
   <input type="file" id="brainIn" accept=".json" style="display:none" onchange="importBrain(event)">
   <button class="go-top" id="goTop" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="Go to top" aria-label="Go to top">▲</button>
@@ -41,7 +40,7 @@
     <button class="btn" id="driveBtn" onclick="connectCloudStorage()" title="Connect or reconnect Google Drive">Drive</button>
 
     <button class="btn" id="alertToggle" onclick="setAlertsEnabled(!ALERTS_ON)" title="Audible + on-screen alerts for live score crossings. Exit protection follows broker targets and the adaptive profit trail. Click to enable browser sound." style="padding:8px 12px;margin-left:4px">🔔 Alerts on</button>
-    <button class="btn" id="goalBtn" onclick="openGoalInFinance()" title="Goal - lives in the Finance tab" style="font-size:16px;padding:8px 12px;margin-left:4px">⚙ Goal</button>
+    <button class="btn" id="goalBtn" onclick="openGoalModal()" title="Daily income goal synced from Google Sheets (Financial Planner · Household!I25)" style="font-size:15px;padding:8px 12px;margin-left:4px">🎯 ₹12K/d</button>
     <button class="btn" id="filesBtn" onclick="toggleRequiredFilesPopover()" title="Required input files" style="font-size:16px;padding:8px 12px;margin-left:4px">ℹ️</button>
     <div id="requiredFilesPopover" style="display:none;position:absolute;top:100%;right:0;margin-top:8px;background:var(--bg-raised);border:1px solid var(--border-hi);border-radius:10px;padding:14px 16px;z-index:1000;box-shadow:0 8px 32px rgba(0,0,0,.35);min-width:280px;max-width:380px">
       <div style="font-size:14px;color:var(--t1);margin-bottom:10px;font-weight:600">📁 Required files:</div>
@@ -104,12 +103,12 @@
  </div>
  <div class="tp" id="tab1"><div class="meth" id="methContent"></div></div>
  <div class="tp" id="tab2"><div class="meth" id="perfContent"></div></div>
- <div class="tp" id="tab3"><div class="meth" id="finContent"></div></div>
  <div class="tp" id="tab4"><div class="meth" id="compareContent"></div></div>
 </div><!-- /dash -->
 </div><!-- /app -->
 
 <dialog id="radarDetail"><div class="rr-modalhead"><h2 id="radarDetailTitle"></h2><button class="rr-close" onclick="closeRadarDetail()">Close</button></div><div class="rr-modalbody" id="radarDetailBody"></div></dialog>
+<dialog id="goalModal" style="max-width:640px;width:92vw"><div class="rr-modalhead"><h2 id="goalModalTitle">🎯 Daily Income Goal (Google Sheet)</h2><button class="rr-close" onclick="closeGoalModal()">Close</button></div><div class="rr-modalbody" id="goalModalBody"></div></dialog>
 
 <!-- Cache-proof app loader. Load strategy engine then app.js. -->
 <script>
@@ -131,9 +130,7 @@
     document.head.appendChild(s);
   };
   var bootApp = function(cb) {
-    loadScript('app.js?cb=' + cb, 'appScript', function() {
-      loadScript('finance.js?cb=' + cb, null, null, function() { console.error('Failed to load finance.js'); });
-    });
+    loadScript('app.js?cb=' + cb, 'appScript');
   };
   var loadStrategy = function(attempt) {
     var cb = attempt === 0 ? baseKey : (baseKey + 'r' + attempt);
