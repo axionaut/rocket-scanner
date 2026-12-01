@@ -337,8 +337,9 @@ table.main tbody td.recommendation-status{white-space:normal;min-width:140px;max
 .rr-contrib small{display:block;color:var(--t3);font-size:11px;margin-top:3px}
 .rr-read{margin:12px 0;border-left:3px solid var(--cyan);background:var(--bg-raised);padding:12px;font-size:13px;line-height:1.55;color:var(--t2);border-radius:0 8px 8px 0}
 .rr-read b{color:var(--t1)}
-dialog#radarDetail{width:min(980px,95vw);max-height:90vh;padding:0;background:var(--bg);color:var(--t1);border:1px solid var(--border-hi);border-radius:10px;box-shadow:0 30px 120px rgba(0,0,0,.9);margin:auto}
-dialog#radarDetail::backdrop{background:rgba(2,5,7,.87)}
+dialog#radarDetail,dialog#goalModal{width:min(980px,95vw);max-height:90vh;padding:0;background:var(--bg);color:var(--t1);border:1px solid var(--border-hi);border-radius:10px;box-shadow:0 30px 120px rgba(0,0,0,.9);margin:auto;overflow:auto}
+dialog#goalModal{width:min(660px,94vw)}
+dialog#radarDetail::backdrop,dialog#goalModal::backdrop{background:rgba(2,5,7,.82);backdrop-filter:blur(2px)}
 .rr-contrib b.pos{color:var(--green)}
 .rr-contrib b.neg{color:var(--red)}
 .rr-group meter{accent-color:var(--green)}

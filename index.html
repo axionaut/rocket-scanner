@@ -108,7 +108,7 @@
 </div><!-- /app -->
 
 <dialog id="radarDetail"><div class="rr-modalhead"><h2 id="radarDetailTitle"></h2><button class="rr-close" onclick="closeRadarDetail()">Close</button></div><div class="rr-modalbody" id="radarDetailBody"></div></dialog>
-<dialog id="goalModal" style="max-width:640px;width:92vw"><div class="rr-modalhead"><h2 id="goalModalTitle">🎯 Daily Income Goal (Google Sheet)</h2><button class="rr-close" onclick="closeGoalModal()">Close</button></div><div class="rr-modalbody" id="goalModalBody"></div></dialog>
+<dialog id="goalModal" onclick="if(event.target===this)closeGoalModal()"><div class="rr-modalhead"><h2 id="goalModalTitle">🎯 Daily Income Goal (Google Sheet)</h2><button class="rr-close" onclick="closeGoalModal()">Close</button></div><div class="rr-modalbody" id="goalModalBody"></div></dialog>
 
 <!-- Cache-proof app loader. Load strategy engine then app.js. -->
 <script>
