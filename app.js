@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-01 13:36 IST'; // release build date (IST)
-const APP_VERSION=1836;
+const BUILD_TS='2026-12-01 14:17 IST'; // release build date (IST)
+const APP_VERSION=1837;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8289,7 +8289,7 @@ function renderGoalModalBody(){
   const achPct=ach!=null?ach*100:null;
   const liveRsDay=ach!=null&&basis>0?basis*ach:null;
   const reqCapAtLive=achPct&&achPct>0?d/(achPct/100):null;
-  const reqCapAtV2=d/0.0083; // Continuous Tight Base BO v3 44d backtest pace: +0.83%/day net
+  const reqCapAtV2=d/0.0105; // Continuous Tight Base BO v3 + Peak-Lock 45% 44d backtest pace: +1.05%/day net
   const syncedStr=FINANCIAL_GOAL.syncedAt?new Date(FINANCIAL_GOAL.syncedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'cached';
   const sheetUrl=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(FINANCIAL_GOAL.sheetId)}/edit`;
   const banner=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;margin-bottom:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px">
@@ -8303,7 +8303,7 @@ function renderGoalModalBody(){
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:14px">
     ${goalTile('Daily Target (I25)',d>0?fmtINR(d):'—','var(--green)',mo>0?fmtINR(mo)+' / month (21d)':'Sync sheet to load')}
     ${goalTile('Current Pace (30d)',liveRsDay!=null?fmtSignedINR(liveRsDay)+'/d':'—',liveRsDay>0?(liveRsDay>=d?'var(--green)':'var(--amber)'):'var(--t3)',achPct!=null?(achPct>=0?'+':'')+achPct.toFixed(2)+'%/d · '+(d>0?(liveRsDay/d*100).toFixed(1)+'% of goal':''):'Need tradebook history')}
-    ${goalTile('Capital Needed',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +0.83%/d (Continuous Base BO v3)${reqCapAtLive&&reqCapAtLive<1e8?' · Live pace: ₹'+(reqCapAtLive/1e5).toFixed(1)+'L':''}`)}
+    ${goalTile('Capital Needed',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +1.05%/d (Cont Base BO v3 + Peak-Lock)${reqCapAtLive&&reqCapAtLive<1e8?' · Live pace: ₹'+(reqCapAtLive/1e5).toFixed(1)+'L':''}`)}
   </div>`;
   body.innerHTML=banner+buildGoalPopoverContent();
 }

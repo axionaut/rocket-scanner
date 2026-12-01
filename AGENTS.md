@@ -183,6 +183,12 @@
 - Replaces the fixed 3-Wave waiting windows (`09:20 / 10:30 / 13:00`) for `WAVE3_1M` and `WAVE3_1SLOT` under policy `wave3-1m-tight-bo-v3` (rejecting `v2` snapshots) with a single **Continuous Recycling window (`09:20–14:00` IST)** and a mandatory **`5m` cooldown** after any trade exit or buy fill (no new entries after `14:00` IST).
 - Retains the exact `Tight Base BO` formula (`+z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv)`), liquidity/freshness gates, same-session symbol exclusion (`AUTO_BOUGHT_TODAY` / `boughtToday`), `WAVE3_1SLOT` max-1-open-position cap, and `rs-atr5m-rebound-ratchet-v2` + `Vol-Collapse` exit overlay across Live (`dev/server.js`), Bridge (`dev/bridge-entry.cjs`), Compare Paper (`dev/model-comparison.cjs`), and UI (`app.js`, `index.html`).
 
+## Peak-Lock 45% Profit-Retention Ratchet - owner, 1 December 2026
+
+- Adds a monotonic proportional profit-retention floor (`peakLockFloor` in `dev/atr-exit.cjs`) on top of `rs-atr5m-rebound-ratchet-v2` across both Live (`dev/bracket-live.cjs`) and Compare Paper (`dev/model-comparison.cjs`):
+  - Once a position's peak reaches `>= +0.4%` above fee-inclusive breakeven (`peak >= be * 1.004`), the local trailing SL is never allowed below `be + 0.45 * (peak - be)` (bounded strictly below `price - tick` and strictly upward-only).
+  - Existing `-0.25%` frozen profit hold and `Vol-Collapse` peak-exhaustion exit remain unchanged; positions below `+0.4%` above breakeven and below-breakeven loss funding rules are unaffected.
+
 
 
 
