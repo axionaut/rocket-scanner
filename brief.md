@@ -1,10 +1,11 @@
-# Active Task: Deployed v1832 / Operational
+# Active Task: Deployed v1833 / Operational
 
-Rocket Scanner v1832 deployed at 2026-12-01 10:01 IST. System operational and in sync with origin/master.
+Rocket Scanner v1833 deployed at 2026-12-01 10:22 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1833:** Add causal 1m Vol-Collapse peak-exhaustion exit overlay to live and Compare paper
 - **v1832:** Fix Goal modal dark theme, centering, and click-outside close
 - **v1831:** Add Return on Deployed Capital row to Compare table
 - **v1830:** Remove Finance tab and sync daily target from Google Sheets Household!I25 into Goal modal

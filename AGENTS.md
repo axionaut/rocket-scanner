@@ -172,6 +172,13 @@
 - Upgrades both `WAVE3_1M` and `WAVE3_1SLOT` under policy `wave3-1m-tight-bo-v2` (rejecting legacy `wave3-1m-cash-v1` dip-catching snapshots) to a single unified controlled-strength breakout formula across all 3 waves (`09:20`, `10:30`, `13:00`): `+z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv)` computed across stocks passing `close > session_vwap`, `day_ret` in `[+0.3%, +5.0%]`, and `day_pos >= 0.70` (top 30% of intraday range; requires `>= 10` qualifying stocks so weak-breadth days stay flat).
 - Strict liquidity and signal freshness guards are mandatory: 5-day **median** daily turnover `>= ₹5 Cr` (replacing mean), signal bar rupee volume `>= ₹4L`, `>= 3` of the last 5 completed 1-minute bars `>= ₹1.5L`, and exact wave signal-minute scan freshness (`_lastDoneKey === key && feat.barKey === barKey`) during active wave windows (preempting stale pre-wave scans). Shared `rs-atr5m-rebound-ratchet-v2` + `-0.25%` frozen profit hold to `15:20` remains unchanged.
 
+## Vol-Collapse Peak-Exhaustion Exit Overlay - owner, 1 December 2026
+
+- Adds a strictly causal 1-minute microstructure peak-capture overlay (`volCollapseExitSignal` in `dev/atr-exit.cjs`) on top of `rs-atr5m-rebound-ratchet-v2` + `-0.25%` profit hold in both Live (`dev/server.js`) and Compare Paper (`dev/model-comparison.cjs`):
+  - When a completed 1-minute bar immediately following an intraday peak bar fails to make a new high (`H[t] < H[t-1]`), closes red (`C[t] < O[t]`), sees volume collapse `< 30%` of the peak bar's volume (`V[t] < 0.30 * V[t-1]`), and still holds `>= +0.60%` cushion above fee-inclusive breakeven (`C[t] >= beUp * 1.006`), trigger a `profitProtected` IOC sell floored at `beUp` (zero `LOSS_BUDGET` use).
+  - Healthy high-volume runners are untouched; each completed 1-minute bar is evaluated at most once.
+
+
 
 
 

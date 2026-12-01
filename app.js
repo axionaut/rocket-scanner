@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-01 10:01 IST'; // release build date (IST)
-const APP_VERSION=1832;
+const BUILD_TS='2026-12-01 10:22 IST'; // release build date (IST)
+const APP_VERSION=1833;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8751,7 +8751,7 @@ function profitLockFor(sym){
 function bracketLearningStatusText(){
   const b=PROFIT_LOCK_STATUS.bracket,l=b?.learning;
   if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'ATR 5m rebound ratchet · awaiting fresh helper status';
-  if(l.retired||l.disabled)return 'ATR 5m rebound ratchet · Profit hold (-0.25% floor to 15:20)'+(b.positionMonitor?.error?' | position sync retry pending':'');
+  if(l.retired||l.disabled)return 'ATR 5m rebound ratchet · Profit hold (-0.25% floor) · Vol-Collapse peak exit'+(b.positionMonitor?.error?' | position sync retry pending':'');
   const mode=l.adaptiveMode==='validated-live'?'validated and active':'collecting evidence';
   const loss=b.lossLearning,lossText=loss?' | Loss cutoff: '+(loss.mode==='blocked'?'paused':('−'+loss.cutoffPct+'%, '+(loss.mode==='validated-live'?'learned':'collecting')+' ('+Math.min(40,loss.ready||0)+'/40 decisions ready)')):'';
   return 'Adaptive distances: '+mode+' | '+Math.min(40,l.ready||0)+'/40 observations ready'+(l.busy?' | learning in progress':'')+(l.error?' | learning retry pending':'')+(b.positionMonitor?.error?' | position sync retry pending':'')+lossText;
@@ -12858,7 +12858,7 @@ function dashboardMarketCards(){
     add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + 2-bar uptrend + CLV>=0.75':floorModel()==='TV_SCREENER'?'All 12 MA/Osc/Tech ratings Buy/Strong Buy · Day % ascending':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Tight Base BO (>VWAP, +0.3..+5%, Top 30%, 5d Med ≥5Cr) in active wave (09:20 / 10:30 / 13:00)'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Original mRMR score >= floor (218 indicators)':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
     const tgt = RocketStrategy.CONFIG?.TARGET_PCT ?? 2.0;
     const sl = RocketStrategy.CONFIG?.STOP_LOSS_PCT || 0;
-    if(dep?.spec?.exit?.policy==='rs-atr5m-rebound-ratchet-v2')add(3,'NSE','ATR trailing stop','Trails new highs upward · Profit SL hold (-0.25% floor to 15:20)');
+    if(dep?.spec?.exit?.policy==='rs-atr5m-rebound-ratchet-v2')add(3,'NSE','ATR trailing stop','Trails highs · Profit hold (-0.25%) · Vol-Collapse peak exit');
     else add(3,'NSE',signed(tgt),`Target ${signed(tgt)}${sl > 0 ? ` | SL -${sl.toFixed(1)}%` : ' | Ratcheting MLoT trail'}`);
   }
   if(m.us){
