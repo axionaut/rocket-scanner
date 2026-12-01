@@ -1,10 +1,11 @@
-# Active Task: Deployed v1830 / Operational
+# Active Task: Deployed v1831 / Operational
 
-Rocket Scanner v1830 deployed at 2026-12-01 09:44 IST. System operational and in sync with origin/master.
+Rocket Scanner v1831 deployed at 2026-12-01 09:52 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1831:** Add Return on Deployed Capital row to Compare table
 - **v1830:** Remove Finance tab and sync daily target from Google Sheets Household!I25 into Goal modal
 - **v1829:** Add live Outlook verdict and cross-model scores to Open Positions table
 - **v1828:** Upgrade 3-Wave (WAVE3_1M & WAVE3_1SLOT) to Tight Base Breakout (v2) with strict liquidity and exact-bar guards
