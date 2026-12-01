@@ -178,6 +178,11 @@
   - When a completed 1-minute bar immediately following an intraday peak bar fails to make a new high (`H[t] < H[t-1]`), closes red (`C[t] < O[t]`), sees volume collapse `< 30%` of the peak bar's volume (`V[t] < 0.30 * V[t-1]`), and still holds `>= +0.60%` cushion above fee-inclusive breakeven (`C[t] >= beUp * 1.006`), trigger a `profitProtected` IOC sell floored at `beUp` (zero `LOSS_BUDGET` use).
   - Healthy high-volume runners are untouched; each completed 1-minute bar is evaluated at most once.
 
+## Continuous Tight Base Breakout Recycling (v3) - owner, 1 December 2026
+
+- Replaces the fixed 3-Wave waiting windows (`09:20 / 10:30 / 13:00`) for `WAVE3_1M` and `WAVE3_1SLOT` under policy `wave3-1m-tight-bo-v3` (rejecting `v2` snapshots) with a single **Continuous Recycling window (`09:20–14:00` IST)** and a mandatory **`5m` cooldown** after any trade exit or buy fill (no new entries after `14:00` IST).
+- Retains the exact `Tight Base BO` formula (`+z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv)`), liquidity/freshness gates, same-session symbol exclusion (`AUTO_BOUGHT_TODAY` / `boughtToday`), `WAVE3_1SLOT` max-1-open-position cap, and `rs-atr5m-rebound-ratchet-v2` + `Vol-Collapse` exit overlay across Live (`dev/server.js`), Bridge (`dev/bridge-entry.cjs`), Compare Paper (`dev/model-comparison.cjs`), and UI (`app.js`, `index.html`).
+
 
 
 

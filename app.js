@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-01 10:22 IST'; // release build date (IST)
-const APP_VERSION=1833;
+const BUILD_TS='2026-12-01 12:39 IST'; // release build date (IST)
+const APP_VERSION=1834;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -118,7 +118,7 @@ function isCsvLikeFile(file){
 
 function updateModeUI(){
   const brand=document.querySelector('.brand-tag');
-  if(brand){const v=document.getElementById('fModel')?.value;brand.textContent=(v==='MARKOV_3PCT'?'Markov · mRMR · Ensemble':v==='MRMR'?'Original mRMR':v==='AVWAP_CROSS'?'VWAP / T-2 AVWAP Cross (5m)':v==='TV_SCREENER'?'MTF Ratings Screener (1m/5m/15m/1D)':v==='WAVE3_1M'?'3-Wave Tight Base BO':v==='WAVE3_1SLOT'?'3-Wave Tight Base BO 1-Slot':v==='CUM'?'Cumulative Change':v==='PATH'?v:'Ensemble')+' Engine';}
+  if(brand){const v=document.getElementById('fModel')?.value;brand.textContent=(v==='MARKOV_3PCT'?'Markov · mRMR · Ensemble':v==='MRMR'?'Original mRMR':v==='AVWAP_CROSS'?'VWAP / T-2 AVWAP Cross (5m)':v==='TV_SCREENER'?'MTF Ratings Screener (1m/5m/15m/1D)':v==='WAVE3_1M'?'Continuous Tight Base BO':v==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot':v==='CUM'?'Cumulative Change':v==='PATH'?v:'Ensemble')+' Engine';}
   document.querySelectorAll('.currency-lbl').forEach(el=>{el.textContent='₹';});
 }
 let ALL=[],FILT=[],PG=1,PGSZ=20,SCOL='score',SDIR=-1,SORT_EXPLICIT=false;
@@ -3959,7 +3959,7 @@ function modelBadgeHtml(model,note=''){
 }
 function enabledModelsLabel(){
   const m = selectedBtstModel();
-  return m==='AVWAP_CROSS'?'VWAP / T-2 AVWAP Cross (5m)':m==='TV_SCREENER'?'MTF Ratings Screener':m==='WAVE3_1M'?'3-Wave Tight Base BO':m==='WAVE3_1SLOT'?'3-Wave Tight Base BO 1-Slot':m==='MARKOV_3PCT'?'Markov / mRMR / Ensemble':m==='MRMR'?'Original mRMR':(m==='CUM'?'Cumulative Change':m);
+  return m==='AVWAP_CROSS'?'VWAP / T-2 AVWAP Cross (5m)':m==='TV_SCREENER'?'MTF Ratings Screener':m==='WAVE3_1M'?'Continuous Tight Base BO':m==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot':m==='MARKOV_3PCT'?'Markov / mRMR / Ensemble':m==='MRMR'?'Original mRMR':(m==='CUM'?'Cumulative Change':m);
 }
 function dualScoreCell(row){
   if(!row._us&&floorModel()==='AVWAP_CROSS')return avwapTableCell(row,'cross');
@@ -4036,7 +4036,7 @@ function radarScoreTitle(r){
   if(floorModel()==='MARKOV_3PCT')return 'Final Ensemble score for a current top-five positive candidate passing live VWAP entry checks; execution remains subject to funding and broker validation.';
   if(floorModel()==='AVWAP_CROSS')return 'Binary entry: 1st completed 5m close crossing (or flat-open opening-drive breakout) above HLC/3 AVWAP anchored at T-2 session open on 2 contiguous rising candles, >=0.20% VWAP jump, anti-chase extension cap (<=2.5% VWAP / <=5% open), and candle CLV >= 0.75.';
   if(floorModel()==='TV_SCREENER')return `MTF Ratings Screener: 1m/5m/15m/1D MA, Oscillator & Tech ratings all Buy/Strong Buy, Price 5-${getScreenerMaxPrice()}, Price*Vol > 5 Cr, RelVol > 1.1, Shareholders > 5k, Low 30m >= VWAP. Sorted Day % ascending; shared ATR rebound ratchet.`;
-  if(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')return (floorModel()==='WAVE3_1SLOT'?'3-Wave Tight Base BO 1-Slot: Max 1 active wave position at a time — ':'3-Wave Tight Base BO: ')+'Top-1 1m Tight Base Breakout per wave (09:20 / 10:30 / 13:00): +z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv) on liquid controlled-strength stocks (>VWAP, +0.3%..+5.0%, top 30% day range, 5d median >= ₹5 Cr, >=3/5 recent 1m bars >= ₹1.5L, exact wave signal minute). 1x Cash Long-Only; shared ATR rebound ratchet.';
+  if(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')return (floorModel()==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot: Max 1 active position at a time — ':'Continuous Tight Base BO: ')+'Continuous Top-1 1m Tight Base Breakout (09:20–14:00 IST, 5m post-exit cooldown): +z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv) on liquid controlled-strength stocks (>VWAP, +0.3%..+5.0%, top 30% day range, 5d median >= ₹5 Cr, >=3/5 recent 1m bars >= ₹1.5L, exact completed signal minute). 1x Cash Long-Only; shared ATR rebound ratchet + Vol-Collapse peak exit.';
   if(floorModel()==='MRMR')return 'Original mRMR (0-100 scale): learned across all filtered stocks from prior-close indicators and actual returns today.';
   return p?`Pick #${p.rank}: model score ${p.score}. Buyable when it crosses your score floor; exit through the +1.25% starting target and ratcheting OCO.`
     :"Model score: Ensemble mapped percentile. GO requires a fresh crossing of your saved floor.";
@@ -5120,7 +5120,7 @@ function btstScoreAOf(sym){
   if(r.scoresA.size){const v=r.scoresA.get(normSym(sym));return Number.isFinite(v)?v:null;}
   return r.model==='A'?btstScoreOf(sym):null;
 }
-const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m)',TV_SCREENER:'MTF Ratings Screener',WAVE3_1M:'3-Wave Tight Base BO',WAVE3_1SLOT:'3-Wave Tight Base BO 1-Slot',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR',A:'Original'};
+const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m)',TV_SCREENER:'MTF Ratings Screener',WAVE3_1M:'Continuous Tight Base BO',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR',A:'Original'};
 function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // Model switch (index.html #fModel). The helper stores the choice and passes it to every engine run;
 // the other model keeps scoring as a shadow for the day-end review. Applies from the next run.
@@ -5157,7 +5157,7 @@ function syncSelectedModelFromHelper(){
     rememberModelChoice(model);
     RocketStrategy?.applySelectedModel(model);
     const brandTag=document.querySelector('.brand-tag');
-    if(brandTag)brandTag.textContent=model==='AVWAP_CROSS'?'5m close > T-2 AVWAP · Room>0.8% · CLV>=0.75':model==='TV_SCREENER'?'1m/5m/15m/1D Buy · Low 30m>=VWAP · RelVol>1.1 · Sh>5k':model==='WAVE3_1M'?'3-Wave Tight Base BO · >VWAP · +0.3..+5% · Top 30% · W1/W2/W3':model==='WAVE3_1SLOT'?'3-Wave Tight Base BO 1-Slot · Max 1 Active Position · W1/W2/W3':model==='MARKOV_3PCT'?'Markov / mRMR / Ensemble (Option A)':model==='MRMR'?'Original mRMR · Prior-Close Return Learning':'CUM - VWAP Trend & Breadth';
+    if(brandTag)brandTag.textContent=model==='AVWAP_CROSS'?'5m close > T-2 AVWAP · Room>0.8% · CLV>=0.75':model==='TV_SCREENER'?'1m/5m/15m/1D Buy · Low 30m>=VWAP · RelVol>1.1 · Sh>5k':model==='WAVE3_1M'?'Continuous Tight Base BO · 09:20–14:00 · 5m cd · >VWAP · Top 30%':model==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot · 09:20–14:00 · 5m cd · Max 1 Open':model==='MARKOV_3PCT'?'Markov / mRMR / Ensemble (Option A)':model==='MRMR'?'Original mRMR · Prior-Close Return Learning':'CUM - VWAP Trend & Breadth';
     if(changedModel)initScoreFloorUI(true);
     refreshBtstModelView();
     _strategySyncSignature=model;
@@ -6032,7 +6032,7 @@ function wave3TableCell(s,key){
   }
   if(key==='wave3Info'){
     if(!sig||!(sig.rank>0))return none;
-    const w=sig.wave?`W${sig.wave}`:'W?';
+    const w=src?.wave3?.continuous?'BO':(sig.wave?`W${sig.wave}`:'W?');
     const bar=sig.barKey?String(sig.barKey).slice(11,16):'—';
     const tip=`${src?.wave3?.waveName||w} · Rank #${sig.rank} · Completed signal bar ${sig.barKey||'—'}`;
     return `<div style="font-family:'DM Mono',monospace;font-size:12px;white-space:nowrap" title="${escHtml(tip)}"><span style="color:var(--t1);font-weight:700">${w} #${sig.rank}</span> <span style="color:var(--t3)">· ${escHtml(bar)}</span></div>`;
@@ -8289,7 +8289,7 @@ function renderGoalModalBody(){
   const achPct=ach!=null?ach*100:null;
   const liveRsDay=ach!=null&&basis>0?basis*ach:null;
   const reqCapAtLive=achPct&&achPct>0?d/(achPct/100):null;
-  const reqCapAtV2=d/0.00605; // Tight Base BO v2 44d backtest pace: +0.605%/day net
+  const reqCapAtV2=d/0.0083; // Continuous Tight Base BO v3 44d backtest pace: +0.83%/day net
   const syncedStr=FINANCIAL_GOAL.syncedAt?new Date(FINANCIAL_GOAL.syncedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'cached';
   const sheetUrl=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(FINANCIAL_GOAL.sheetId)}/edit`;
   const banner=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;margin-bottom:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px">
@@ -8303,7 +8303,7 @@ function renderGoalModalBody(){
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:14px">
     ${goalTile('Daily Target (I25)',d>0?fmtINR(d):'—','var(--green)',mo>0?fmtINR(mo)+' / month (21d)':'Sync sheet to load')}
     ${goalTile('Current Pace (30d)',liveRsDay!=null?fmtSignedINR(liveRsDay)+'/d':'—',liveRsDay>0?(liveRsDay>=d?'var(--green)':'var(--amber)'):'var(--t3)',achPct!=null?(achPct>=0?'+':'')+achPct.toFixed(2)+'%/d · '+(d>0?(liveRsDay/d*100).toFixed(1)+'% of goal':''):'Need tradebook history')}
-    ${goalTile('Capital Needed',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +0.605%/d (Tight Base BO v2)${reqCapAtLive&&reqCapAtLive<1e8?' · Live pace: ₹'+(reqCapAtLive/1e5).toFixed(1)+'L':''}`)}
+    ${goalTile('Capital Needed',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +0.83%/d (Continuous Base BO v3)${reqCapAtLive&&reqCapAtLive<1e8?' · Live pace: ₹'+(reqCapAtLive/1e5).toFixed(1)+'L':''}`)}
   </div>`;
   body.innerHTML=banner+buildGoalPopoverContent();
 }
@@ -12845,7 +12845,7 @@ function usMarketStatus(){
 }
 function dashboardMarketCards(){
   const m=marketsShown(),d=US_FEED.data;
-  const dep = {name:btstModelName(floorModel()),archetype:floorModel()==='AVWAP_CROSS'?'1st 5m close > T-2 AVWAP · Room>0.8% · CLV>=0.75':floorModel()==='TV_SCREENER'?'1m/5m/15m/1D Buy · >5 Cr · RelVol>1.1 · Low30m>=VWAP · Sh>5k':floorModel()==='WAVE3_1M'?'1m Tight Base BO (>VWAP · +0.3..+5% · Top 30% · W1/W2/W3)':floorModel()==='WAVE3_1SLOT'?'1m Tight Base BO 1-Slot (Max 1 Open Position · W1/W2/W3)':floorModel()==='CUM'?'VWAP acceleration 3x + trend + breadth':floorModel()==='MRMR'?'Prior-close return learning across 218 indicators':'Sequential filters and Ensemble ranking',spec:{exit:{policy:'rs-atr5m-rebound-ratchet-v2'}}};
+  const dep = {name:btstModelName(floorModel()),archetype:floorModel()==='AVWAP_CROSS'?'1st 5m close > T-2 AVWAP · Room>0.8% · CLV>=0.75':floorModel()==='TV_SCREENER'?'1m/5m/15m/1D Buy · >5 Cr · RelVol>1.1 · Low30m>=VWAP · Sh>5k':floorModel()==='WAVE3_1M'?'Continuous 1m Tight Base BO (09:20–14:00 · 5m cd · >VWAP · Top 30%)':floorModel()==='WAVE3_1SLOT'?'Continuous 1m Tight Base BO 1-Slot (09:20–14:00 · 5m cd · Max 1 Open)':floorModel()==='CUM'?'VWAP acceleration 3x + trend + breadth':floorModel()==='MRMR'?'Prior-close return learning across 218 indicators':'Sequential filters and Ensemble ranking',spec:{exit:{policy:'rs-atr5m-rebound-ratchet-v2'}}};
   const groups=[[],[],[],[]];
   const add=(i,market,value,detail)=>groups[i].push(`<div><b>${market}</b> ${value}<div class="st-d">${detail}</div></div>`);
   const signed=v=>Number.isFinite(v)?(v>=0?'+':'')+v.toFixed(2)+'%':'Unavailable';
@@ -12855,7 +12855,7 @@ function dashboardMarketCards(){
     const stratName = dep?.name ? (dep.name.length > 25 ? dep.name.slice(0, 23) + '…' : dep.name) : 'Native strategy';
     add(1,'NSE',escHtml(stratName), dep ? `${dep.archetype || 'Quantitative'}${floorModel()==='CUM'?' · Binary Pass/Fail':''}` : 'Awaiting strategy deployment');
     const go=ALL.filter(isStockEligible).length;
-    add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + 2-bar uptrend + CLV>=0.75':floorModel()==='TV_SCREENER'?'All 12 MA/Osc/Tech ratings Buy/Strong Buy · Day % ascending':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Tight Base BO (>VWAP, +0.3..+5%, Top 30%, 5d Med ≥5Cr) in active wave (09:20 / 10:30 / 13:00)'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Original mRMR score >= floor (218 indicators)':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
+    add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + 2-bar uptrend + CLV>=0.75':floorModel()==='TV_SCREENER'?'All 12 MA/Osc/Tech ratings Buy/Strong Buy · Day % ascending':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Tight Base BO (>VWAP, +0.3..+5%, Top 30%, 5d Med ≥5Cr) · Continuous 09:20–14:00 · 5m cd'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Original mRMR score >= floor (218 indicators)':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
     const tgt = RocketStrategy.CONFIG?.TARGET_PCT ?? 2.0;
     const sl = RocketStrategy.CONFIG?.STOP_LOSS_PCT || 0;
     if(dep?.spec?.exit?.policy==='rs-atr5m-rebound-ratchet-v2')add(3,'NSE','ATR trailing stop','Trails highs · Profit hold (-0.25%) · Vol-Collapse peak exit');

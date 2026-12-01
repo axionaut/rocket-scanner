@@ -1,10 +1,11 @@
-# Active Task: Deployed v1833 / Operational
+# Active Task: Deployed v1834 / Operational
 
-Rocket Scanner v1833 deployed at 2026-12-01 10:22 IST. System operational and in sync with origin/master.
+Rocket Scanner v1834 deployed at 2026-12-01 12:39 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1834:** Upgrade Tight Base BO to Continuous Recycling (09:20-14:00, 5m cooldown)
 - **v1833:** Add causal 1m Vol-Collapse peak-exhaustion exit overlay to live and Compare paper
 - **v1832:** Fix Goal modal dark theme, centering, and click-outside close
 - **v1831:** Add Return on Deployed Capital row to Compare table

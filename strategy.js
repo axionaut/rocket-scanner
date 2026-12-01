@@ -1530,16 +1530,16 @@ function bookedSession(session,holdingCosts,tradebook){
     return {state:'GO',score:1,dayPct:pick.dayPct??null,exitPolicy:TV_SCREENER_EXIT_POLICY,reason:pick.why};
   }
 
-  const WAVE3_1M_POLICY = 'wave3-1m-tight-bo-v2';
+  const WAVE3_1M_POLICY = 'wave3-1m-tight-bo-v3';
   function wave3EntryState(source, symbol, now = Date.now()) {
     const sym = String(symbol || '').trim().toUpperCase();
-    if (!sym || !source) return { state: 'WAIT', reason: 'Awaiting 3-Wave Tight Base BO snapshot' };
+    if (!sym || !source) return { state: 'WAIT', reason: 'Awaiting Continuous Tight Base BO snapshot' };
     if (source.activeModel !== 'WAVE3_1M' || source.wave3?.version !== WAVE3_1M_POLICY || source.session !== nseClock(now).day) {
-      return { state: 'WAIT', reason: 'Awaiting fresh current-session 3-Wave Tight Base BO ranking' };
+      return { state: 'WAIT', reason: 'Awaiting fresh current-session Continuous Tight Base BO ranking' };
     }
     const pick = source.picks?.find(p => p.symbol === sym);
     if (!pick?.triggered || !source.crossings?.includes(sym)) {
-      return { state: 'WAIT', reason: source.watchlist?.[sym]?.reason || 'Awaiting active 3-Wave Tight Base BO Top-1 entry window' };
+      return { state: 'WAIT', reason: source.watchlist?.[sym]?.reason || 'Awaiting Continuous Tight Base BO Top-1 entry (09:20–14:00)' };
     }
     return { state: 'GO', score: Number(pick.score) || 1, reason: pick.why };
   }
