@@ -189,6 +189,11 @@
   - Once a position's peak reaches `>= +0.4%` above fee-inclusive breakeven (`peak >= be * 1.004`), the local trailing SL is never allowed below `be + 0.45 * (peak - be)` (bounded strictly below `price - tick` and strictly upward-only).
   - Existing `-0.25%` frozen profit hold and `Vol-Collapse` peak-exhaustion exit remain unchanged; positions below `+0.4%` above breakeven and below-breakeven loss funding rules are unaffected.
 
+## Green-Dominance Profit Hold Cushion - owner, 2 December 2026
+
+- Upgrades the profitable-SL `profitHold` floor (`profitHoldFloorPct` in `dev/atr-exit.cjs`) across both Live (`dev/server.js`) and Compare Paper (`dev/model-comparison.cjs`):
+  - When a profitable position crosses its local ATR stop and the last 5 completed 1-minute bars show green candle body sum `> 2×` red candle body sum (`greenSum > 2 * redSum`), widen the `profitHold` cushion from `-0.25%` to **`-0.40%`** (still strictly floored at `>= beUp`, zero loss risk) so strong green-candle trends are not shaken out on brief wicks. Otherwise retain `-0.25%`.
+
 
 
 

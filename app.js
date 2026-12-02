@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-02 09:35 IST'; // release build date (IST)
-const APP_VERSION=1843;
+const BUILD_TS='2026-12-02 15:08 IST'; // release build date (IST)
+const APP_VERSION=1844;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8348,7 +8348,7 @@ function renderGoalModalBody(){
   const ach=basis>0?getGoalAchievedDailyRate(basis):null;
   const achPct=ach!=null?ach*100:null;
   const liveRsDay=ach!=null&&basis>0?basis*ach:null;
-  const reqCapAtV2=d/0.0105; // Continuous Tight Base BO v3 + Peak-Lock 45% 44d backtest pace: +1.05%/day net
+  const reqCapAtV2=d/0.0111; // Continuous Tight Base BO v3 + Peak-Lock 45% + Green-Dom Cushion 44d pace: +1.11%/day net
   const syncedStr=FINANCIAL_GOAL.syncedAt?new Date(FINANCIAL_GOAL.syncedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'cached';
   const sheetUrl=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(FINANCIAL_GOAL.sheetId)}/edit`;
   const liabNote=FINANCIAL_GOAL.totalLiabilitiesRs?` · Liabilities ${fmtINR(FINANCIAL_GOAL.totalLiabilitiesRs)}`:'';
@@ -8363,7 +8363,7 @@ function renderGoalModalBody(){
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin-bottom:14px">
     ${goalTile('Need Today (Monthly)',ms.monthlyGoal>0?(ms.remRs<=0?'✓ Met':fmtINR(ms.needTodayMonthly)+'/d'):'—',ms.remRs<=0?'var(--green)':'var(--amber)',ms.monthlyGoal>0?`${fmtINR(ms.remRs)} left ÷ ${ms.remTd} td (${ms.ym}) · MTD ${fmtSignedINR(ms.mtdNet)}`:'Sync sheet to load','Remaining monthly income needed (Sheet monthly target minus MTD realized net) divided by actual remaining NSE trading days this month using NSE Holidays.csv.')}
     ${goalTile('Need Today (Month + Debt-Free)',combRsDay!=null?fmtINR(combRsDay)+'/d':'—','var(--green)',combRate!=null?`+${(combRate*100).toFixed(2)}%/d on ₹${goalFmtRs(basis)} · Debt ${fmtINR(g.target)}`:'Load Holdings/Cash to value book','Daily net profit required today to cover both your monthly withdrawal AND clear all liabilities by your target date.')}
-    ${goalTile('Capital Needed (Monthly)',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +1.05%/d (Cont Base BO v3)${liveRsDay!=null?' · 30d pace '+fmtSignedINR(liveRsDay)+'/d':''}`)}
+    ${goalTile('Capital Needed (Monthly)',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +1.11%/d (Cont Base BO v3)${liveRsDay!=null?' · 30d pace '+fmtSignedINR(liveRsDay)+'/d':''}`)}
   </div>`;
   body.innerHTML=banner+buildGoalPopoverContent();
 }
