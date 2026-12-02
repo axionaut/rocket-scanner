@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-02 08:53 IST'; // release build date (IST)
-const APP_VERSION=1841;
+const BUILD_TS='2026-12-02 09:01 IST'; // release build date (IST)
+const APP_VERSION=1842;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8535,7 +8535,21 @@ function getCapitalBuckets(){
   const liveBySym=new Map((typeof ALL!=='undefined'?ALL:[]).map(r=>[r.symbol,Number(r.price)||0]));
   const px=(sym,fb)=>liveBySym.get(sym)||Number(fb)||0;
   let delivery=0;
-  (HOLDINGS||[]).forEach(h=>{ if(h&&h.qty>0) delivery+=h.qty*px(h.symbol,h.ltp||h.avgCost); });
+  const seenHold=new Set();
+  (HOLDINGS||[]).forEach(h=>{
+    if(!h)return;
+    const sym=normSym(h.symbol);
+    const livePos=typeof PROFIT_LOCK_STATUS!=='undefined'?PROFIT_LOCK_STATUS?.bySym?.get(sym):null;
+    const q=Math.max(Number(h.qty)||0, Number(livePos?.qty)||0);
+    if(q>0){delivery+=q*px(sym,h.ltp||livePos?.avgCost||h.avgCost);seenHold.add(sym);}
+  });
+  if(typeof PROFIT_LOCK_STATUS!=='undefined'&&PROFIT_LOCK_STATUS?.bySym){
+    PROFIT_LOCK_STATUS.bySym.forEach((p,sym)=>{
+      if(!seenHold.has(sym)&&Number(p?.qty)>0){
+        delivery+=Number(p.qty)*px(sym,p.bracket?.atr?.lastPrice||p.avgCost);
+      }
+    });
+  }
   // Two independent reasons a position's buy leg must NOT be added on top of holdings:
   //  1. holdings.csv is dated later than positions.csv -> T+1 settled it in already.
   //  2. PORTFOLIO_STALE says the positions/orders files are from a prior session.
@@ -8547,12 +8561,15 @@ function getCapitalBuckets(){
     const q=Number(pp.qty)||0, avg=Number(pp.avg??pp.avgCost)||0;
     if(q>0){
       buyCost+=q*avg;                                   // cash spent today
-      if(!posStale) todayBuys+=q*px(pp.symbol,pp.ltp||avg); // not yet in holdings
+      if(!posStale&&!seenHold.has(normSym(pp.symbol))) todayBuys+=q*px(pp.symbol,pp.ltp||avg); // not yet in holdings
     } else if(q<0){
       sellProceeds+=Math.abs(q)*avg;                    // capital freed today
     }
   });
-  const idleCash=Math.max(0,+(sellProceeds-buyCost).toFixed(0));
+  const liveBrokerCash=(typeof KITE_MARGINS!=='undefined'&&KITE_MARGINS?.net!=null&&Number.isFinite(Number(KITE_MARGINS.net)))
+    ? Math.max(0,Number(KITE_MARGINS.net))
+    : null;
+  const idleCash=liveBrokerCash!=null ? +liveBrokerCash.toFixed(0) : Math.max(0,+(sellProceeds-buyCost).toFixed(0));
   delivery=+delivery.toFixed(0); todayBuys=+todayBuys.toFixed(0);
   return {delivery,todayBuys,sellProceeds:+sellProceeds.toFixed(0),buyCost:+buyCost.toFixed(0),
           idleCash,posStale,
@@ -8561,10 +8578,13 @@ function getCapitalBuckets(){
 }
 let _capitalMemo=null;
 function getComputedCapital(){
+  const mNet=typeof KITE_MARGINS!=='undefined'?KITE_MARGINS?.net:null;
+  const plAt=typeof PROFIT_LOCK_STATUS!=='undefined'?PROFIT_LOCK_STATUS?.asOf:0;
   if(_capitalMemo&&_capitalMemo.h===HOLDINGS&&_capitalMemo.p===POSITIONS
-     &&_capitalMemo.o===ORDERS_TODAY&&_capitalMemo.a===ALL) return _capitalMemo.v;
+     &&_capitalMemo.o===ORDERS_TODAY&&_capitalMemo.a===ALL
+     &&_capitalMemo.mNet===mNet&&_capitalMemo.plAt===plAt) return _capitalMemo.v;
   const v=_computeCapitalUncached();
-  _capitalMemo={h:HOLDINGS,p:POSITIONS,o:ORDERS_TODAY,a:ALL,v};
+  _capitalMemo={h:HOLDINGS,p:POSITIONS,o:ORDERS_TODAY,a:ALL,mNet,plAt,v};
   return v;
 }
 function _computeCapitalUncached(){
