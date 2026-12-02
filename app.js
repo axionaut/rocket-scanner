@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-02 08:51 IST'; // release build date (IST)
-const APP_VERSION=1840;
+const BUILD_TS='2026-12-02 08:53 IST'; // release build date (IST)
+const APP_VERSION=1841;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8309,30 +8309,61 @@ async function syncFinancialGoalNow(){
   if(btn){btn.disabled=false;btn.textContent='↻ Sync Sheet';}
   renderGoalModalBody();
 }
+function getGoalMonthSnapshot(){
+  const todayStr=getSessionDate();
+  const ym=todayStr.slice(0,7);
+  const [yr,mo]=ym.split('-').map(Number);
+  const lastDay=new Date(Date.UTC(yr,mo,0)).getUTCDate();
+  let totalTd=0,remTd=0;
+  for(let day=1;day<=lastDay;day++){
+    const iso=`${ym}-${String(day).padStart(2,'0')}`;
+    const dow=new Date(iso+'T12:00:00Z').getUTCDay();
+    if(dow===0||dow===6||NSE_HOLIDAYS.has(iso))continue;
+    totalTd++;
+    if(iso>=todayStr)remTd++;
+  }
+  const trips=TRADEBOOK_STATS?.tripsData;
+  let mtdNet=0;
+  if(Array.isArray(trips)){
+    for(const r of trips){
+      if(r?.sellDate&&String(r.sellDate).slice(0,7)===ym)mtdNet+=Number(r.netPnl)||0;
+    }
+  }
+  const sheetDaily=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
+  const sheetMonthly=Number(FINANCIAL_GOAL?.monthlyTargetRs)||0;
+  const monthlyGoal=sheetMonthly>0?sheetMonthly:(sheetDaily>0?Math.round(sheetDaily*(totalTd||21)):0);
+  const remRs=Math.max(0,monthlyGoal-mtdNet);
+  const needTodayMonthly=remTd>0?(remRs/remTd):remRs;
+  return {ym,totalTd:totalTd||21,remTd:Math.max(1,remTd),mtdNet,monthlyGoal,remRs,needTodayMonthly};
+}
 function renderGoalModalBody(){
   const body=document.getElementById('goalModalBody');if(!body)return;
-  const d=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
-  const mo=d*21;
+  const ms=getGoalMonthSnapshot();
+  const d=ms.needTodayMonthly>0?ms.needTodayMonthly:(Number(FINANCIAL_GOAL?.dailyTargetRs)||0);
   const basis=getGoalPortfolioBasis();
+  const g=getGoalConfig();
+  const remHorizon=goalRemainingDays(g);
+  const combRate=(basis>0&&remHorizon>0)?solveGoalDailyRate(basis,g.target,remHorizon,g,g.reinvestPct):null;
+  const combRsDay=(combRate!=null&&basis>0)?(basis*combRate):null;
   const ach=basis>0?getGoalAchievedDailyRate(basis):null;
   const achPct=ach!=null?ach*100:null;
   const liveRsDay=ach!=null&&basis>0?basis*ach:null;
-  const reqCapAtLive=achPct&&achPct>0?d/(achPct/100):null;
   const reqCapAtV2=d/0.0105; // Continuous Tight Base BO v3 + Peak-Lock 45% 44d backtest pace: +1.05%/day net
   const syncedStr=FINANCIAL_GOAL.syncedAt?new Date(FINANCIAL_GOAL.syncedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'cached';
   const sheetUrl=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(FINANCIAL_GOAL.sheetId)}/edit`;
+  const liabNote=FINANCIAL_GOAL.totalLiabilitiesRs?` · Liabilities ${fmtINR(FINANCIAL_GOAL.totalLiabilitiesRs)}`:'';
   const banner=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;margin-bottom:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px">
     <div style="font-size:12px;color:var(--t2)">
       <b style="color:var(--t1)">Google Sheet Sync:</b> <a href="${sheetUrl}" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none">Financial Planner · "${escHtml(FINANCIAL_GOAL.label||'Per day required income')}"${FINANCIAL_GOAL.cell?' ('+escHtml(FINANCIAL_GOAL.cell)+')':''}</a>
-      <span style="color:var(--t3)"> · ${escHtml(syncedStr)}</span>
+      <span style="color:var(--t3)">${escHtml(liabNote)} · ${escHtml(syncedStr)}</span>
       ${FINANCIAL_GOAL.error?`<div style="color:var(--amber);margin-top:2px">Sync note: ${escHtml(FINANCIAL_GOAL.error)}</div>`:''}
     </div>
     <button id="goalSyncBtn" class="btn" onclick="syncFinancialGoalNow()" style="padding:5px 10px;font-size:12px">↻ Sync Sheet</button>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:14px">
-    ${goalTile('Daily Target (Sheet)',d>0?fmtINR(d):'—','var(--green)',mo>0?fmtINR(mo)+' / month (21d)':'Sync sheet to load')}
-    ${goalTile('Current Pace (30d)',liveRsDay!=null?fmtSignedINR(liveRsDay)+'/d':'—',liveRsDay>0?(liveRsDay>=d?'var(--green)':'var(--amber)'):'var(--t3)',achPct!=null?(achPct>=0?'+':'')+achPct.toFixed(2)+'%/d · '+(d>0?(liveRsDay/d*100).toFixed(1)+'% of goal':''):'Need tradebook history')}
-    ${goalTile('Capital Needed',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +1.05%/d (Cont Base BO v3 + Peak-Lock)${reqCapAtLive&&reqCapAtLive<1e8?' · Live pace: ₹'+(reqCapAtLive/1e5).toFixed(1)+'L':''}`)}
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin-bottom:14px">
+    ${goalTile('Need Today (Monthly)',ms.monthlyGoal>0?(ms.remRs<=0?'✓ Met':fmtINR(ms.needTodayMonthly)+'/d'):'—',ms.remRs<=0?'var(--green)':'var(--amber)',ms.monthlyGoal>0?`${fmtINR(ms.remRs)} left ÷ ${ms.remTd} td (${ms.ym}) · MTD ${fmtSignedINR(ms.mtdNet)}`:'Sync sheet to load','Remaining monthly income needed (Sheet monthly target minus MTD realized net) divided by actual remaining NSE trading days this month using NSE Holidays.csv.')}
+    ${goalTile('Need Today (Month + Debt-Free)',combRsDay!=null?fmtINR(combRsDay)+'/d':'—','var(--green)',combRate!=null?`+${(combRate*100).toFixed(2)}%/d on ₹${goalFmtRs(basis)} · Debt ${fmtINR(g.target)}`:'Load Holdings/Cash to value book','Daily net profit required today to cover both your monthly withdrawal AND clear all liabilities by your target date.')}
+    ${goalTile('Capital Needed (Monthly)',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +1.05%/d (Cont Base BO v3)${liveRsDay!=null?' · 30d pace '+fmtSignedINR(liveRsDay)+'/d':''}`)}
   </div>`;
   body.innerHTML=banner+buildGoalPopoverContent();
 }
@@ -8345,6 +8376,8 @@ function closeGoalModal(){
   const dlg=document.getElementById('goalModal');if(dlg&&dlg.open)dlg.close();
 }
 function financeMonthlyWithdrawal(){
+  const m=Number(FINANCIAL_GOAL?.monthlyTargetRs)||0;
+  if(m>0)return Math.round(m);
   const d=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
   return d>0?Math.round(d*21):0;
 }
