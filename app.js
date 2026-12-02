@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-02 08:11 IST'; // release build date (IST)
-const APP_VERSION=1838;
+const BUILD_TS='2026-12-02 08:22 IST'; // release build date (IST)
+const APP_VERSION=1839;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -218,6 +218,25 @@ const TRADEBOOK_META_STORE='rs_tradebook_meta_v1';
 const TRADE_TIMING_CONTEXT_STORE='rs_trade_timing_context_v1';
 const SURV_RULE_STORE='rs_surv_rules';
 const USER_SETTINGS_META_STORE='rs_user_settings_meta_v1';
+const USER_SETTINGS_MIRROR_KEY='rs_user_settings_mirror_v1';
+function readUserSettingsMirror(){
+  try{
+    const raw=localStorage.getItem(USER_SETTINGS_MIRROR_KEY);
+    if(!raw)return null;
+    const j=JSON.parse(raw);
+    return (j&&typeof j==='object'&&!Array.isArray(j))?j:null;
+  }catch(_){return null;}
+}
+function writeUserSettingMirror(key,value,ts){
+  try{
+    const cur=readUserSettingsMirror()||{};
+    const meta=(cur[USER_SETTINGS_META_STORE]&&typeof cur[USER_SETTINGS_META_STORE]==='object')?{...cur[USER_SETTINGS_META_STORE]}:{};
+    cur[key]=value;
+    meta[key]=ts;
+    cur[USER_SETTINGS_META_STORE]=meta;
+    localStorage.setItem(USER_SETTINGS_MIRROR_KEY,JSON.stringify(cur));
+  }catch(_){}
+}
 // Legacy provenance only. v1215 never strips saved rules, even when this old marker is absent.
 const SURV_RETIRE_MARK='rs_surv_retired_v1169';
 const SURV_CORR_STORE='rs_surv_corr';
@@ -747,33 +766,36 @@ const FS = (() => {
     }
     let bestBrain=localBrain;
     if(recoveryState){_portableFilters=recoveryState.filters||{};bestBrain=mergeCumulativeBrain(bestBrain,recoveryState.settings);}
+    const localSettingsMirror=readUserSettingsMirror();
+    if(localSettingsMirror){bestBrain=mergeCumulativeBrain(bestBrain,localSettingsMirror);}
+    _portableReady=true;
     const syncDriveBrain=async()=>{
       if(!isConnected()&&localStorage.getItem(PROVIDER_STORE)==='drive'){
-        try{if(typeof setMsg==='function'&&document.getElementById('ldSt')?.classList.contains('on'))setMsg('Connecting Google Drive...');}catch(e){}
         try{
           const restored=await connect({silent:true});
           if(restored?.ok){
             updateFolderUI();
-            bestBrain=mergeCumulativeBrain(bestBrain,restored.brain);
-            return bestBrain;
+            if(restored.brain){
+              load(restored.brain);
+              try{if(typeof renderStats==='function')renderStats();if(document.getElementById('goalModal')?.open&&typeof renderGoalModalBody==='function')renderGoalModalBody();}catch(_){}
+            }
+            return;
           }
         }catch(e){console.warn('Silent Drive reconnect failed',e);}
       }
-      if(!isConnected()) return bestBrain;
+      if(!isConnected()) return;
       if(!savedHint()) void rememberDriveAccountHint();
-      try{if(typeof setMsg==='function'&&document.getElementById('ldSt')?.classList.contains('on'))setMsg('Loading cloud settings from Google Drive...');}catch(e){}
       try{
         const brain=await read({timeoutMs:8000});
-        bestBrain=mergeCumulativeBrain(bestBrain,brain);
-        return bestBrain;
-      }catch(e){console.warn('Drive startup read failed',e);return bestBrain;}
+        if(brain){
+          load(brain);
+          try{if(typeof renderStats==='function')renderStats();if(document.getElementById('goalModal')?.open&&typeof renderGoalModalBody==='function')renderGoalModalBody();}catch(_){}
+        }
+      }catch(e){console.warn('Drive background read failed',e);}
     };
-    const restored=await withTimeout(syncDriveBrain(),10000,()=>{
-      console.warn('Startup Drive sync timed out after 10s; continuing with local cache.');
-      return bestBrain;
-    });
-    _portableReady=true;
-    return restored;
+    // Sync Google Drive asynchronously in the background so startup never blocks or drops local settings.
+    setTimeout(()=>{syncDriveBrain().catch(()=>{});},50);
+    return bestBrain;
   }
 
   async function connect(opts={}){
@@ -1290,8 +1312,10 @@ const FS = (() => {
   }
 
   function setUserSetting(key,value){
+    const ts=Date.now();
     const meta={...((_brain[USER_SETTINGS_META_STORE]&&typeof _brain[USER_SETTINGS_META_STORE]==='object')?_brain[USER_SETTINGS_META_STORE]:{})};
-    meta[key]=Date.now();
+    meta[key]=ts;
+    writeUserSettingMirror(key,value,ts);
     setMultiple({[key]:value,[USER_SETTINGS_META_STORE]:meta});
     queuePortableSettings();
   }
@@ -1343,6 +1367,7 @@ const FS = (() => {
     void flushPortableReset().then(ok=>{if(!ok)showToast('Brain reset locally; its recovery copy will clear when the helper reconnects.',7000,true);});
     _filterMirrors={};
     persistFilterMirrors();
+    try{localStorage.removeItem(USER_SETTINGS_MIRROR_KEY);}catch(_){}
     _brain=pruneBrainForStorage(preserved||{});
     _brainLoaded=true;
     if(_saveTimer) clearTimeout(_saveTimer);
@@ -17869,9 +17894,9 @@ async function initApp(){
   try{
     updateModeUI();
     setLoading(true,'Restoring local cache...');
-    // Step 0: Restore an active Drive token for this browser session and load cloud brain data (bounded so slow Drive never stalls startup).
+    // Step 0: Restore local cache + portable settings immediately (Google Drive syncs asynchronously in background).
     let brain=null;
-    try{brain=await Promise.race([FS.init(),new Promise(r=>setTimeout(()=>r(null),6000))]);}catch(e){console.warn('Local/cloud startup restore failed; continuing with helper',e);}
+    try{brain=await FS.init();}catch(e){console.warn('Local startup restore failed; continuing with helper',e);}
     if(!brain&&!FS.hasFolder()){
       console.log('INIT: Google Drive is not authorized; continuing with the local Kite helper.');
       updateFolderUI();

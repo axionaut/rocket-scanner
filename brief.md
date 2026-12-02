@@ -1,10 +1,11 @@
-# Active Task: Deployed v1838 / Operational
+# Active Task: Deployed v1839 / Operational
 
-Rocket Scanner v1838 deployed at 2026-12-02 08:11 IST. System operational and in sync with origin/master.
+Rocket Scanner v1839 deployed at 2026-12-02 08:22 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1839:** Persist all user settings (Goal Reinvest %, Surveillance, Trade Inputs) synchronously to localStorage mirror and run Drive sync in background
 - **v1838:** Streamline instant dashboard startup by running helper/CSV hydration in background
 - **v1837:** Add Peak-Lock 45% (arm +0.4% BE) profit-retention ratchet across Live and Compare
 - **v1836:** Add parallel 6-model Regime Attribution Ledger panel to Compare tab
