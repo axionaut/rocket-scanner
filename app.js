@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-01 14:17 IST'; // release build date (IST)
-const APP_VERSION=1837;
+const BUILD_TS='2026-12-02 08:11 IST'; // release build date (IST)
+const APP_VERSION=1838;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17862,17 +17862,16 @@ async function initApp(){
   const startupAt=performance.now();
   const startupWatchdog=setTimeout(()=>{
     if(!finishStartupUi.done){
-      console.warn('Startup watchdog unlocked dashboard after 22s');
+      console.warn('Startup watchdog unlocked dashboard after 10s');
       finishStartupUi(startupAt);
-      showToast('Startup took longer than expected; showing cached dashboard while background sync finishes.',5000,true);
     }
-  },22000);
+  },10000);
   try{
     updateModeUI();
     setLoading(true,'Restoring local cache...');
-    // Step 0: Restore an active Drive token for this browser session and load cloud brain data.
+    // Step 0: Restore an active Drive token for this browser session and load cloud brain data (bounded so slow Drive never stalls startup).
     let brain=null;
-    try{brain=await FS.init();}catch(e){console.warn('Local/cloud startup restore failed; continuing with helper',e);}
+    try{brain=await Promise.race([FS.init(),new Promise(r=>setTimeout(()=>r(null),6000))]);}catch(e){console.warn('Local/cloud startup restore failed; continuing with helper',e);}
     if(!brain&&!FS.hasFolder()){
       console.log('INIT: Google Drive is not authorized; continuing with the local Kite helper.');
       updateFolderUI();
@@ -17934,12 +17933,22 @@ async function initApp(){
     // state, so reading them back afterwards would persist blank inputs over the real ones.
     try{loadFilterState();}catch(e){console.error('INIT loadFilterState failed:',e);}
 
-    setMsg('Checking local Kite helper...');
-    await helperReady;
-    console.info('Startup restore ms:',Math.round(performance.now()-startupAt));
-    // The local Kite helper owns current inputs; Drive is a backup only.
-    try{await Promise.race([hydrateSessionCSVsFromPreferredInputs('INIT'),new Promise(r=>setTimeout(r,20000))]);}catch(e){console.warn('INIT: input hydration failed',e);}
-    finishStartupUi(startupAt);
+    // If we already have a warm local cache, paint the dashboard immediately (<1s) and run
+    // helper/CSV hydration silently in the background instead of freezing behind a 20s spinner.
+    const bgHydrate=async()=>{
+      await helperReady;
+      console.info('Startup helper ready ms:',Math.round(performance.now()-startupAt));
+      try{await hydrateSessionCSVsFromPreferredInputs('INIT');}catch(e){console.warn('INIT: background input hydration failed',e);}
+      if(KITE_API){try{loadIntradayInventory();}catch(e){}}
+    };
+    if(ALL.length>0){
+      finishStartupUi(startupAt);
+      bgHydrate().catch(()=>{});
+    } else {
+      setMsg('Loading live inputs from Kite helper...');
+      await Promise.race([bgHydrate(),new Promise(r=>setTimeout(r,8000))]);
+      finishStartupUi(startupAt);
+    }
   }finally{
     clearTimeout(startupWatchdog);
   }
