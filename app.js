@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-02 08:22 IST'; // release build date (IST)
-const APP_VERSION=1839;
+const BUILD_TS='2026-12-02 08:51 IST'; // release build date (IST)
+const APP_VERSION=1840;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8243,7 +8243,7 @@ function getGoalConfig(){
   // Keyed on content, not identity: with no saved goal `FS.get(...)||{}` is a new object on every
   // call, so the identity memo missed every time and re-walked the trading calendar per row.
   const raw=FS.get(GOAL_STORE)||{};
-  const day=getSessionDate(),key=JSON.stringify(raw)+'|'+day+'|'+NSE_HOLIDAYS.size+'|'+financeMonthlyWithdrawal();
+  const day=getSessionDate(),key=JSON.stringify(raw)+'|'+day+'|'+NSE_HOLIDAYS.size+'|'+financeMonthlyWithdrawal()+'|'+(FINANCIAL_GOAL?.totalLiabilitiesRs||0);
   if(_goalCfgMemo&&_goalCfgMemo.key===key) return _goalCfgMemo.v;
   const v=_computeGoalConfig(raw);
   _goalCfgMemo={key,v};
@@ -8251,7 +8251,8 @@ function getGoalConfig(){
 }
 function _computeGoalConfig(rawCfg){
   const g=rawCfg||{};
-  const target=(Number(g.target)>0)?Number(g.target):10000000;
+  const sheetLiab=Number(FINANCIAL_GOAL?.totalLiabilitiesRs)||0;
+  const target=sheetLiab>0?sheetLiab:((Number(g.target)>0)?Number(g.target):10000000);
   const withdrawMonthly=Math.max(0,Number(g.withdrawMonthly)||0);
   // v1129: withdrawals return as an AMOUNT + FREQUENCY. A legacy `withdrawMonthly` migrates to the
   // equivalent monthly schedule, so an older brain keeps the number the owner last typed.
@@ -8278,20 +8279,23 @@ function _computeGoalConfig(rawCfg){
           withdrawAmount:linked?fin:withdrawAmount,withdrawFreq:linked?'monthly':withdrawFreq,
           withdrawSource:linked?'finance':'typed',reinvestPct};
 }
-var FINANCIAL_GOAL={sheetId:'19pc6z2orZFksoe3g-UktLcnv8xIrOKErINKEjE3Yuzg',sheet:'Household',cell:'I25',dailyTargetRs:12000,syncedAt:null,error:null};
+var FINANCIAL_GOAL={sheetId:'19pc6z2orZFksoe3g-UktLcnv8xIrOKErINKEjE3Yuzg',sheet:'Household',label:'Per day required income',cell:null,dailyTargetRs:12000,syncedAt:null,error:null};
 function updateGoalButtonLabel(){
   const btn=document.getElementById('goalBtn');if(!btn)return;
   const d=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
   const short=d>=1000?('₹'+(d%1000===0?(d/1000):+(d/1000).toFixed(1))+'K/d'):(d>0?'₹'+d+'/d':'Goal');
   btn.textContent='🎯 '+short;
-  btn.title=`Daily target ${d>0?fmtINR(d)+'/day':'unset'} synced from Google Sheets (${FINANCIAL_GOAL.sheet}!${FINANCIAL_GOAL.cell})`;
+  btn.title=`Daily target ${d>0?fmtINR(d)+'/day':'unset'} synced by label "${FINANCIAL_GOAL.label||'Per day required income'}" from ${FINANCIAL_GOAL.sheet}${FINANCIAL_GOAL.cell?' (auto-found '+FINANCIAL_GOAL.cell+')':''}`;
 }
 function applyFinancialGoal(g){
   if(!g||typeof g!=='object')return;
-  const prev=FINANCIAL_GOAL.dailyTargetRs;
+  const prev=FINANCIAL_GOAL.dailyTargetRs, prevLiab=FINANCIAL_GOAL.totalLiabilitiesRs;
   FINANCIAL_GOAL={...FINANCIAL_GOAL,...g};
   updateGoalButtonLabel();
-  if(FINANCIAL_GOAL.dailyTargetRs!==prev)onFinanceChanged();
+  if(FINANCIAL_GOAL.dailyTargetRs!==prev||FINANCIAL_GOAL.totalLiabilitiesRs!==prevLiab){
+    _goalCfgMemo=null;
+    onFinanceChanged();
+  }
   const dlg=document.getElementById('goalModal');
   if(dlg&&dlg.open)renderGoalModalBody();
 }
@@ -8319,14 +8323,14 @@ function renderGoalModalBody(){
   const sheetUrl=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(FINANCIAL_GOAL.sheetId)}/edit`;
   const banner=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;margin-bottom:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px">
     <div style="font-size:12px;color:var(--t2)">
-      <b style="color:var(--t1)">Google Sheet Sync:</b> <a href="${sheetUrl}" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none">Financial Planner · ${escHtml(FINANCIAL_GOAL.sheet)}!${escHtml(FINANCIAL_GOAL.cell)}</a>
+      <b style="color:var(--t1)">Google Sheet Sync:</b> <a href="${sheetUrl}" target="_blank" rel="noopener" style="color:var(--blue);text-decoration:none">Financial Planner · "${escHtml(FINANCIAL_GOAL.label||'Per day required income')}"${FINANCIAL_GOAL.cell?' ('+escHtml(FINANCIAL_GOAL.cell)+')':''}</a>
       <span style="color:var(--t3)"> · ${escHtml(syncedStr)}</span>
       ${FINANCIAL_GOAL.error?`<div style="color:var(--amber);margin-top:2px">Sync note: ${escHtml(FINANCIAL_GOAL.error)}</div>`:''}
     </div>
     <button id="goalSyncBtn" class="btn" onclick="syncFinancialGoalNow()" style="padding:5px 10px;font-size:12px">↻ Sync Sheet</button>
   </div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:14px">
-    ${goalTile('Daily Target (I25)',d>0?fmtINR(d):'—','var(--green)',mo>0?fmtINR(mo)+' / month (21d)':'Sync sheet to load')}
+    ${goalTile('Daily Target (Sheet)',d>0?fmtINR(d):'—','var(--green)',mo>0?fmtINR(mo)+' / month (21d)':'Sync sheet to load')}
     ${goalTile('Current Pace (30d)',liveRsDay!=null?fmtSignedINR(liveRsDay)+'/d':'—',liveRsDay>0?(liveRsDay>=d?'var(--green)':'var(--amber)'):'var(--t3)',achPct!=null?(achPct>=0?'+':'')+achPct.toFixed(2)+'%/d · '+(d>0?(liveRsDay/d*100).toFixed(1)+'% of goal':''):'Need tradebook history')}
     ${goalTile('Capital Needed',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +1.05%/d (Cont Base BO v3 + Peak-Lock)${reqCapAtLive&&reqCapAtLive<1e8?' · Live pace: ₹'+(reqCapAtLive/1e5).toFixed(1)+'L':''}`)}
   </div>`;
@@ -9131,7 +9135,7 @@ function buildGoalPopoverContent(){
     <label><span style="${_lbl}">By</span><input id="goalEnd" type="date" min="${getSessionDate()}" value="${g.endDate}" style="${goalFieldStyle()}" oninput="onGoalChange()" onchange="onGoalChange(true)" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'" title="Deadline for the earnings target. Trading days left are counted from today to this date, skipping weekends and NSE holidays."></label>
   </div>
   <div class="goal-form-secondary">
-    ${g.withdrawSource==='finance'?`<label><span style="${_lbl}">Withdraw ₹ · from Sheet I25</span><input id="goalWd" type="number" value="${g.withdrawAmount}" readonly title="Monthly gross trading target synced from Google Sheets Financial Planner (Household!I25 × 21 trading days). Edit I25 in Google Sheets to update." style="${goalFieldStyle()};opacity:.8;cursor:default"></label>`:`<label><span style="${_lbl}">Withdraw ₹</span><input id="goalWd" type="number" min="0" step="100" placeholder="0" value="${g.withdrawAmount?g.withdrawAmount:''}" oninput="onGoalChange()" onchange="onGoalChange(true)" title="A FIXED rupee amount you take out of the account on the schedule beside this — rent, salary, expenses. It leaves whether or not the day earned, so it shrinks the compounding base and RAISES the daily rate the goal needs. Separate from Reinvest %, which only splits the days that do earn. Blank or 0 = no scheduled withdrawal." style="${goalFieldStyle()}" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'"></label>`}
+    ${g.withdrawSource==='finance'?`<label><span style="${_lbl}">Withdraw ₹ · from Sheet</span><input id="goalWd" type="number" value="${g.withdrawAmount}" readonly title="Monthly gross trading target synced dynamically by label (&quot;Per day required income&quot; × 21 trading days) from Google Sheets Financial Planner." style="${goalFieldStyle()};opacity:.8;cursor:default"></label>`:`<label><span style="${_lbl}">Withdraw ₹</span><input id="goalWd" type="number" min="0" step="100" placeholder="0" value="${g.withdrawAmount?g.withdrawAmount:''}" oninput="onGoalChange()" onchange="onGoalChange(true)" title="A FIXED rupee amount you take out of the account on the schedule beside this — rent, salary, expenses. It leaves whether or not the day earned, so it shrinks the compounding base and RAISES the daily rate the goal needs. Separate from Reinvest %, which only splits the days that do earn. Blank or 0 = no scheduled withdrawal." style="${goalFieldStyle()}" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'"></label>`}
     <label><span style="${_lbl}">Every</span><select id="goalWdFreq" ${g.withdrawSource==='finance'?'disabled ':''}onchange="onGoalChange(true)" title="How often the Withdraw ₹ amount leaves the account. Daily = every trading day; Weekly = the first trading day of each new week; Monthly = the first trading day of each new month." style="${goalFieldStyle()}" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'">
       <option value="daily"${g.withdrawFreq==='daily'?' selected':''}>Day</option>
       <option value="weekly"${g.withdrawFreq==='weekly'?' selected':''}>Week</option>
