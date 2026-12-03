@@ -1,10 +1,11 @@
-# Active Task: Deployed v1848 / Operational
+# Active Task: Deployed v1849 / Operational
 
-Rocket Scanner v1848 deployed at 2026-12-03 12:07 IST. System operational and in sync with origin/master.
+Rocket Scanner v1849 deployed at 2026-12-03 12:43 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1849:** Fix MLoT breakevenTurnover Rs 41,183 blowup blocking buys, fix MARKOV_3PCT auto-buy/validate, clarify Compare prior-paper label
 - **v1848:** Add NSE Reg 30 Corporate Event-Risk Guard (48h entry block, held-stock ntfy alert, Open Positions badge)
 - **v1847:** Add NSE Reg 30 Event-Risk Guard (48h entry block, held-stock ntfy alerts, EVENT RISK badge) and clarify IOC reservation status
 - **v1846:** Allow common-sense whole-share round-down (5% / 1-share tolerance) inside Min position budget

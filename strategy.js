@@ -106,7 +106,7 @@
 
   function breakevenTurnover(held = false, mlot = null) {
     if (held) return 0;
-    const gapPct = dynamicTrailGapPct(mlot);
+    const gapPct = Math.max(0.50, dynamicTrailGapPct(mlot));
     const v = 1e6;
     const buyParts = calcZerodhaChargesSplit(v, 1, false, false, true);
     const sellParts = calcZerodhaChargesSplit(v * (1 + gapPct / 100), 1, true, false, true);
