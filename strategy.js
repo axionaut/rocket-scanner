@@ -217,10 +217,14 @@
       const unit=r.unitDebit??r.price+sumChargeParts(calcZerodhaChargesSplit(r.price,1,false,false,false));
       const economicMin=account.minimumShares?account.minimumShares(r.price,!!r.held,account.mlot):minSharesForStock(r.price,!!r.held,account.mlot);
       const economicFloor=account.orderCharges?economicMin*r.price+fees(economicMin,r.price):economicMin*unit;
-      const floor=Math.max(economicFloor,limits.min);
-      const minimum=Math.max(economicMin,quantity(floor,{...r,unit}));
       const room=limits.max>0?Math.max(0,limits.max-(Number(r.heldValue)||0)):Infinity;
       const ceiling=Math.min(spendable,r.liquidityCap,Number(account.maxAlloc)>0?Number(account.maxAlloc):Infinity,room);
+      // Common-sense rounding: if available budget/ceiling is within 5% (or 1 share) of Min position
+      // and covers economicFloor, round down cleanly inside available ceiling instead of rejecting the trade.
+      const rawFloor=Math.max(economicFloor,limits.min);
+      const nearMinOk=rawFloor>ceiling+1e-7&&ceiling>=economicFloor&&limits.min>0&&(ceiling>=limits.min*0.95||rawFloor-ceiling<=unit);
+      const floor=nearMinOk?ceiling:rawFloor;
+      const minimum=Math.max(economicMin,quantity(floor,{...r,unit}));
       if(!reason&&floor>ceiling+1e-7){
         reason=room<floor
           ? `Remaining all-in position budget ${money(room)} cannot cover the ${money(floor)} minimum allocation`
