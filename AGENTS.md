@@ -194,6 +194,11 @@
 - Upgrades the profitable-SL `profitHold` floor (`profitHoldFloorPct` in `dev/atr-exit.cjs`) across both Live (`dev/server.js`) and Compare Paper (`dev/model-comparison.cjs`):
   - When a profitable position crosses its local ATR stop and the last 5 completed 1-minute bars show green candle body sum `> 2×` red candle body sum (`greenSum > 2 * redSum`), widen the `profitHold` cushion from `-0.25%` to **`-0.40%`** (still strictly floored at `>= beUp`, zero loss risk) so strong green-candle trends are not shaken out on brief wicks. Otherwise retain `-0.25%`.
 
+## Bayesian Intraday Auto-Regime Router - owner, 3 December 2026
+
+- Adds an explicit toggleable **Bayesian Intraday Auto-Regime Router** (`dev/regime-router.cjs`, `/api/regime-router`, `/api/regime-router/toggle`, and header `🤖 Auto-Regime` pill) that classifies live market breadth (`Broad Up >60%`, `Mixed/Chop 40–60%`, `Broad Down <40%` > open with `±1.5%` hysteresis) every 30s (`09:16–14:30` IST) and routes new entries to the highest Bayesian-scoring model (`(W0 * prior + N * liveRupeeWeightedRoDC) / (W0 + N)`, `W0 = 5`) via `setBtstModel(winner)` with a 5-minute switch cooldown.
+- Never force-sells or alters open positions on a regime switch; never switches while a buy order is `submitting`/`checking`. Compare's Regime Attribution Ledger computes rupee-weighted RoDC (`sum(dailyNet) / sum(deployedRs)`) across all 6 models neutrally.
+
 
 
 

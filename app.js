@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-02 15:08 IST'; // release build date (IST)
-const APP_VERSION=1844;
+const BUILD_TS='2026-12-03 08:37 IST'; // release build date (IST)
+const APP_VERSION=1845;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17092,28 +17092,80 @@ async function resetModelComparison(){
     showToast('Could not reset baseline: '+escHtml(e?.message||'unknown error'),5000,true);
   }
 }
+var AUTO_REGIME_STATE={enabled:true,lastDecision:null,activeModel:null};
+function renderAutoRegimeBtn(){
+  const btn=document.getElementById('autoRegimeBtn');
+  if(!btn)return;
+  const on=Boolean(AUTO_REGIME_STATE?.enabled);
+  const dec=AUTO_REGIME_STATE?.lastDecision;
+  const rg=dec?.ready?`${dec.short} (${dec.pctAboveOpen}%)`:'Pre-open';
+  const win=dec?.winner?btstModelName(dec.winner):'—';
+  btn.textContent=on?`🤖 Auto-Regime: ON${dec?.ready?' · '+dec.short:''}`:'🤖 Auto-Regime: OFF';
+  btn.style.borderColor=on?'rgba(16,185,129,.55)':'var(--border)';
+  btn.style.color=on?'var(--green)':'var(--t2)';
+  btn.style.background=on?'rgba(16,185,129,.12)':'var(--bg-card)';
+  btn.title=on
+    ? `Bayesian Intraday Auto-Regime ON · Live: ${rg} → ${win} (${dec?.totalBankedDays||0} banked sessions + prior). Click to pause auto-switching.`
+    : `Bayesian Intraday Auto-Regime OFF (manual model locked) · Live call: ${rg} → ${win}. Click to enable live intraday routing.`;
+}
+async function loadAutoRegimeStatus(){
+  try{
+    const j=await readHelperResponse('/api/regime-router',{timeout:6000});
+    if(j&&j.ok){
+      AUTO_REGIME_STATE=j;
+      renderAutoRegimeBtn();
+      if(j.enabled&&j.activeModel){
+        const sel=document.getElementById('fModel');
+        if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateBrandModel();}
+      }
+    }
+  }catch(_){}
+}
+async function toggleAutoRegime(){
+  try{
+    const base=typeof KITE_HELPER!=='undefined'?KITE_HELPER:'';
+    const next=!Boolean(AUTO_REGIME_STATE?.enabled);
+    const res=await fetch(base+'/api/regime-router/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:next})});
+    const j=await res.json().catch(()=>null);
+    if(!res.ok||!j?.ok)throw new Error(j?.why||'Toggle failed');
+    AUTO_REGIME_STATE=j;
+    renderAutoRegimeBtn();
+    if(j.enabled&&j.activeModel){
+      const sel=document.getElementById('fModel');
+      if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateBrandModel();}
+    }
+    if(document.getElementById('tab4')?.classList.contains('act'))loadModelComparison(true);
+    showToast(`Auto-Regime Router ${j.enabled?'ENABLED':'PAUSED'}${j.lastDecision?.winner?' · Call: '+btstModelName(j.lastDecision.winner):''}`,3500);
+  }catch(e){
+    showToast('Auto-Regime toggle failed: '+(e?.message||e),4500,true);
+  }
+}
+setTimeout(()=>{loadAutoRegimeStatus().catch(()=>{});},2000);
+setInterval(()=>{loadAutoRegimeStatus().catch(()=>{});},30000);
+
 function renderRegimeTelemetryPanel(cols){
   const rt=_mcState.regime;
   const rows=Array.isArray(rt?.rows)?rt.rows:[];
+  const rtr=rt?.router||AUTO_REGIME_STATE;
+  if(rt?.router){AUTO_REGIME_STATE=rt.router;renderAutoRegimeBtn();}
   const byDay=new Map();
   for(const r of rows){
     if(!r?.day)continue;
     let d=byDay.get(r.day);
-    if(!d){d={day:r.day,first:r,last:r,slots:[]};byDay.set(r.day,d);}
+    if(!d){d={day:r.day,first:r,last:r,mid:null,slots:[]};byDay.set(r.day,d);}
     if(!d.first||String(r.slot)<String(d.first.slot))d.first=r;
     if(!d.last||String(r.slot)>=String(d.last.slot))d.last=r;
+    if(r.slot==='10:15'||r.slot==='11:30'||r.slot==='13:00')d.mid=r;
     d.slots.push(r);
   }
   const days=[...byDay.values()];
-  const readyPct=Math.min(100,Math.round((days.length/15)*100));
-  const readyColor=days.length>=15?'var(--green)':'var(--amber)';
   const buckets=[
     {id:'UP',label:'Broad Up (>60% > open)',test:b=>b!=null&&b>60,days:[]},
     {id:'CHOP',label:'Mixed / Chop (40–60%)',test:b=>b!=null&&b>=40&&b<=60,days:[]},
     {id:'DOWN',label:'Broad Down (<40% > open)',test:b=>b!=null&&b<40,days:[]},
   ];
   for(const d of days){
-    const breadth=Number(d.first?.regime?.pctAboveOpen);
+    const breadth=Number((d.mid||d.last||d.first)?.regime?.pctAboveOpen);
     const bk=buckets.find(b=>b.test(Number.isFinite(breadth)?breadth:null));
     if(bk)bk.days.push(d);
   }
@@ -17121,27 +17173,38 @@ function renderRegimeTelemetryPanel(cols){
   const shortOf=id=>(cols.find(c=>c.id===id)?.shortName||id);
   const bucketRows=buckets.map(bk=>{
     if(!bk.days.length){
-      return `<tr><td><b>${escHtml(bk.label)}</b></td><td class="mc-muted">0</td>${modelIds.map(()=>'<td class="mc-muted">—</td>').join('')}<td class="mc-muted">Awaiting sessions</td></tr>`;
+      return `<tr><td><b>${escHtml(bk.label)}</b></td><td class="mc-muted">0</td>${modelIds.map(()=>'<td class="mc-muted">—</td>').join('')}<td class="mc-muted">Prior active</td></tr>`;
     }
     let bestId=null,bestScore=-Infinity,bestNet=-Infinity;
     const cells=modelIds.map(id=>{
-      const nets=[],rodcs=[];
+      let sumNet=0,sumDep=0,cnt=0;
       for(const d of bk.days){
         const m=d.last?.models?.[id];
         if(!m)continue;
-        if(Number.isFinite(Number(m.dailyNet)))nets.push(Number(m.dailyNet));
-        if(m.rodcPct!=null&&Number.isFinite(Number(m.rodcPct)))rodcs.push(Number(m.rodcPct));
+        const net=Number(m.dailyNet),dep=Number(m.deployedRs)||0;
+        if(Number.isFinite(net)){sumNet+=net;cnt++;}
+        if(dep>0)sumDep+=dep;
       }
-      if(!nets.length)return '<td class="mc-muted">—</td>';
-      const avgNet=nets.reduce((a,b)=>a+b,0)/nets.length;
-      const avgRodc=rodcs.length?(rodcs.reduce((a,b)=>a+b,0)/rodcs.length):null;
-      const score=avgRodc!=null?avgRodc:(avgNet/1e5);
+      if(!cnt)return '<td class="mc-muted">—</td>';
+      const avgNet=sumNet/cnt;
+      // Rupee-weighted RoDC = total net / total deployed capital (eliminates tiny-capital distortion)
+      const wRodc=sumDep>0?(sumNet/sumDep)*100:null;
+      const score=wRodc!=null?wRodc:(avgNet/1e5);
       if(score>bestScore||(score===bestScore&&avgNet>bestNet)){bestScore=score;bestNet=avgNet;bestId=id;}
-      return `<td><span style="color:${mcPnlColor(avgRodc??avgNet)};font-weight:700">${avgRodc!=null?mcFmtPct(avgRodc,true):mcFmtRs(avgNet,true)}</span><span class="mc-subline">${mcFmtRs(avgNet,true)}/d</span></td>`;
+      return `<td><span style="color:${mcPnlColor(wRodc??avgNet)};font-weight:700">${wRodc!=null?mcFmtPct(wRodc,true):mcFmtRs(avgNet,true)}</span><span class="mc-subline">${mcFmtRs(avgNet,true)}/d</span></td>`;
     });
     const winTxt=bestId?`<span style="color:var(--green);font-weight:700">${escHtml(shortOf(bestId))}</span>`:'<span class="mc-muted">—</span>';
     return `<tr><td><b>${escHtml(bk.label)}</b></td><td><b>${bk.days.length}</b></td>${cells.join('')}<td>${winTxt}</td></tr>`;
   }).join('');
+
+  const dec=rtr?.lastDecision;
+  const rtrOn=Boolean(rtr?.enabled);
+  const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
+    +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 Bayesian Intraday Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
+    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open)`:'Pre-open ('+dec.short+' prior)')}</b> · Top Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Bayesian ${mcFmtPct(dec.scores?.[0]?.bayesianScore,true)} · ${dec.regimeDays}d live + W₀=${dec.priorWeight} prior)</span>`:'')
+    +`</div>`
+    +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
+    +`</div>`;
 
   const recentRows=rows.slice(-10).reverse().map(r=>{
     const rg=r.regime||{};
@@ -17158,8 +17221,9 @@ function renderRegimeTelemetryPanel(cols){
   }).join('')||`<tr><td colspan="6" style="text-align:center;color:var(--t3)">No regime checkpoints captured yet — next capture fires at 09:20 / 10:15 / 11:30 / 13:00 / 15:25 IST</td></tr>`;
 
   return `<div class="mc-card" style="margin-top:14px">`
-    +`<h3><span>📊 Regime Attribution Ledger (Parallel 6-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:${readyColor}">${days.length} / 15 sessions banked (${readyPct}%) · ${rows.length} checkpoints</span></h3>`
-    +`<div class="mc-sub" style="margin:-4px 0 10px">Pairs each session's morning regime (09:20 / earliest slot) with EOD performance across all 6 models neutrally. Read-only until ≥15 sessions prove a regime router beats every standalone model.</div>`
+    +`<h3><span>📊 Regime Attribution Ledger (Parallel 6-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked · ${rows.length} checkpoints · Bayesian online learning</span></h3>`
+    +`<div class="mc-sub" style="margin:-4px 0 10px">Rupee-weighted RoDC across all 6 models by dominant session breadth. When Auto-Regime is ON, new entries automatically route to the highest Bayesian score for live market breadth (open positions are never force-sold).</div>`
+    +rtrBar
     +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Regime Winner</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
     +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (RoDC · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
     +`</div>`;

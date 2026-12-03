@@ -1,10 +1,11 @@
-# Active Task: Deployed v1844 / Operational
+# Active Task: Deployed v1845 / Operational
 
-Rocket Scanner v1844 deployed at 2026-12-02 15:08 IST. System operational and in sync with origin/master.
+Rocket Scanner v1845 deployed at 2026-12-03 08:37 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1845:** Add Bayesian Intraday Auto-Regime Router (header toggle + Compare status) and fix rupee-weighted RoDC
 - **v1844:** Add Green-Dominance Profit Hold Cushion (-0.40% when last 5 completed 1m bars have Green > 2x Red)
 - **v1843:** Eliminate 50s Continuous Base BO scan delay via instant onScanDone publish and auto-buy trigger
 - **v1842:** Include live Kite cash (KITE_MARGINS.net) and live T1 holdings in Goal capital basis
