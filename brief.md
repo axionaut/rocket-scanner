@@ -1,10 +1,11 @@
-# Active Task: Deployed v1851 / Operational
+# Active Task: Deployed v1852 / Operational
 
-Rocket Scanner v1851 deployed at 2026-12-03 14:21 IST. System operational and in sync with origin/master.
+Rocket Scanner v1852 deployed at 2026-12-03 14:25 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1852:** Make AVWAP 2500-stock candle scan complete in seconds (80ms setImmediate slices + instant onScanDone publish)
 - **v1851:** Make 5m/AVWAP candle loading instant via disk-cache hydration, session-only today bars, 4-worker pool, shared loader, and NSE reports EPERM fallback
 - **v1850:** Optimize profit trail to 0.60% cap + Peak-Lock 60% (>+1.5%), remove -0.25% GTT/hold double-discount, tighten GTT sync step to 0.05%
 - **v1849:** Fix MLoT breakevenTurnover Rs 41,183 blowup blocking buys, fix MARKOV_3PCT auto-buy/validate, clarify Compare prior-paper label
