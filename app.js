@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-03 14:25 IST'; // release build date (IST)
-const APP_VERSION=1852;
+const BUILD_TS='2026-12-03 14:29 IST'; // release build date (IST)
+const APP_VERSION=1853;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
