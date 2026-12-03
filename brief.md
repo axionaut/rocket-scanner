@@ -1,10 +1,11 @@
-# Active Task: Deployed v1854 / Operational
+# Active Task: Deployed v1855 / Operational
 
-Rocket Scanner v1854 deployed at 2026-12-03 15:32 IST. System operational and in sync with origin/master.
+Rocket Scanner v1855 deployed at 2026-12-03 15:32 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1855:** Replace tight ATR + profit-funded exit with unconditional Hard SL -1.75% + Wide Runner (BE @ +1.5%, Trail 1.5% @ +2.0%)
 - **v1854:** Replace tight ATR + profit-funded exit with unconditional Hard SL -1.75% + Wide Runner (BE @ +1.5%, Trail 1.5% @ +2.0%)
 - **v1853:** Eliminate 5m candle worker re-queueing via today-verified priorCache hydration and fast 200ms AVWAP scan
 - **v1852:** Make AVWAP 2500-stock candle scan complete in seconds (80ms setImmediate slices + instant onScanDone publish)

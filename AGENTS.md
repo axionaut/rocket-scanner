@@ -206,6 +206,14 @@
 
 ## Hard SL -1.75% + Wide Runner Exit Policy - owner, 3 December 2026
 
+- Supersedes the tight ATR14 trail, Peak-Lock 45%/60%, Vol-Collapse early exit, and Universal Profit-Funding gate for **all new NSE buys** from activation (`HARD_SL_EFFECTIVE_AT = 2026-12-03 15:25 IST`) and Compare Paper under policy `rs-hardsl175-runner-v1` (`dev/atr-exit.cjs`, `dev/bracket-live.cjs`, `dev/funded-sell.cjs`, `dev/server.js`, `dev/model-comparison.cjs`):
+  1. **Unconditional Hard SL at `-1.75%`** below entry (`avgCost * 0.9825`), placing a single-leg CNC SELL GTT immediately and authorizing full-position IOC exit with zero `LOSS_BUDGET` block (no 5m ATR14 history buy-gate required).
+  2. **Breakeven Lock at `+1.50%`** above fee-inclusive breakeven (`peak >= be * 1.015` locks stop at `beUp`).
+  3. **Wide Runner Trail at `1.50%` below peak** once `peak >= be * 1.020` (`+2.00%` above breakeven), strictly upward-only.
+- **Earlier pre-cutover carried holdings** (`buyAt < HARD_SL_EFFECTIVE_AT`, e.g., `COFORGE`, `CROMPTON`, `POONAWALLA`) retain legacy `rs-atr5m-rebound-ratchet-v2` + Profit-Funded protection untouched so migration never triggers an unplanned exit on existing inventory.
+
+## Hard SL -1.75% + Wide Runner Exit Policy - owner, 3 December 2026
+
 - Supersedes `rs-atr5m-rebound-ratchet-v2`, tight `Peak-Lock`, `Vol-Collapse` early exit, and the Universal Profit-Funding gate for all new buys from activation (`HARD_SL_EFFECTIVE_AT`, policy `rs-hardsl175-runner-v1`) across Live (`dev/atr-exit.cjs`, `dev/bracket-live.cjs`, `dev/funded-sell.cjs`, `dev/server.js`) and Compare Paper (`dev/model-comparison.cjs`).
 - Every new buy gets an immediate unconditional `-1.75%` single-leg CNC Hard SL (no `LOSS_BUDGET` block, no 5m ATR14 entry-load gate), locks fee-inclusive breakeven (`beUp`) once peak reaches `+1.50%` above breakeven, and trails `1.50%` below peak once peak reaches `+2.00%` above breakeven (strictly upward-only).
 - Earlier pre-cutover carried holdings retain their legacy `rs-atr5m-rebound-ratchet-v2` + profit-funded protection untouched so activation never triggers an unexpected dump on existing holdings.
