@@ -212,12 +212,6 @@
   3. **Wide Runner Trail at `1.50%` below peak** once `peak >= be * 1.020` (`+2.00%` above breakeven), strictly upward-only.
 - **Earlier pre-cutover carried holdings** (`buyAt < HARD_SL_EFFECTIVE_AT`, e.g., `COFORGE`, `CROMPTON`, `POONAWALLA`) retain legacy `rs-atr5m-rebound-ratchet-v2` + Profit-Funded protection untouched so migration never triggers an unplanned exit on existing inventory.
 
-## Hard SL -1.75% + Wide Runner Exit Policy - owner, 3 December 2026
-
-- Supersedes `rs-atr5m-rebound-ratchet-v2`, tight `Peak-Lock`, `Vol-Collapse` early exit, and the Universal Profit-Funding gate for all new buys from activation (`HARD_SL_EFFECTIVE_AT`, policy `rs-hardsl175-runner-v1`) across Live (`dev/atr-exit.cjs`, `dev/bracket-live.cjs`, `dev/funded-sell.cjs`, `dev/server.js`) and Compare Paper (`dev/model-comparison.cjs`).
-- Every new buy gets an immediate unconditional `-1.75%` single-leg CNC Hard SL (no `LOSS_BUDGET` block, no 5m ATR14 entry-load gate), locks fee-inclusive breakeven (`beUp`) once peak reaches `+1.50%` above breakeven, and trails `1.50%` below peak once peak reaches `+2.00%` above breakeven (strictly upward-only).
-- Earlier pre-cutover carried holdings retain their legacy `rs-atr5m-rebound-ratchet-v2` + profit-funded protection untouched so activation never triggers an unexpected dump on existing holdings.
-
 
 
 
