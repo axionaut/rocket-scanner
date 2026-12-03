@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-03 15:50 IST'; // release build date (IST)
-const APP_VERSION=1856;
+const BUILD_TS='2026-12-03 16:11 IST'; // release build date (IST)
+const APP_VERSION=1857;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8348,7 +8348,8 @@ function renderGoalModalBody(){
   const ach=basis>0?getGoalAchievedDailyRate(basis):null;
   const achPct=ach!=null?ach*100:null;
   const liveRsDay=ach!=null&&basis>0?basis*ach:null;
-  const reqCapAtV2=d/0.0111; // Continuous Tight Base BO v3 + Peak-Lock 45% + Green-Dom Cushion 44d pace: +1.11%/day net
+  const V1856_PACE = 0.0030; // Validated 39d causal pace under v1856 Hard SL -1.75% + Wide Runner (+0.30%/day net)
+  const reqCapAtV2 = d / V1856_PACE;
   const syncedStr=FINANCIAL_GOAL.syncedAt?new Date(FINANCIAL_GOAL.syncedAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'cached';
   const sheetUrl=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(FINANCIAL_GOAL.sheetId)}/edit`;
   const liabNote=FINANCIAL_GOAL.totalLiabilitiesRs?` · Liabilities ${fmtINR(FINANCIAL_GOAL.totalLiabilitiesRs)}`:'';
@@ -8363,7 +8364,7 @@ function renderGoalModalBody(){
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin-bottom:14px">
     ${goalTile('Need Today (Monthly)',ms.monthlyGoal>0?(ms.remRs<=0?'✓ Met':fmtINR(ms.needTodayMonthly)+'/d'):'—',ms.remRs<=0?'var(--green)':'var(--amber)',ms.monthlyGoal>0?`${fmtINR(ms.remRs)} left ÷ ${ms.remTd} td (${ms.ym}) · MTD ${fmtSignedINR(ms.mtdNet)}`:'Sync sheet to load','Remaining monthly income needed (Sheet monthly target minus MTD realized net) divided by actual remaining NSE trading days this month using NSE Holidays.csv.')}
     ${goalTile('Need Today (Month + Debt-Free)',combRsDay!=null?fmtINR(combRsDay)+'/d':'—','var(--green)',combRate!=null?`+${(combRate*100).toFixed(2)}%/d on ₹${goalFmtRs(basis)} · Debt ${fmtINR(g.target)}`:'Load Holdings/Cash to value book','Daily net profit required today to cover both your monthly withdrawal AND clear all liabilities by your target date.')}
-    ${goalTile('Capital Needed (Monthly)',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +1.11%/d (Cont Base BO v3)${liveRsDay!=null?' · 30d pace '+fmtSignedINR(liveRsDay)+'/d':''}`)}
+    ${goalTile('Capital Needed (Monthly)',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +0.30%/d (v1856 causal pace)${liveRsDay!=null?' · 30d live '+fmtSignedINR(liveRsDay)+'/d':''}`,'Capital needed to meet your monthly income target at the validated +0.30%/day v1856 Hard SL + Wide Runner causal pace (~6%/mo).')}
   </div>`;
   body.innerHTML=banner+buildGoalPopoverContent();
 }
@@ -9277,20 +9278,14 @@ function buildGoalReadout(){
       }
     }
 
-    // SECONDARY — portfolio-anchor context, not a claim that every stock has this target.
+    // SECONDARY — realistic v1856 causal pace context (+0.30%/day net), not an inflated 2.0%/day single-trade anchor.
     let bestHtml='';
     try{
-      const at=getActiveTargetInfo();
-      if(at?.tgtPct){
-        const netPct=+(at.tgtPct-estimateRoundTripCostPct(at.tgtPct)).toFixed(3);
-        if(netPct>0){
-          const bp=projectGoalCompletionDate(basis,g.target,netPct,g,g.reinvestPct);
-          const srcLbl=at.source==='manual'?'manual':'planning reference';
-          bestHtml=bp
-            ? `If every session hit its ${at.tgtPct.toFixed(1)}% ${srcLbl} target: ${dateSpan(bp)}`
-            : `At the ${srcLbl} anchor: 8+ years`;
-        }
-      }
+      const refPct=0.30;
+      const bp=projectGoalCompletionDate(basis,g.target,refPct,g,g.reinvestPct);
+      bestHtml=bp
+        ? `At v1856 causal pace (+${refPct.toFixed(2)}%/d): ${dateSpan(bp)}`
+        : `At v1856 causal pace (+${refPct.toFixed(2)}%/d) on ₹${goalFmtRs(basis)}: 8+ years (needs larger capital or lower withdrawal)`;
     }catch(e){}
 
     return `<div style="margin-top:8px">`
