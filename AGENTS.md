@@ -204,6 +204,12 @@
 - Polls NSE's 48-hour corporate announcements feed (`dev/nse-events.cjs`, `GET /api/nse/events`) at startup and every 15 minutes to flag material negative Reg 30 filings (KMP/CFO/CEO resignation, auditor resignation, fraud/default/insolvency, regulatory orders, rating downgrade, pledge invocation, OFS/QIP).
 - Blocks new automated buys on flagged symbols for 48 hours (`nativeEntryHardFilter` + bridge validation), sends one-shot high-priority `ntfy` alerts for held positions (including pre-open), and shows a red `⚠ EVENT RISK` badge in Open Positions.
 
+## Hard SL -1.75% + Wide Runner Exit Policy - owner, 3 December 2026
+
+- Supersedes `rs-atr5m-rebound-ratchet-v2`, tight `Peak-Lock`, `Vol-Collapse` early exit, and the Universal Profit-Funding gate for all new buys from activation (`HARD_SL_EFFECTIVE_AT`, policy `rs-hardsl175-runner-v1`) across Live (`dev/atr-exit.cjs`, `dev/bracket-live.cjs`, `dev/funded-sell.cjs`, `dev/server.js`) and Compare Paper (`dev/model-comparison.cjs`).
+- Every new buy gets an immediate unconditional `-1.75%` single-leg CNC Hard SL (no `LOSS_BUDGET` block, no 5m ATR14 entry-load gate), locks fee-inclusive breakeven (`beUp`) once peak reaches `+1.50%` above breakeven, and trails `1.50%` below peak once peak reaches `+2.00%` above breakeven (strictly upward-only).
+- Earlier pre-cutover carried holdings retain their legacy `rs-atr5m-rebound-ratchet-v2` + profit-funded protection untouched so activation never triggers an unexpected dump on existing holdings.
+
 
 
 

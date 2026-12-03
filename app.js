@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-03 14:29 IST'; // release build date (IST)
-const APP_VERSION=1853;
+const BUILD_TS='2026-12-03 15:32 IST'; // release build date (IST)
+const APP_VERSION=1854;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4060,8 +4060,8 @@ function radarScoreTitle(r){
   const p=r?.btstPick;
   if(floorModel()==='MARKOV_3PCT')return 'Final Ensemble score for a current top-five positive candidate passing live VWAP entry checks; execution remains subject to funding and broker validation.';
   if(floorModel()==='AVWAP_CROSS')return 'Binary entry: 1st completed 5m close crossing (or flat-open opening-drive breakout) above HLC/3 AVWAP anchored at T-2 session open on 2 contiguous rising candles, >=0.20% VWAP jump, anti-chase extension cap (<=2.5% VWAP / <=5% open), and candle CLV >= 0.75.';
-  if(floorModel()==='TV_SCREENER')return `MTF Ratings Screener: 1m/5m/15m/1D MA, Oscillator & Tech ratings all Buy/Strong Buy, Price 5-${getScreenerMaxPrice()}, Price*Vol > 5 Cr, RelVol > 1.1, Shareholders > 5k, Low 30m >= VWAP. Sorted Day % ascending; shared ATR rebound ratchet.`;
-  if(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')return (floorModel()==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot: Max 1 active position at a time — ':'Continuous Tight Base BO: ')+'Continuous Top-1 1m Tight Base Breakout (09:20–14:00 IST, 5m post-exit cooldown): +z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv) on liquid controlled-strength stocks (>VWAP, +0.3%..+5.0%, top 30% day range, 5d median >= ₹5 Cr, >=3/5 recent 1m bars >= ₹1.5L, exact completed signal minute). 1x Cash Long-Only; shared ATR rebound ratchet + Vol-Collapse peak exit.';
+  if(floorModel()==='TV_SCREENER')return `MTF Ratings Screener: 1m/5m/15m/1D MA, Oscillator & Tech ratings all Buy/Strong Buy, Price 5-${getScreenerMaxPrice()}, Price*Vol > 5 Cr, RelVol > 1.1, Shareholders > 5k, Low 30m >= VWAP. Sorted Day % ascending; Hard SL -1.75% + Wide Runner (BE @ +1.5%, Trail 1.5% @ +2.0%).`;
+  if(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')return (floorModel()==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot: Max 1 active position at a time — ':'Continuous Tight Base BO: ')+'Continuous Top-1 1m Tight Base Breakout (09:20–14:00 IST, 5m post-exit cooldown): +z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv) on liquid controlled-strength stocks (>VWAP, +0.3%..+5.0%, top 30% day range, 5d median >= ₹5 Cr, >=3/5 recent 1m bars >= ₹1.5L, exact completed signal minute). 1x Cash Long-Only; Hard SL -1.75% + Wide Runner (BE @ +1.5%, Trail 1.5% @ +2.0%).';
   if(floorModel()==='MRMR')return 'Original mRMR (0-100 scale): learned across all filtered stocks from prior-close indicators and actual returns today.';
   return p?`Pick #${p.rank}: model score ${p.score}. Buyable when it crosses your score floor; exit through the +1.25% starting target and ratcheting OCO.`
     :"Model score: Ensemble mapped percentile. GO requires a fresh crossing of your saved floor.";
@@ -8832,8 +8832,8 @@ function profitLockFor(sym){
 }
 function bracketLearningStatusText(){
   const b=PROFIT_LOCK_STATUS.bracket,l=b?.learning;
-  if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'ATR 5m rebound ratchet · awaiting fresh helper status';
-  if(l.retired||l.disabled)return 'ATR 5m rebound ratchet (0.60% cap) · Peak-Lock 60% (>+1.5%) · Direct SL exit'+(b.positionMonitor?.error?' | position sync retry pending':'');
+  if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'Hard SL -1.75% + Wide Runner · awaiting fresh helper status';
+  if(l.retired||l.disabled)return 'Hard SL -1.75% (unconditional) · BE Lock @ +1.5% · Wide Runner Trail 1.5% @ +2.0%'+(b.positionMonitor?.error?' | position sync retry pending':'');
   const mode=l.adaptiveMode==='validated-live'?'validated and active':'collecting evidence';
   const loss=b.lossLearning,lossText=loss?' | Loss cutoff: '+(loss.mode==='blocked'?'paused':('−'+loss.cutoffPct+'%, '+(loss.mode==='validated-live'?'learned':'collecting')+' ('+Math.min(40,loss.ready||0)+'/40 decisions ready)')):'';
   return 'Adaptive distances: '+mode+' | '+Math.min(40,l.ready||0)+'/40 observations ready'+(l.busy?' | learning in progress':'')+(l.error?' | learning retry pending':'')+(b.positionMonitor?.error?' | position sync retry pending':'')+lossText;
@@ -11934,9 +11934,9 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       basePct: 0,
       stopPct: 0,
       viable: true,
-      targetPolicy: 'rs-atr5m-rebound-ratchet-v2',
-      targetSource: 'No fixed target cap: shared 5-minute ATR trailing stop lifts on new highs.',
-      stopSource: 'Loss-bearing exits require booked-profit funding; broker GTTs obey price-gap and quantity checks.',
+      targetPolicy: 'rs-hardsl175-runner-v1',
+      targetSource: 'Wide Runner: locks fee-inclusive breakeven at +1.50% and trails 1.50% below peak once >= +2.00%.',
+      stopSource: 'Unconditional Hard SL -1.75% on new buys (immediate single-leg CNC GTT); earlier carried holdings retain legacy protection.',
       rewardRisk: null
     };
   }
@@ -11947,9 +11947,9 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       basePct: 1.25,
       stopPct: 0,
       viable: true,
-      targetPolicy: 'rs-atr5m-rebound-ratchet-v2',
-      targetSource: 'Shared RS ATR exit: initial ATR14 stop from completed 5-minute candles, trailing new highs upward and tightening on confirmed candle weakness.',
-      stopSource: 'Single-leg GTT trailing stop; dynamic breakeven locks cost; neither leg ever moves down.',
+      targetPolicy: 'rs-hardsl175-runner-v1',
+      targetSource: 'Hard SL -1.75% + Wide Runner: locks breakeven at +1.50% and trails 1.50% below peak once >= +2.00%.',
+      stopSource: 'Unconditional single-leg GTT at -1.75% on new buys; upward-only ratchet; earlier holdings retain legacy protection.',
       rewardRisk: null
     };
   }
@@ -12929,7 +12929,7 @@ function usMarketStatus(){
 }
 function dashboardMarketCards(){
   const m=marketsShown(),d=US_FEED.data;
-  const dep = {name:btstModelName(floorModel()),archetype:floorModel()==='AVWAP_CROSS'?'1st 5m close > T-2 AVWAP · Room>0.8% · CLV>=0.75':floorModel()==='TV_SCREENER'?'1m/5m/15m/1D Buy · >5 Cr · RelVol>1.1 · Low30m>=VWAP · Sh>5k':floorModel()==='WAVE3_1M'?'Continuous 1m Tight Base BO (09:20–14:00 · 5m cd · >VWAP · Top 30%)':floorModel()==='WAVE3_1SLOT'?'Continuous 1m Tight Base BO 1-Slot (09:20–14:00 · 5m cd · Max 1 Open)':floorModel()==='CUM'?'VWAP acceleration 3x + trend + breadth':floorModel()==='MRMR'?'Prior-close return learning across 218 indicators':'Sequential filters and Ensemble ranking',spec:{exit:{policy:'rs-atr5m-rebound-ratchet-v2'}}};
+  const dep = {name:btstModelName(floorModel()),archetype:floorModel()==='AVWAP_CROSS'?'1st 5m close > T-2 AVWAP · Room>0.8% · CLV>=0.75':floorModel()==='TV_SCREENER'?'1m/5m/15m/1D Buy · >5 Cr · RelVol>1.1 · Low30m>=VWAP · Sh>5k':floorModel()==='WAVE3_1M'?'Continuous 1m Tight Base BO (09:20–14:00 · 5m cd · >VWAP · Top 30%)':floorModel()==='WAVE3_1SLOT'?'Continuous 1m Tight Base BO 1-Slot (09:20–14:00 · 5m cd · Max 1 Open)':floorModel()==='CUM'?'VWAP acceleration 3x + trend + breadth':floorModel()==='MRMR'?'Prior-close return learning across 218 indicators':'Sequential filters and Ensemble ranking',spec:{exit:{policy:'rs-hardsl175-runner-v1'}}};
   const groups=[[],[],[],[]];
   const add=(i,market,value,detail)=>groups[i].push(`<div><b>${market}</b> ${value}<div class="st-d">${detail}</div></div>`);
   const signed=v=>Number.isFinite(v)?(v>=0?'+':'')+v.toFixed(2)+'%':'Unavailable';
@@ -12942,7 +12942,7 @@ function dashboardMarketCards(){
     add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + 2-bar uptrend + CLV>=0.75':floorModel()==='TV_SCREENER'?'All 12 MA/Osc/Tech ratings Buy/Strong Buy · Day % ascending':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Tight Base BO (>VWAP, +0.3..+5%, Top 30%, 5d Med ≥5Cr) · Continuous 09:20–14:00 · 5m cd'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Original mRMR score >= floor (218 indicators)':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
     const tgt = RocketStrategy.CONFIG?.TARGET_PCT ?? 2.0;
     const sl = RocketStrategy.CONFIG?.STOP_LOSS_PCT || 0;
-    if(dep?.spec?.exit?.policy==='rs-atr5m-rebound-ratchet-v2')add(3,'NSE','ATR trailing stop','0.60% trail cap · Peak-Lock 60% (>+1.5%) · Direct SL exit');
+    if(dep?.spec?.exit?.policy==='rs-hardsl175-runner-v1')add(3,'NSE','Hard SL -1.75% + Runner','Unconditional -1.75% SL · BE @ +1.5% · Trail 1.5% @ +2.0%');
     else add(3,'NSE',signed(tgt),`Target ${signed(tgt)}${sl > 0 ? ` | SL -${sl.toFixed(1)}%` : ' | Ratcheting MLoT trail'}`);
   }
   if(m.us){
@@ -16580,7 +16580,7 @@ function buildBasketOrders(capital, selList){
           scoreAsOf:btstRanking()?.src?.asOf||null,scoreFloor:btstMinScore(),
           scoringModel:btstRanking()?.model||null,scoreA:btstScoreAOf(sym),
           dayPct:Number.isFinite(Number(s.day??s.priceChange))?Number(s.day??s.priceChange):null,
-          exitPolicy:'rs-atr5m-rebound-ratchet-v2',
+          exitPolicy:'rs-hardsl175-runner-v1',
           referencePrice:Number(s.price)||null,allocationBudget:Math.max(Number(am?.budget)||0,Number(am?.debit)||0),allocationPolicy:'score-proportional-v2',minPositionRs:executionControls?.minPositionRs,maxPositionRs:executionControls?.maxPositionRs,appVersion:APP_VERSION,targetPolicy:TARGET_POLICY_VERSION}}
     });
   };
