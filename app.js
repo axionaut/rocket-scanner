@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-03 09:41 IST'; // release build date (IST)
-const APP_VERSION=1846;
+const BUILD_TS='2026-12-03 12:03 IST'; // release build date (IST)
+const APP_VERSION=1847;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5544,7 +5544,7 @@ function getRowActionState(s){
       value={...value,state:'WAIT',reason:'This wave already has a confirmed fill'};
     }else if(!intent||Date.now()>=intent.expiresAt){
       const cash=getKiteAvailableCash(),min=Number(executionControls?.minPositionRs)||0;
-      value={...value,state:'WAIT',reason:cash!=null&&cash<min?'Available Kite cash is below the minimum position':'Awaiting a funded IOC reservation'};
+      value={...value,state:'WAIT',reason:cash!=null&&cash<min?'Available Kite cash is below the minimum position':'Signal GO — helper is sizing & reserving cash for the IOC buy (clears within seconds once funded)'};
     }
   }
   ROW_ACTION_MEMO.set(s,{safety,heldQty,turnKey,a,b,c,d,e,score,px,pcKey,bandKey,bookRev,priceAt,priceSource,tickAt,universeRev,value});
@@ -8778,7 +8778,7 @@ async function loadProfitLockStatus(){
   if(j.ruleReplay)acceptRuleReplay(j.ruleReplay);
   const bySym=new Map();
   for(const p of j.positions){if(p&&p.sym)bySym.set(normSym(p.sym),p);}
-  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},lossBudget:j.lossBudget||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},lossBudget:j.lossBudget||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
   if(j.financialGoal)applyFinancialGoal(j.financialGoal);
   const funding=document.getElementById('fLossFunding');if(funding&&!lossFundingDirty&&document.activeElement!==funding&&Number.isFinite(j.lossBudget?.fundingShare))funding.value=+(j.lossBudget.fundingShare*100).toFixed(2);
   const ob=j.openingBasis&&typeof j.openingBasis==='object'?j.openingBasis:{},day=j.openingBasisDay||null,next={};
@@ -10399,7 +10399,9 @@ function buildOpenPositionsPanel(query=''){
           o.mtfPassed!=null?`MTF Screener: ${o.mtfPassed}/12 Buy`:null,
           o.markovScore!=null?`Markov Ensemble: ${o.markovScore}`:null
         ].filter(Boolean).join('\n');
-        return `<div title="${escHtml(tipLines)}" style="white-space:nowrap"><span style="display:inline-block;padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-size:10px;font-weight:800;letter-spacing:.03em">${escHtml(o.label)}</span><div style="font-size:10px;color:var(--t3);font-weight:500;margin-top:2px">${escHtml(o.sub||'')}</div></div>`;
+        const evs=PROFIT_LOCK_STATUS?.eventRisks?.[normSym(row.sym)]||[];
+        const evHtml=evs.length?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(239,68,68,.22);color:var(--red);border:1px solid rgba(239,68,68,.45);font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(evs.map(e=>`${e.dt} · ${e.label}: ${e.desc}${e.summary?' — '+e.summary:''}`).join('\n'))}">⚠ EVENT RISK · ${escHtml(evs[0].label)}</span></div>`:'';
+        return `<div title="${escHtml(tipLines)}" style="white-space:nowrap"><span style="display:inline-block;padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-size:10px;font-weight:800;letter-spacing:.03em">${escHtml(o.label)}</span><div style="font-size:10px;color:var(--t3);font-weight:500;margin-top:2px">${escHtml(o.sub||'')}</div>${evHtml}</div>`;
       },
       clrFn:()=>'var(--t1)'},
     {key:'dayPct',label:'Day %',align:'right',fmt:fPerf,clrFn:()=>'var(--t2)'},

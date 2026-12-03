@@ -199,6 +199,11 @@
 - Adds an explicit toggleable **Bayesian Intraday Auto-Regime Router** (`dev/regime-router.cjs`, `/api/regime-router`, `/api/regime-router/toggle`, and header `🤖 Auto-Regime` pill) that classifies live market breadth (`Broad Up >60%`, `Mixed/Chop 40–60%`, `Broad Down <40%` > open with `±1.5%` hysteresis) every 30s (`09:16–14:30` IST) and routes new entries to the highest Bayesian-scoring model (`(W0 * prior + N * liveRupeeWeightedRoDC) / (W0 + N)`, `W0 = 5`) via `setBtstModel(winner)` with a 5-minute switch cooldown.
 - Never force-sells or alters open positions on a regime switch; never switches while a buy order is `submitting`/`checking`. Compare's Regime Attribution Ledger computes rupee-weighted RoDC (`sum(dailyNet) / sum(deployedRs)`) across all 6 models neutrally.
 
+## NSE Reg 30 Corporate Event-Risk Guard - owner, 3 December 2026
+
+- Polls NSE's 48-hour corporate announcements feed (`dev/nse-events.cjs`, `GET /api/nse/events`) at startup and every 15 minutes to flag material negative Reg 30 filings (KMP/CFO/CEO resignation, auditor resignation, fraud/default/insolvency, regulatory orders, rating downgrade, pledge invocation, OFS/QIP).
+- Blocks new automated buys on flagged symbols for 48 hours (`nativeEntryHardFilter` + bridge validation), sends one-shot high-priority `ntfy` alerts for held positions (including pre-open), and shows a red `⚠ EVENT RISK` badge in Open Positions.
+
 
 
 

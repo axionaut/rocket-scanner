@@ -1,10 +1,11 @@
-# Active Task: Deployed v1846 / Operational
+# Active Task: Deployed v1847 / Operational
 
-Rocket Scanner v1846 deployed at 2026-12-03 09:41 IST. System operational and in sync with origin/master.
+Rocket Scanner v1847 deployed at 2026-12-03 12:03 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1847:** Add NSE Reg 30 Event-Risk Guard (48h entry block, held-stock ntfy alerts, EVENT RISK badge) and clarify IOC reservation status
 - **v1846:** Allow common-sense whole-share round-down (5% / 1-share tolerance) inside Min position budget
 - **v1845:** Add Bayesian Intraday Auto-Regime Router (header toggle + Compare status) and fix rupee-weighted RoDC
 - **v1844:** Add Green-Dominance Profit Hold Cushion (-0.40% when last 5 completed 1m bars have Green > 2x Red)
