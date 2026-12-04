@@ -1,10 +1,11 @@
-# Active Task: Deployed v1859 / Operational
+# Active Task: Deployed v1860 / Operational
 
-Rocket Scanner v1859 deployed at 2026-12-04 10:26 IST. System operational and in sync with origin/master.
+Rocket Scanner v1860 deployed at 2026-12-04 10:38 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1860:** Add Regime-Adaptive Hard SL (UP -1.50% / CHOP -1.75% / DOWN -2.50%) to Live and Compare Wide Runner exit engine
 - **v1859:** Fix Compare Return on Deployed to divide by cumulative closed + open deployed capital instead of current open snapshot
 - **v1858:** Fix pre-open 0% > open bug poisoning Auto-Regime Router and 15m breadth velocity
 - **v1857:** Fix Daily Income Goal modal to use realistic +0.30%/d v1856 causal pace instead of inflated +1.11%/d and 2.0%/d anchors

@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-04 10:26 IST'; // release build date (IST)
-const APP_VERSION=1859;
+const BUILD_TS='2026-12-04 10:38 IST'; // release build date (IST)
+const APP_VERSION=1860;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8833,8 +8833,8 @@ function profitLockFor(sym){
 }
 function bracketLearningStatusText(){
   const b=PROFIT_LOCK_STATUS.bracket,l=b?.learning;
-  if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'Hard SL -1.75% + Wide Runner · awaiting fresh helper status';
-  if(l.retired||l.disabled)return 'Hard SL -1.75% (unconditional) · BE Lock @ +1.5% · Wide Runner Trail 1.5% @ +2.0%'+(b.positionMonitor?.error?' | position sync retry pending':'');
+  if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'Regime Hard SL + Wide Runner · awaiting fresh helper status';
+  if(l.retired||l.disabled)return 'Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) · BE @ +1.5% · Trail 1.5% @ +2.0%'+(b.positionMonitor?.error?' | position sync retry pending':'');
   const mode=l.adaptiveMode==='validated-live'?'validated and active':'collecting evidence';
   const loss=b.lossLearning,lossText=loss?' | Loss cutoff: '+(loss.mode==='blocked'?'paused':('−'+loss.cutoffPct+'%, '+(loss.mode==='validated-live'?'learned':'collecting')+' ('+Math.min(40,loss.ready||0)+'/40 decisions ready)')):'';
   return 'Adaptive distances: '+mode+' | '+Math.min(40,l.ready||0)+'/40 observations ready'+(l.busy?' | learning in progress':'')+(l.error?' | learning retry pending':'')+(b.positionMonitor?.error?' | position sync retry pending':'')+lossText;
@@ -11931,7 +11931,7 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       viable: true,
       targetPolicy: 'rs-hardsl175-runner-v1',
       targetSource: 'Wide Runner: locks fee-inclusive breakeven at +1.50% and trails 1.50% below peak once >= +2.00%.',
-      stopSource: 'Unconditional Hard SL -1.75% on new buys (immediate single-leg CNC GTT); earlier carried holdings retain legacy protection.',
+      stopSource: 'Unconditional Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) on new buys; earlier carried holdings retain legacy protection.',
       rewardRisk: null
     };
   }
@@ -11943,8 +11943,8 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       stopPct: 0,
       viable: true,
       targetPolicy: 'rs-hardsl175-runner-v1',
-      targetSource: 'Hard SL -1.75% + Wide Runner: locks breakeven at +1.50% and trails 1.50% below peak once >= +2.00%.',
-      stopSource: 'Unconditional single-leg GTT at -1.75% on new buys; upward-only ratchet; earlier holdings retain legacy protection.',
+      targetSource: 'Regime Hard SL + Wide Runner: locks breakeven at +1.50% and trails 1.50% below peak once >= +2.00%.',
+      stopSource: 'Unconditional Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) on new buys; upward-only ratchet; earlier holdings retain legacy protection.',
       rewardRisk: null
     };
   }
@@ -12937,7 +12937,7 @@ function dashboardMarketCards(){
     add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + 2-bar uptrend + CLV>=0.75':floorModel()==='TV_SCREENER'?'All 12 MA/Osc/Tech ratings Buy/Strong Buy · Day % ascending':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Tight Base BO (>VWAP, +0.3..+5%, Top 30%, 5d Med ≥5Cr) · Continuous 09:20–14:00 · 5m cd'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Original mRMR score >= floor (218 indicators)':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
     const tgt = RocketStrategy.CONFIG?.TARGET_PCT ?? 2.0;
     const sl = RocketStrategy.CONFIG?.STOP_LOSS_PCT || 0;
-    if(dep?.spec?.exit?.policy==='rs-hardsl175-runner-v1')add(3,'NSE','Hard SL -1.75% + Runner','Unconditional -1.75% SL · BE @ +1.5% · Trail 1.5% @ +2.0%');
+    if(dep?.spec?.exit?.policy==='rs-hardsl175-runner-v1')add(3,'NSE','Regime Hard SL + Runner','SL: UP -1.5% / CHOP -1.75% / DOWN -2.5% · BE @ +1.5% · Trail 1.5% @ +2.0%');
     else add(3,'NSE',signed(tgt),`Target ${signed(tgt)}${sl > 0 ? ` | SL -${sl.toFixed(1)}%` : ' | Ratcheting MLoT trail'}`);
   }
   if(m.us){

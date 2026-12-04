@@ -207,7 +207,7 @@
 ## Hard SL -1.75% + Wide Runner Exit Policy - owner, 3 December 2026
 
 - Supersedes the tight ATR14 trail, Peak-Lock 45%/60%, Vol-Collapse early exit, and Universal Profit-Funding gate for **all new NSE buys** from activation (`HARD_SL_EFFECTIVE_AT = 2026-12-03 15:25 IST`) and Compare Paper under policy `rs-hardsl175-runner-v1` (`dev/atr-exit.cjs`, `dev/bracket-live.cjs`, `dev/funded-sell.cjs`, `dev/server.js`, `dev/model-comparison.cjs`):
-  1. **Unconditional Hard SL at `-1.75%`** below entry (`avgCost * 0.9825`), placing a single-leg CNC SELL GTT immediately and authorizing full-position IOC exit with zero `LOSS_BUDGET` block (no 5m ATR14 history buy-gate required).
+  1. **Unconditional Regime-Adaptive Hard SL** locked at entry (`UP: -1.50%`, `CHOP: -1.75%`, `DOWN: -2.50%` below entry `avgCost`, updated 4 Dec 2026 by owner after causal testing showed volatility-scaled DOWN SL doubles `Broad Down` net profit and lowers max DD to `2.63%`), placing a single-leg CNC SELL GTT immediately and authorizing full-position IOC exit with zero `LOSS_BUDGET` block (never lowered on later regime changes; no 5m ATR14 history buy-gate required).
   2. **Breakeven Lock at `+1.50%`** above fee-inclusive breakeven (`peak >= be * 1.015` locks stop at `beUp`).
   3. **Wide Runner Trail at `1.50%` below peak** once `peak >= be * 1.020` (`+2.00%` above breakeven), strictly upward-only.
 - **Earlier pre-cutover carried holdings** (`buyAt < HARD_SL_EFFECTIVE_AT`, e.g., `COFORGE`, `CROMPTON`, `POONAWALLA`) retain legacy `rs-atr5m-rebound-ratchet-v2` + Profit-Funded protection untouched so migration never triggers an unplanned exit on existing inventory.
