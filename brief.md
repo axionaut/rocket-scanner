@@ -1,10 +1,11 @@
-# Active Task: Deployed v1860 / Operational
+# Active Task: Deployed v1861 / Operational
 
-Rocket Scanner v1860 deployed at 2026-12-04 10:38 IST. System operational and in sync with origin/master.
+Rocket Scanner v1861 deployed at 2026-12-04 10:42 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1861:** Recognize fresh on-disk NSE Reports ZIP to stop false HTTP 403 errors and cap pre-open fetch to 09:08-09:30 IST
 - **v1860:** Add Regime-Adaptive Hard SL (UP -1.50% / CHOP -1.75% / DOWN -2.50%) to Live and Compare Wide Runner exit engine
 - **v1859:** Fix Compare Return on Deployed to divide by cumulative closed + open deployed capital instead of current open snapshot
 - **v1858:** Fix pre-open 0% > open bug poisoning Auto-Regime Router and 15m breadth velocity
