@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-03 16:11 IST'; // release build date (IST)
-const APP_VERSION=1857;
+const BUILD_TS='2026-12-04 09:14 IST'; // release build date (IST)
+const APP_VERSION=1858;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17198,7 +17198,7 @@ function renderRegimeTelemetryPanel(cols){
   const rtrOn=Boolean(rtr?.enabled);
   const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
     +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 Bayesian Intraday Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
-    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open)`:'Pre-open ('+dec.short+' prior)')}</b> · Top Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Bayesian ${mcFmtPct(dec.scores?.[0]?.bayesianScore,true)} · ${dec.regimeDays}d live + W₀=${dec.priorWeight} prior)</span>`:'')
+    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · awaiting 09:15)`:'Pre-open (awaiting 09:15)'))}</b> · Top Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Bayesian ${mcFmtPct(dec.scores?.[0]?.bayesianScore,true)} · ${dec.regimeDays}d live + W₀=${dec.priorWeight} prior)</span>`:'')
     +`</div>`
     +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
     +`</div>`;
