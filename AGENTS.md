@@ -212,6 +212,14 @@
   3. **Wide Runner Trail at `1.50%` below peak** once `peak >= be * 1.020` (`+2.00%` above breakeven), strictly upward-only.
 - **Earlier pre-cutover carried holdings** (`buyAt < HARD_SL_EFFECTIVE_AT`, e.g., `COFORGE`, `CROMPTON`, `POONAWALLA`) retain legacy `rs-atr5m-rebound-ratchet-v2` + Profit-Funded protection untouched so migration never triggers an unplanned exit on existing inventory.
 
+## Strategy Hardening & Regime Telemetry Fix - owner, 4 December 2026
+
+- **Regime Telemetry (`dev/model-comparison.cjs`):** `recordRegimeCheckpoint` computes true single-session `dailyNet = totalNet - sessionCloseMarks[previousDay].net` and `deployedRs = openBasis + todayClosedTurnover` so LIVE and PAPER RoDC are strictly apples-to-apples.
+- **`AVWAP_CROSS` (`dev/avwap-strategy.cjs`):** Raises min price to `₹25`, enforces 5d median turnover `>= ₹5 Cr`, adds a `09:45 IST` opening guard during `Broad Down (<40% > open)`, ranks simultaneous crosses by `RVOL × headroom`, and caps picks to **Top-2**.
+- **`TV_SCREENER` (`dev/tv-screener-engine.cjs`, `dev/tv-screener-strategy.cjs`):** Raises `RelVol >= 1.6`, enforces `Day %` in `[+0.75%, +5.0%]` and `price > Daily EMA20`, ranks by **RelVol descending**, and caps picks to **Top-3**.
+- **`WAVE3_1M` / `WAVE3_1SLOT` (`dev/wave3-1m-strategy.cjs`):** Shifts start to **`09:35 IST`** (requires full 15m base), raises `MIN_DAY_RET_PCT` to **`+1.0%`**, and pauses breakout entries during `Broad Down (<40% > open)`.
+- **`MRMR` (`dev/mrmr-strategy.cjs`, `dev/server.js`):** Raises floor to **`>= 75`**, enforces strict `price > session VWAP`, `5d median turnover >= ₹5 Cr`, **`14:30 IST`** entry cutoff, and caps triggered picks to **Top-5**.
+
 
 
 

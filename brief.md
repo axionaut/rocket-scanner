@@ -1,10 +1,11 @@
-# Active Task: Deployed v1862 / Operational
+# Active Task: Deployed v1863 / Operational
 
-Rocket Scanner v1862 deployed at 2026-12-04 10:57 IST. System operational and in sync with origin/master.
+Rocket Scanner v1863 deployed at 2026-12-04 12:40 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1863:** Harden AVWAP, MTF Screener, Base BO, and Original mRMR entry filters + fix Regime Telemetry dailyNet bug
 - **v1862:** Streamline top UI: 4 zero-duplication executive cards, clean 1-row toolbar + collapsible Rules drawer, deduplicated status strip
 - **v1861:** Recognize fresh on-disk NSE Reports ZIP to stop false HTTP 403 errors and cap pre-open fetch to 09:08-09:30 IST
 - **v1860:** Add Regime-Adaptive Hard SL (UP -1.50% / CHOP -1.75% / DOWN -2.50%) to Live and Compare Wide Runner exit engine

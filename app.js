@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-04 10:57 IST'; // release build date (IST)
-const APP_VERSION=1862;
+const BUILD_TS='2026-12-04 12:40 IST'; // release build date (IST)
+const APP_VERSION=1863;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4059,10 +4059,10 @@ function setRadarEvidenceScore(r){
 function radarScoreTitle(r){
   const p=r?.btstPick;
   if(floorModel()==='MARKOV_3PCT')return 'Final Ensemble score for a current top-five positive candidate passing live VWAP entry checks; execution remains subject to funding and broker validation.';
-  if(floorModel()==='AVWAP_CROSS')return 'Binary entry: 1st completed 5m close crossing (or flat-open opening-drive breakout) above HLC/3 AVWAP anchored at T-2 session open on 2 contiguous rising candles, >=0.20% VWAP jump, anti-chase extension cap (<=2.5% VWAP / <=5% open), and candle CLV >= 0.75.';
-  if(floorModel()==='TV_SCREENER')return `MTF Ratings Screener: 1m/5m/15m/1D MA, Oscillator & Tech ratings all Buy/Strong Buy, Price 5-${getScreenerMaxPrice()}, Price*Vol > 5 Cr, RelVol > 1.1, Shareholders > 5k, Low 30m >= VWAP. Sorted Day % ascending; Hard SL -1.75% + Wide Runner (BE @ +1.5%, Trail 1.5% @ +2.0%).`;
-  if(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')return (floorModel()==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot: Max 1 active position at a time — ':'Continuous Tight Base BO: ')+'Continuous Top-1 1m Tight Base Breakout (09:20–14:00 IST, 5m post-exit cooldown): +z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv) on liquid controlled-strength stocks (>VWAP, +0.3%..+5.0%, top 30% day range, 5d median >= ₹5 Cr, >=3/5 recent 1m bars >= ₹1.5L, exact completed signal minute). 1x Cash Long-Only; Hard SL -1.75% + Wide Runner (BE @ +1.5%, Trail 1.5% @ +2.0%).';
-  if(floorModel()==='MRMR')return 'Original mRMR (0-100 scale): learned across all filtered stocks from prior-close indicators and actual returns today.';
+  if(floorModel()==='AVWAP_CROSS')return 'Binary entry: 1st completed 5m close crossing above T-2 HLC/3 AVWAP, 4 rising candles, 0.20–0.60% VWAP jump, >0.8% room, CLV >= 0.75, 5d Med >= ₹5 Cr, Top-2 by RVOL × headroom (09:45 guard in Broad Down).';
+  if(floorModel()==='TV_SCREENER')return `MTF Ratings Screener: 1m/5m/15m/1D MA, Oscillator & Tech ratings all Buy/Strong Buy, Price 5-${getScreenerMaxPrice()}, Price*Vol > 5 Cr, RelVol >= 1.6, Day +0.75%..+5.0%, Price > Daily EMA20, Shareholders > 5k, Low 30m >= VWAP. Top-3 by RelVol desc; Regime Hard SL + Wide Runner.`;
+  if(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')return (floorModel()==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot: Max 1 active position at a time — ':'Continuous Tight Base BO: ')+'Continuous Top-1 1m Tight Base Breakout (09:35–14:00 IST, 5m post-exit cooldown, >=40% > open breadth): +z(rvol_5d) + z(day_pos) - z(range_15m) + z(clv) on liquid controlled-strength stocks (>VWAP, +1.0%..+5.0%, top 30% day range, 5d median >= ₹5 Cr, >=3/5 recent 1m bars >= ₹1.5L, exact completed signal minute). Regime Hard SL + Wide Runner.';
+  if(floorModel()==='MRMR')return 'Original mRMR (0-100 scale): Top-5 >= 75 learned across prior-close indicators, strict price > VWAP, 5d Med >= ₹5 Cr, 14:30 IST cutoff.';
   return p?`Pick #${p.rank}: model score ${p.score}. Buyable when it crosses your score floor; exit through the +1.25% starting target and ratcheting OCO.`
     :"Model score: Ensemble mapped percentile. GO requires a fresh crossing of your saved floor.";
 }
@@ -5182,7 +5182,7 @@ function syncSelectedModelFromHelper(){
     rememberModelChoice(model);
     RocketStrategy?.applySelectedModel(model);
     const brandTag=document.querySelector('.brand-tag');
-    if(brandTag)brandTag.textContent=model==='AVWAP_CROSS'?'5m close > T-2 AVWAP · Room>0.8% · CLV>=0.75':model==='TV_SCREENER'?'1m/5m/15m/1D Buy · Low 30m>=VWAP · RelVol>1.1 · Sh>5k':model==='WAVE3_1M'?'Continuous Tight Base BO · 09:20–14:00 · 5m cd · >VWAP · Top 30%':model==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot · 09:20–14:00 · 5m cd · Max 1 Open':model==='MARKOV_3PCT'?'Markov / mRMR / Ensemble (Option A)':model==='MRMR'?'Original mRMR · Prior-Close Return Learning':'CUM - VWAP Trend & Breadth';
+    if(brandTag)brandTag.textContent=model==='AVWAP_CROSS'?'5m close > T-2 AVWAP · >=₹5Cr · Top-2 RVOL×Room':model==='TV_SCREENER'?'12 Buy · RelVol>=1.6 · >EMA20 · +0.75..5% · Top-3':model==='WAVE3_1M'?'Continuous Base BO · 09:35–14:00 · +1..5% · Breadth>=40%':model==='WAVE3_1SLOT'?'Continuous Base BO 1-Slot · 09:35–14:00 · Max 1 Open':model==='MARKOV_3PCT'?'Markov / mRMR / Ensemble (Option A)':model==='MRMR'?'Original mRMR · Top-5 >=75 · >VWAP · 14:30 Cutoff':'CUM - VWAP Trend & Breadth';
     if(changedModel)initScoreFloorUI(true);
     refreshBtstModelView();
     _strategySyncSignature=model;
@@ -12971,7 +12971,7 @@ function usMarketStatus(){
 }
 function dashboardMarketCards(){
   const m=marketsShown(),d=US_FEED.data;
-  const dep = {name:btstModelName(floorModel()),archetype:floorModel()==='AVWAP_CROSS'?'1st 5m close > T-2 AVWAP · Room>0.8% · CLV>=0.75':floorModel()==='TV_SCREENER'?'1m/5m/15m/1D Buy · >5 Cr · RelVol>1.1 · Low30m>=VWAP · Sh>5k':floorModel()==='WAVE3_1M'?'Continuous 1m Tight Base BO (09:20–14:00 · 5m cd · >VWAP · Top 30%)':floorModel()==='WAVE3_1SLOT'?'Continuous 1m Tight Base BO 1-Slot (09:20–14:00 · 5m cd · Max 1 Open)':floorModel()==='CUM'?'VWAP acceleration 3x + trend + breadth':floorModel()==='MRMR'?'Prior-close return learning across 218 indicators':'Sequential filters and Ensemble ranking',spec:{exit:{policy:'rs-hardsl175-runner-v1'}}};
+  const dep = {name:btstModelName(floorModel()),archetype:floorModel()==='AVWAP_CROSS'?'1st 5m close > T-2 AVWAP · >=₹5Cr · Top-2 RVOL×Room':floorModel()==='TV_SCREENER'?'12 Buy · RelVol>=1.6 · >EMA20 · +0.75..5% · Top-3':floorModel()==='WAVE3_1M'?'Continuous Base BO (09:35–14:00 · +1..5% · Breadth>=40%)':floorModel()==='WAVE3_1SLOT'?'Continuous Base BO 1-Slot (09:35–14:00 · Max 1 Open)':floorModel()==='CUM'?'VWAP acceleration 3x + trend + breadth':floorModel()==='MRMR'?'Top-5 >=75 · >VWAP · >=₹5Cr · 14:30 cutoff':'Sequential filters and Ensemble ranking',spec:{exit:{policy:'rs-hardsl175-runner-v1'}}};
   const groups=[[],[],[],[]];
   const add=(i,market,value,detail)=>groups[i].push(`<div><b>${market}</b> ${value}<div class="st-d">${detail}</div></div>`);
   const signed=v=>Number.isFinite(v)?(v>=0?'+':'')+v.toFixed(2)+'%':'Unavailable';
@@ -12981,7 +12981,7 @@ function dashboardMarketCards(){
     const stratName = dep?.name ? (dep.name.length > 25 ? dep.name.slice(0, 23) + '…' : dep.name) : 'Native strategy';
     add(1,'NSE',escHtml(stratName), dep ? `${dep.archetype || 'Quantitative'}${floorModel()==='CUM'?' · Binary Pass/Fail':''}` : 'Awaiting strategy deployment');
     const go=ALL.filter(isStockEligible).length;
-    add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + 2-bar uptrend + CLV>=0.75':floorModel()==='TV_SCREENER'?'All 12 MA/Osc/Tech ratings Buy/Strong Buy · Day % ascending':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Tight Base BO (>VWAP, +0.3..+5%, Top 30%, 5d Med ≥5Cr) · Continuous 09:20–14:00 · 5m cd'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Original mRMR score >= floor (218 indicators)':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
+    add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + >=₹5Cr + Top-2 RVOL×Room (09:45 Down guard)':floorModel()==='TV_SCREENER'?'12/12 Buy + RelVol>=1.6 + >EMA20 + Day +0.75..5% + Top-3 RelVol':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Base BO (>VWAP, +1..+5%, Top 30%, >=40% breadth, >=₹5Cr) · 09:35–14:00 · 5m cd'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Top-5 Original mRMR >=75 + >VWAP + >=₹5Cr + 14:30 cutoff':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
     const tgt = RocketStrategy.CONFIG?.TARGET_PCT ?? 2.0;
     const sl = RocketStrategy.CONFIG?.STOP_LOSS_PCT || 0;
     if(dep?.spec?.exit?.policy==='rs-hardsl175-runner-v1')add(3,'NSE','Regime Hard SL + Runner','SL: UP -1.5% / CHOP -1.75% / DOWN -2.5% · BE @ +1.5% · Trail 1.5% @ +2.0%');
@@ -15470,7 +15470,7 @@ function renderStatusBar(){
     const ready=tvs?.ok===true&&age>=0&&age<=180000;
     const shCnt=tvs?.shareholders?.cachedCount??0;
     const scoreStatus=tvs?.ok?`${tvs.counts?.passed??0} passed · 12/12: ${tvs.counts?.ratings12??0} · Sh:${shCnt}`:(tvs?.progress?.reason||'Warming screener state…');
-    bits.push(`<span style="color:var(--${ready?'green':'amber'})" title="${escHtml(tvs?.progress?.reason||'MTF Ratings Screener (1m/5m/15m/1D Buy + Price×Vol>5 Cr + RelVol>1.1 + 30m Low>=VWAP + Sh>5k)')}">MTF Screener: ${escHtml(scoreStatus)}</span>`);
+    bits.push(`<span style="color:var(--${ready?'green':'amber'})" title="${escHtml(tvs?.progress?.reason||'MTF Ratings Screener (12/12 Buy + RelVol>=1.6 + >EMA20 + Day +0.75..5% + Top-3 RelVol)')}">MTF Screener: ${escHtml(scoreStatus)}</span>`);
   }
   if(NSE_REPORTS_STATUS){
     const nse=NSE_REPORTS_STATUS;
