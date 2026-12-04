@@ -38,17 +38,13 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 .ld-msg{color:var(--t2);font-size:15px;margin-top:8px}
 /* v1101: --card-min is the SINGLE source of truth for how narrow a card may get. CSS uses it for the
    auto-fit fallback and balanceGrids() reads the same property, so the two can never disagree. */
-.stats{--card-min:175px;display:grid;grid-template-columns:repeat(auto-fit,minmax(var(--card-min),1fr));gap:10px;margin:18px 0}
-/* Horizontal scrolling stays POSSIBLE (a 20-column table must not lose columns) but the scrollbar is
-   not drawn. Same treatment .tbl-w already had; the inline overflow wrappers never got it. */
-.scroll-x{overflow-x:auto;-ms-overflow-style:none;scrollbar-width:none}
-.scroll-x::-webkit-scrollbar{display:none}
-.st{background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:14px 18px;position:relative;overflow:hidden}
+.stats{--card-min:220px;display:grid;grid-template-columns:repeat(auto-fit,minmax(var(--card-min),1fr));gap:10px;margin:12px 0}
+.st{background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:12px 16px;position:relative;overflow:hidden}
 .st::after{content:'';position:absolute;top:0;left:0;right:0;height:2px}
 .st:nth-child(1)::after{background:linear-gradient(90deg,var(--fire),var(--fire2))}.st:nth-child(2)::after{background:linear-gradient(90deg,var(--green),var(--cyan))}.st:nth-child(3)::after{background:linear-gradient(90deg,var(--blue),var(--purple))}.st:nth-child(4)::after{background:linear-gradient(90deg,var(--orange),var(--fire))}.st:nth-child(5)::after{background:linear-gradient(90deg,var(--cyan),var(--green))}.st:nth-child(6)::after{background:linear-gradient(90deg,var(--purple),var(--blue))}
-.st-l{font-size:12px;text-transform:uppercase;letter-spacing:1.1px;color:var(--t3);font-weight:600}
-.st-v{font-size:28px;font-weight:800;margin-top:4px;font-family:'DM Mono',monospace}
-.st-d{font-size:13px;color:var(--t2);margin-top:3px}
+.st-l{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);font-weight:700}
+.st-v{font-size:20px;font-weight:800;margin-top:4px;font-family:'DM Mono',monospace;line-height:1.25}
+.st-d{font-size:12px;color:var(--t2);margin-top:4px;line-height:1.4}
 .info-bar{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 /* v1401: the pills moved into the status line, so this element is usually empty - without this it
    still reserved 12px of vertical margin above the table for nothing. */
@@ -145,8 +141,11 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellips
 .hm th{font-size:11px;color:var(--t3);background:var(--bg-raised);writing-mode:vertical-rl;height:80px}
 .hm .rh{writing-mode:horizontal-tb;text-align:right;padding-right:8px;font-weight:600;color:var(--t2);min-width:100px}
 .hm-cell{border-radius:3px;font-family:'DM Mono',monospace;font-weight:500}
-.ctrls{display:flex;gap:8px;align-items:flex-end;flex-wrap:nowrap;overflow-x:auto;-ms-overflow-style:none;scrollbar-width:none;margin:16px 0;padding-bottom:4px}
-.ctrls::-webkit-scrollbar{display:none}
+.ctrls{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:10px 0 6px;padding-bottom:2px}
+.ctrls-adv{display:none;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:10px 14px;margin:0 0 8px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px}
+.ctrls-adv.open{display:flex}
+.scroll-x{overflow-x:auto;-ms-overflow-style:none;scrollbar-width:none}
+.scroll-x::-webkit-scrollbar{display:none}
 .ctrls-toggle{display:none;width:100%;padding:9px 14px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t2);font-size:14px;font-weight:600;cursor:pointer;margin:10px 0 0;text-align:left;transition:all .2s}
 .ctrls-toggle:hover{border-color:var(--blue);color:var(--t1)}
 @media(max-width:768px){.ctrls-toggle{display:block}.ctrls.collapsed{display:none}}

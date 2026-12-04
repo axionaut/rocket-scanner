@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-04 10:42 IST'; // release build date (IST)
-const APP_VERSION=1861;
+const BUILD_TS='2026-12-04 10:57 IST'; // release build date (IST)
+const APP_VERSION=1862;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9378,52 +9378,99 @@ function lossBudgetSummary(plk=PROFIT_LOCK_STATUS){
   const tip=`Profit-funded SL budget (today only, ${sharePct}% share):\nToday wins: ${fmtSignedINR(wins)} | Base pool: ${fmtSignedINR(baseNet)}\nToday losses: ${fmtINR(losses)} | Active reservations: ${fmtINR(res)} (${activeText}) | Cushion: ${fmtINR(reserve)}\nRemaining budget: ${fmtINR(avail)}`;
   return {sharePct,avail,res,reserve,wins,losses,net5,baseNet,priorNet,cutoff,activeTrims,activeText,tip};
 }
+function toggleAdvancedRules(){
+  const adv=document.getElementById('ctrlsAdvanced');
+  const btn=document.getElementById('btnMoreRules');
+  if(!adv)return;
+  const open=adv.classList.toggle('open');
+  if(btn){
+    btn.style.borderColor=open?'var(--blue)':'';
+    btn.style.color=open?'var(--t1)':'';
+  }
+}
 function renderStats(){
-  // Active Basket Allocation Card
   const capital = getEffectiveCapital();
   const plan = planDualBasket(FILT.filter(r=>SELECTED.has(r.symbol)), capital);
   plan.funded=new Set(plan.rows.map(r=>r.symbol));
   let totalAlloc = 0;
   Object.values(plan.alloc||{}).forEach(a => { if(!a.rejected && a.alloc > 0) totalAlloc += a.alloc; });
-  const allocCard = `<div class="st" title="Capital allocated by score across eligible entries, subject to liquidity, minimum size and the 20-order export batch.">
-    <div class="st-l">NSE · Active Basket</div>
-    <div class="st-v" style="font-size:18px;color:var(--amber)">${plan.funded.size} <span style="font-size:12px;color:var(--t2)">funded (${fmtINR(totalAlloc)})</span></div>
-    <div class="st-d">of ${fmtINR(capital)} capital</div></div>`;
+  const mv = marketsShown();
+  const cards = [];
 
-  // Booked P&L Card
-  const booked = PERF_LATEST_SUMMARY;
-  const sessionToday = getSessionDate();
-  const isToday = booked?.date === sessionToday;
-  const bookedLabel = booked ? (isToday ? 'Booked Today' : 'Latest Session') : 'Booked Today';
-  const pnlSummary = booked ? summarizeExitPnlRows(booked.rows || []) : null;
-  const grossStr = pnlSummary?.known.length ? `gross ${fmtSignedINR(pnlSummary.gross)}` : '';
-  const costStr = pnlSummary?.known.length ? `cost ${fmtNegINR(pnlSummary.charges)}` : '';
-  const bookedVal = booked ? fmtSignedINR(booked.total) : '₹0.00';
-  const bookedClr = booked ? (booked.total >= 0 ? 'var(--green)' : 'var(--red)') : 'var(--t3)';
-  const bookedDateLine = booked ? `${booked.date || sessionToday} · ${grossStr} ${costStr}` : 'No trades closed today';
-  const bSum = lossBudgetSummary();
-  const budgetSub = bSum
-    ? `<div class="st-d" style="margin-top:4px;font-size:11px;line-height:1.35">Wins ${fmtSignedINR(bSum.wins)} · Trims ${bSum.losses>0?fmtSignedINR(-bSum.losses):fmtINR(0)}<br>Trim budget (${bSum.sharePct}%): <span style="color:var(--amber);font-weight:700">${fmtINR(bSum.avail)} left</span>${bSum.res>0?` (${fmtINR(bSum.res)} active GTT)`:''} · 5d net ${fmtSignedINR(bSum.net5)}</div>`
-    : '';
-  const bookedTitle = 'Realized net P&L from executed orders/trades.' + (bSum ? '\n' + bSum.tip : '');
-  const bookedCard = `<div class="st" title="${escHtml(bookedTitle)}">
-    <div class="st-l">NSE · ${bookedLabel}</div>
-    <div class="st-v" style="font-size:18px;color:${bookedClr}">${bookedVal}</div>
-    <div class="st-d">${bookedDateLine}</div>${budgetSub}</div>`;
+  if(mv.nse){
+    // Card 1: Market & Live Intraday Regime (combines >open regime + >prev close breadth cleanly)
+    const bull = ALL.filter(s=>(s.priceChange||0)>0).length;
+    const advPct = ALL.length ? Math.round((100*bull)/ALL.length) : null;
+    const dec = (typeof AUTO_REGIME_STATE!=='undefined' && AUTO_REGIME_STATE?.lastDecision) || null;
+    const regClr = dec?.regime==='UP' ? 'var(--green)' : dec?.regime==='DOWN' ? 'var(--red)' : 'var(--amber)';
+    const sessLbl = isEquitySession(Date.now()) ? 'session open' : 'closed';
+    const regVal = dec?.ready
+      ? `<span style="color:${regClr}">${escHtml(dec.short)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>`
+      : (advPct!=null ? `${advPct}% <span style="font-size:13px;color:var(--t2)">advancing</span>` : 'Unavailable');
+    const deltaStr = dec?.ready && dec.breadthDelta15m!=null ? ` · Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%` : '';
+    const vwapStr = dec?.ready && dec.pctAboveVwap!=null ? ` · ${dec.pctAboveVwap}% &gt; VWAP` : '';
+    const regSub = `${advPct!=null?`${advPct}% &gt; prev close (${bull}/${ALL.length})`:''}${deltaStr}${vwapStr} · ${sessLbl}`;
+    cards.push(`<div class="st" title="Live intraday regime (% trading above today's 09:15 open) alongside advancing breadth (% above yesterday's close).">
+      <div class="st-l">Market &amp; Regime</div>
+      <div class="st-v">${regVal}</div>
+      <div class="st-d">${regSub}</div></div>`);
 
-  const mv=marketsShown(),up=usPlan();
-  const usAllocCard = `<div class="st" title="Sized from the US Capital $ you entered or imported from the read-only broker panel. Suggest-only: place the orders in IBKR yourself.">
-    <div class="st-l">US · Suggested sizing</div>
-    <div class="st-v" style="font-size:18px;color:#818cf8">${up.funded} <span style="font-size:12px;color:var(--t2)">sized ($${up.spent.toFixed(2)})</span></div>
-    <div class="st-d">${up.capital>0?'of $'+up.capital.toFixed(2)+' typed capital · manual IBKR':'Enter US Capital $ to size US GO rows'}</div></div>`;
-  document.getElementById('statsBar').innerHTML =
-    dashboardMarketCards() + (mv.nse ? allocCard + bookedCard : '') + (mv.us ? usAllocCard : '')
-      + (mv.us ? usAccountCard() : '');
+    // Card 2: Signals & Capital (merges Qualification + Active Basket + Free Cash + Held)
+    const go = ALL.filter(isStockEligible).length;
+    const heldCount = typeof SUPPRESSED_HELD==='number' ? SUPPRESSED_HELD : (HOLDINGS?.length||0);
+    const goClr = go>0 ? 'var(--green)' : 'var(--t1)';
+    const fundedTxt = plan.funded.size>0
+      ? `<span style="color:var(--amber)">${plan.funded.size} funded (${fmtINR(totalAlloc)})</span>`
+      : `<span style="color:var(--t2)">0 funded</span>`;
+    cards.push(`<div class="st" title="Live GO signals qualifying under the active strategy, funded order count, free Kite cash, and currently held NSE positions.">
+      <div class="st-l">Signals &amp; Cash</div>
+      <div class="st-v"><span style="color:${goClr}">${go} GO</span> <span style="font-size:13px;font-weight:600">· ${fundedTxt}</span></div>
+      <div class="st-d">Free cash <b style="color:var(--t1)">${fmtINR(capital)}</b>${heldCount>0?` · <span style="color:#f472b6">${heldCount} held</span>`:''}</div></div>`);
+
+    // Card 3: Active Exit Engine (shows live regime-specific Hard SL right now!)
+    const activeSlPct = dec?.regime==='UP' ? '1.50' : dec?.regime==='DOWN' ? '2.50' : '1.75';
+    const activeRegTag = dec?.ready ? dec.short : 'Default';
+    cards.push(`<div class="st" title="Regime-Adaptive Hard SL (locked at entry, upward-only): Broad Up -1.50%, Mixed/Chop -1.75%, Broad Down -2.50%. Locks fee-inclusive breakeven at +1.50% and trails 1.50% below peak once >= +2.00%. Earlier pre-cutover holdings retain legacy protection.">
+      <div class="st-l">Active Exit Rule</div>
+      <div class="st-v" style="color:var(--cyan)">SL -${activeSlPct}% <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
+      <div class="st-d">BE Lock @ +1.5% · Wide Trail 1.5% @ +2.0%</div></div>`);
+
+    // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
+    const booked = PERF_LATEST_SUMMARY;
+    const sessionToday = getSessionDate();
+    const isToday = booked?.date === sessionToday;
+    const bookedLabel = booked ? (isToday ? 'Booked Today' : 'Latest Session') : 'Booked Today';
+    const pnlSummary = booked ? summarizeExitPnlRows(booked.rows || []) : null;
+    const grossStr = pnlSummary?.known.length ? `Gross ${fmtSignedINR(pnlSummary.gross)}` : '';
+    const costStr = pnlSummary?.known.length ? `Cost ${fmtNegINR(pnlSummary.charges)}` : '';
+    const bookedVal = booked ? fmtSignedINR(booked.total) : '₹0.00';
+    const bookedClr = booked ? (booked.total >= 0 ? 'var(--green)' : 'var(--red)') : 'var(--t3)';
+    const bSum = lossBudgetSummary();
+    const net5Str = bSum ? ` · 5d ${fmtSignedINR(bSum.net5)}` : '';
+    const bookedSub = booked
+      ? `${grossStr}${grossStr&&costStr?' · ':''}${costStr}${net5Str}`
+      : `No closed trades yet${net5Str}`;
+    const bookedTitle = 'Realized net P&L from executed trades.' + (bSum ? `\nWins ${fmtSignedINR(bSum.wins)} · Losses ${fmtSignedINR(-bSum.losses)} · Legacy trim budget (${bSum.sharePct}%): ${fmtINR(bSum.avail)} left` : '');
+    cards.push(`<div class="st" title="${escHtml(bookedTitle)}">
+      <div class="st-l">${bookedLabel}</div>
+      <div class="st-v" style="color:${bookedClr}">${bookedVal}</div>
+      <div class="st-d">${bookedSub}</div></div>`);
+  }
+
+  if(mv.us){
+    const up = usPlan(), d = US_FEED.data;
+    const ugo = d?.ok && usFeedLive() ? (d.ranking||[]).filter(r=>typeof r.eligible==='boolean'?r.eligible:(Number.isFinite(Number(r.score))&&Number(r.score)>=usFloor())).length : 0;
+    cards.push(`<div class="st" title="US suggest-only signals and IBKR sizing from typed US Capital $.">
+      <div class="st-l">US · IBKR Suggest</div>
+      <div class="st-v" style="color:#818cf8">${ugo} GO <span style="font-size:13px;color:var(--t2)">· ${up.funded} sized ($${up.spent.toFixed(0)})</span></div>
+      <div class="st-d">${escHtml(usMarketStatus())} · ${up.capital>0?'$'+up.capital.toFixed(0)+' cash':'Set US Capital in ⚙ Rules'}</div></div>`);
+    const uAcc = usAccountCard();
+    if(uAcc) cards.push(uAcc);
+  }
+
+  document.getElementById('statsBar').innerHTML = cards.join('');
   balanceGrids();
 
-  // v1401: the held / surveillance / GO pills moved into the single status line (renderStatusBar),
-  // so this row is no longer drawn - it was a full-width row carrying three short pills. Emptied
-  // rather than deleted so the element and its callers stay intact.
   const infoBarEl = document.getElementById('infoBar');
   if (infoBarEl) infoBarEl.innerHTML = '';
 }
@@ -15393,10 +15440,9 @@ function renderStatusBar(){
   const active=Object.values(plan).filter(a=>!a.rejected&&a.qty>0);
   const m=marketsShown(),us=usRows(),ugo=us.filter(r=>r.go).length;
   const bits=[`<span class="sb-count">${dashboardRows().length} shown</span>`];
-  if(m.nse)bits.push(`NSE ${FILT.length}/${ALL.length}`,`<span style="color:var(--green)">NSE ${go} GO</span>`,
-    `NSE ${wait} WAIT`,`${active.length} NSE funded`,`${fmtINR(active.reduce((v,a)=>v+a.debit,0))} NSE debit`);
-  if(m.us)bits.push(`US ${us.length}/${US_FEED.data?.ranking?.length??0} published rows`,
-    `<span style="color:#818cf8">US ${ugo} GO · ${us.length-ugo} WAIT</span>`,`US ${escHtml(usMarketStatus())} · suggest-only`);
+  if(m.nse)bits.push(`${wait} WAIT`);
+  if(m.us)bits.push(`US ${us.length}/${US_FEED.data?.ranking?.length??0}`,
+    `<span style="color:#818cf8">US ${ugo} GO</span>`);
   if(m.nse){
   if(floorModel()==='MARKOV_3PCT'){
     const p=BTST.data?.ensemblePipeline||BTST.rank?.ensemblePipeline;
@@ -15433,13 +15479,10 @@ function renderStatusBar(){
     const label=nse.error?'update failed':nse.busy?'checking':nse.reports?.length?`${nse.reports.length} reports${time?' | checked '+time+' IST':''}`:'awaiting download';
     bits.push(`<span style="color:var(--${nse.error?'amber':'t2'})" title="${escHtml(nse.error||'NSE reports download automatically at helper startup and every 15 minutes')}">NSE: ${escHtml(label)}</span>`);
   }
-  if(SUPPRESSED_HELD>0) bits.push(`<span style="color:#f472b6" title="Currently held stocks in the universe (additional buys allowed up to Max position ₹ unless today's position is open).">📌 ${SUPPRESSED_HELD} held</span>`);
   if(SURV_HARD_REMOVED>0) bits.push(`<span style="color:var(--amber)" title="Stocks removed due to NSE surveillance lists (GSM/ASM/Trade-for-trade).">🛡 ${SURV_HARD_REMOVED} surv</span>`);
   const bSum=lossBudgetSummary();
-  if(bSum){
-    const trimCol=bSum.avail>=50?'var(--amber)':bSum.res>0?'var(--cyan)':'var(--t3)';
-    const trimLabel=bSum.activeTrims.length?`✂️ ${bSum.activeTrims.length} funded SL${bSum.activeTrims.length===1?'':'s'} (${fmtINR(bSum.avail)} left)`:`✂️ SL budget ${fmtINR(bSum.avail)}`;
-    bits.push(`<span style="color:${trimCol}" title="${escHtml(bSum.tip)}">${trimLabel}</span>`);
+  if(bSum&&bSum.activeTrims.length){
+    bits.push(`<span style="color:var(--cyan)" title="${escHtml(bSum.tip)}">✂️ ${bSum.activeTrims.length} legacy SL${bSum.activeTrims.length===1?'':'s'} (${fmtINR(bSum.avail)} left)</span>`);
   }
   if(KITE_MARGINS.unknownReserved>0){
     const syms=(KITE_MARGINS.unknownSyms||[]).join(', ');
@@ -17111,6 +17154,7 @@ async function loadAutoRegimeStatus(){
     if(j&&j.ok){
       AUTO_REGIME_STATE=j;
       renderAutoRegimeBtn();
+      try{renderStats();}catch(_){}
       if(j.enabled&&j.activeModel){
         const sel=document.getElementById('fModel');
         if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateBrandModel();}
