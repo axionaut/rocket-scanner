@@ -1,10 +1,11 @@
-# Active Task: Deployed v1869 / Operational
+# Active Task: Deployed v1870 / Operational
 
-Rocket Scanner v1869 deployed at 2026-12-07 10:46 IST. System operational and in sync with origin/master.
+Rocket Scanner v1870 deployed at 2026-12-07 10:51 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1870:** Raise helper file sync timeout (15s->30s) so Tradebook.csv never times out and replace stale manual upload prompt
 - **v1869:** Wire causal stage-based MTF trail tightening (+5-10% 15m rev->1.0%, +10%+ 1m rev->0.6%) into live and paper exits
 - **v1868:** Fix regime deployedRs zeroing on LIVE switch, persist 15m breadth velocity, add LIVE switch cushion/hysteresis, and clarify Raw Leader UI
 - **v1867:** Sync Kite GTT to exact local server SL on every 10s interval (remove 0.05% deadband)

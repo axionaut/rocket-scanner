@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-07 10:46 IST'; // release build date (IST)
-const APP_VERSION=1869;
+const BUILD_TS='2026-12-07 10:51 IST'; // release build date (IST)
+const APP_VERSION=1870;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -10190,7 +10190,7 @@ function buildLatestSessionPanel(query=''){
   }
 
   return {html:card(`<div style="padding:14px 16px;color:var(--t3);font-size:14px">
-      <span style="font-weight:600;color:var(--t2)">Latest Session</span> — Upload <strong>Tradebook.csv</strong> or <strong>Orders.csv</strong> to see session P&amp;L.
+      <span style="font-weight:600;color:var(--t2)">Latest Session</span> — Auto-syncing <strong>Orders.csv</strong> &amp; <strong>Tradebook.csv</strong> from local helper (no closed sells loaded yet).
     </div>`),render:()=>{}};
 }
 
@@ -10586,7 +10586,7 @@ function renderPerformance(){
   const tb=TRADEBOOK_STATS;
   // Latest Session and Open Positions now live on the Rankings tab (v530).
   if(!tb){
-    el.innerHTML=`<div style="padding:12px 16px"><div style="text-align:center;padding:60px 40px;color:var(--t2)"><div style="font-size:18px;font-weight:700;color:var(--t1);margin-bottom:8px">No Tradebook Loaded</div><div>Upload TRADEBOOK.csv to see performance analytics. Open Positions and Latest Session are on the Rankings tab.</div></div></div>`;
+    el.innerHTML=`<div style="padding:12px 16px"><div style="text-align:center;padding:60px 40px;color:var(--t2)"><div style="font-size:18px;font-weight:700;color:var(--t1);margin-bottom:8px">Syncing Tradebook…</div><div>Waiting for local helper to deliver TRADEBOOK.csv. Open Positions and Latest Session are on the Rankings tab.</div></div></div>`;
     el.innerHTML+=buildUsPerformancePanel();
     return;
   }
@@ -14437,7 +14437,7 @@ async function hydrateFromHelperOnce(reason){
       // A 4.7 MB reports ZIP read while the helper is also serving the cold tape read cannot be held
       // to the 15 s a small CSV gets; the allowance scales with the file (v1365).
       const blob=await readHelperResponse('/api/inputs/file?name='+encodeURIComponent(f.name),
-        {timeout:Math.max(15000,Math.round((Number(f.size)||0)/100)),type:'blob'});
+        {timeout:Math.max(30000,Math.round((Number(f.size)||0)/60)),type:'blob'});
       return new File([blob],f.name,{lastModified:f.lastModified});
     }catch(e){ return null; }
   };
