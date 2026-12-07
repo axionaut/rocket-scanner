@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-04 12:40 IST'; // release build date (IST)
-const APP_VERSION=1863;
+const BUILD_TS='2026-12-07 09:00 IST'; // release build date (IST)
+const APP_VERSION=1864;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -13831,7 +13831,7 @@ let KITE_CONNECT_SEEN=false;
 let LAST_FETCH=null;        // what the last fetch actually brought back, shown so it can be checked
 let FETCH_BUSY=null;        // v1177: {n, syms, at} while a fetch is in flight - it must be VISIBLE
 let LAST_FETCH_HIDDEN=false; // v1172: the list is collapsed for space; the DATA is never discarded
-const KITE_HELPER='http://localhost:8787';
+const KITE_HELPER='http://127.0.0.1:8787';
 async function readHelperResponse(path,options={}){
   const {timeout=8000,type='json',...request}=options;
   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeout);
@@ -13922,7 +13922,7 @@ async function requestLocalHelperAccess(){
     renderTradingDashboardNow();
     return true;
   }
-  showToast('Cannot reach localhost:8787. Ensure Start Rocket Scanner.bat is running, or check Chrome Site Settings → Local network → Allow.',9000,true);
+  showToast('Cannot reach 127.0.0.1:8787. Ensure Start Rocket Scanner.bat is running, or check Chrome Site Settings → Local network → Allow.',9000,true);
   return false;
 }
 function renderLocalHelperAccessBanner(){
@@ -13933,7 +13933,7 @@ function renderLocalHelperAccessBanner(){
   pill.className='info-pill pill-amber';
   pill.dataset.lnaBanner='1';
   pill.style.cssText='display:inline-flex;align-items:center;gap:8px;font-weight:700';
-  pill.innerHTML='⚠ Local helper unreachable or blocked by browser (localhost:8787) <button class="btn" style="padding:2px 8px;font-size:12px" onclick="requestLocalHelperAccess()">Connect Helper</button> <a href="http://localhost:8787/" style="color:inherit;text-decoration:underline;font-weight:700">Open localhost:8787</a>';
+  pill.innerHTML='⚠ Local helper unreachable or blocked by browser (127.0.0.1:8787) <button class="btn" style="padding:2px 8px;font-size:12px" onclick="requestLocalHelperAccess()">Connect Helper</button> <a href="http://127.0.0.1:8787/" style="color:inherit;text-decoration:underline;font-weight:700">Open 127.0.0.1:8787</a>';
   bar.appendChild(pill);
 }
 async function detectKiteApi(force,options={}){
