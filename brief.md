@@ -1,10 +1,11 @@
-# Active Task: Deployed v1865 / Operational
+# Active Task: Deployed v1866 / Operational
 
-Rocket Scanner v1865 deployed at 2026-12-07 09:12 IST. System operational and in sync with origin/master.
+Rocket Scanner v1866 deployed at 2026-12-07 10:06 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1866:** Add rs-legacy-wide-runner-v1 (Wide Runner upside without below-BE Hard SL) for carried holdings
 - **v1865:** Align Auto-Regime priors to Markov Ens, block net-losing models from LIVE takeover, and preserve pre-open regime
 - **v1864:** Use IPv4 127.0.0.1:8787 for local helper to prevent IPv6 localhost port collisions
 - **v1863:** Harden AVWAP, MTF Screener, Base BO, and Original mRMR entry filters + fix Regime Telemetry dailyNet bug
