@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-07 10:14 IST'; // release build date (IST)
-const APP_VERSION=1867;
+const BUILD_TS='2026-12-07 10:32 IST'; // release build date (IST)
+const APP_VERSION=1868;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17234,7 +17234,9 @@ function renderRegimeTelemetryPanel(cols){
       if(score>bestScore||(score===bestScore&&avgNet>bestNet)){bestScore=score;bestNet=avgNet;bestId=id;}
       return `<td><span style="color:${mcPnlColor(wRodc??avgNet)};font-weight:700">${wRodc!=null?mcFmtPct(wRodc,true):mcFmtRs(avgNet,true)}</span><span class="mc-subline">${mcFmtRs(avgNet,true)}/d</span></td>`;
     });
-    const winTxt=bestId?`<span style="color:var(--green);font-weight:700">${escHtml(shortOf(bestId))}</span>`:'<span class="mc-muted">—</span>';
+    const bestTotNet=bestId?_mcState.data?.models?.[bestId]?.totalNet:null;
+    const bestBlocked=bestId&&Number.isFinite(Number(bestTotNet))&&Number(bestTotNet)<=0;
+    const winTxt=bestId?`<span style="color:${bestBlocked?'var(--amber)':'var(--green)'};font-weight:700">${escHtml(shortOf(bestId))}</span>${bestBlocked?`<span class="mc-subline" style="color:var(--amber)">blocked (${mcFmtRs(bestTotNet,true)} net)</span>`:''}`:'<span class="mc-muted">—</span>';
     return `<tr><td><b>${escHtml(bk.label)}</b></td><td><b>${bk.days.length}</b></td>${cells.join('')}<td>${winTxt}</td></tr>`;
   }).join('');
 
@@ -17265,7 +17267,7 @@ function renderRegimeTelemetryPanel(cols){
     +`<h3><span>📊 Regime Attribution Ledger (Parallel 6-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked · ${rows.length} checkpoints · Bayesian online learning</span></h3>`
     +`<div class="mc-sub" style="margin:-4px 0 10px">Rupee-weighted RoDC across all 6 models by dominant session breadth. When Auto-Regime is ON, new entries automatically route to the highest Bayesian score for live market breadth (open positions are never force-sold).</div>`
     +rtrBar
-    +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Regime Winner</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
+    +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Raw Leader</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
     +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (RoDC · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
     +`</div>`;
 }
