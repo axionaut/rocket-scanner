@@ -1,10 +1,11 @@
-# Active Task: Deployed v1866 / Operational
+# Active Task: Deployed v1867 / Operational
 
-Rocket Scanner v1866 deployed at 2026-12-07 10:06 IST. System operational and in sync with origin/master.
+Rocket Scanner v1867 deployed at 2026-12-07 10:14 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1867:** Sync Kite GTT to exact local server SL on every 10s interval (remove 0.05% deadband)
 - **v1866:** Add rs-legacy-wide-runner-v1 (Wide Runner upside without below-BE Hard SL) for carried holdings
 - **v1865:** Align Auto-Regime priors to Markov Ens, block net-losing models from LIVE takeover, and preserve pre-open regime
 - **v1864:** Use IPv4 127.0.0.1:8787 for local helper to prevent IPv6 localhost port collisions
