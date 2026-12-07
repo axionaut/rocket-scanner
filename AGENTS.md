@@ -141,7 +141,7 @@
 
 ## Native NSE entry readiness and Compare attribution - 27 November 2026
 
-- Check the dated NSE complete price-band report before native entry qualification and before automated buy authorization. Block EQ bands below 10% and missing or stale verification. An explicit `No Band` entry is valid. Continue the independent saved REG1 checks.
+- Check the dated NSE complete price-band report before native entry qualification and before automated buy authorization. Block EQ bands below 20% (raised from 10% on 7 Dec 2026: requires 20% or explicit `No Band` only) and missing or stale verification. Continue the independent saved REG1 checks.
 - With Auto-Buy on, show actionable GO for a funded IOC reservation. Claim locally and read broker orders and margins concurrently for final authorization, then read the current book again. Keep the existing IOC cap. 3-Wave uses the same completed signal minute across the rank, warms its five prior daily bars at startup, expires orders at the wave boundary, and permits one partial or full fill per wave. A confirmed unfilled order leaves the wave available.
 - Compare starts each LIVE segment flat and attributes new buys using broker order IDs or bridge tags. Earlier positions and unattributed fills stay outside model P&L. Display broker tradable cash and use broker equity at switches. Do not infer unsettled proceeds from the comparison ledger's cash.
 - Compare daily P&L uses a marked previous-session close or the flat comparison baseline when it was set later. An unverified historical close leaves daily P&L unavailable. Show LIVE gross open P&L and estimated buy charges alongside net open P&L.

@@ -1,10 +1,11 @@
-# Active Task: Deployed v1870 / Operational
+# Active Task: Deployed v1871 / Operational
 
-Rocket Scanner v1870 deployed at 2026-12-07 10:51 IST. System operational and in sync with origin/master.
+Rocket Scanner v1871 deployed at 2026-12-07 15:21 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1871:** Raise NSE entry price-band floor from 10% to 20% (requires 20% or No Band only, blocking 10% circuit traps)
 - **v1870:** Raise helper file sync timeout (15s->30s) so Tradebook.csv never times out and replace stale manual upload prompt
 - **v1869:** Wire causal stage-based MTF trail tightening (+5-10% 15m rev->1.0%, +10%+ 1m rev->0.6%) into live and paper exits
 - **v1868:** Fix regime deployedRs zeroing on LIVE switch, persist 15m breadth velocity, add LIVE switch cushion/hysteresis, and clarify Raw Leader UI

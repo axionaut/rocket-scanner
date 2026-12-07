@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-07 10:51 IST'; // release build date (IST)
-const APP_VERSION=1870;
+const BUILD_TS='2026-12-07 15:21 IST'; // release build date (IST)
+const APP_VERSION=1871;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5626,7 +5626,7 @@ function _getRowActionStateUncached(s, ignoreMarketClosed=false){
   if(floorModel()==='AVWAP_CROSS'){
     const signal=avwapTableSignal(s),why=surveillanceBlockReason(s.symbol);
     if(why)return {state:'BLOCKED',reason:why};
-    if(s.basketEligible===false)return {state:'BLOCKED',reason:'Non-EQ series or price band under 10%'};
+    if(s.basketEligible===false)return {state:'BLOCKED',reason:'Non-EQ series or price band under 20% (requires 20% or No Band)'};
     const dayBandEarly=RocketStrategy.dayChangeBandReason(s.day);
     if(dayBandEarly)return {state:'BLOCKED',reason:dayBandEarly};
     if(signal?.state==='excluded')return {state:'BLOCKED',reason:signal.reason};
@@ -5643,7 +5643,7 @@ function _getRowActionStateUncached(s, ignoreMarketClosed=false){
   if(survBlock) return {state:'BLOCKED', reason:survBlock};
   const ucBlock = upperCircuitBlock(s);
   if(ucBlock) return {state:'BLOCKED', reason:ucBlock};
-  if(s.basketEligible === false) return {state:'BLOCKED', reason:'Non-EQ series or price band under 10%'};
+  if(s.basketEligible === false) return {state:'BLOCKED', reason:'Non-EQ series or price band under 20% (requires 20% or No Band)'};
   const dayBandBlock = RocketStrategy.dayChangeBandReason(s.day);
   if(dayBandBlock) return {state:'BLOCKED', reason:dayBandBlock};
   const impactBlock = typeof marketImpactHardFilterReason==='function'?marketImpactHardFilterReason(s):null;
@@ -7147,7 +7147,7 @@ function* radarAnalyzeGen(headers,rawRows,supplements={},heldSymbols=new Set()){
       rawScore+=parts[g]*RADAR_GROUPS[g].budget/100;
     }
     const symbol=normSym(raw[symbolI]),meta=supplements[symbol]||{},series=String(meta.series||'Unknown').toUpperCase(),band=meta.band,status=String(meta.status||'A').toUpperCase();
-    const eqEligible=series==='EQ'&&status==='A',basketEligible=eqEligible&&(band===null||band===undefined||band>=10);
+    const eqEligible=series==='EQ'&&status==='A',basketEligible=eqEligible&&(band===null||band===undefined||band>=20);
     const day=radarNum(raw[targetI])||0,turn=radarNum(raw[turnI])||0,price=radarNum(raw[priceI])||0;
     const gapSigned=radarNum(raw[gapI]),gap=Math.abs(gapSigned||0),changeOpen=radarNum(raw[changeOpenI]),quality=features.length?observed/features.length:0;
     const relvol=radarNum(raw[relI]),relAt=radarNum(raw[relAtI]),volChg=radarNum(raw[volChgI]);
@@ -7171,7 +7171,7 @@ function* radarAnalyzeGen(headers,rawRows,supplements={},heldSymbols=new Set()){
     const gateReasons=[];
     if(series!=='EQ')gateReasons.push(series==='UNKNOWN'?'exchange series unverified':'non-EQ series '+series);
     if(status!=='A')gateReasons.push('inactive exchange status');
-    if(band!==null&&band!==undefined&&band<10)gateReasons.push(band+'% price band cannot permit a 10% move');
+    if(band!==null&&band!==undefined&&band<20)gateReasons.push(band+'% price band is below 20% minimum (requires 20% or No Band)');
     if(rangePct<3.5)gateReasons.push('range capacity below 3.5%');
     if(!participationReady)gateReasons.push('no participation ignition');
     if(!impulseReady)gateReasons.push('no directional impulse');
@@ -7303,7 +7303,7 @@ function* radarAnalyzeGen(headers,rawRows,supplements={},heldSymbols=new Set()){
     r.fundamental=deriveFundamentalTrigger(r);
     r.fundamentalTrigger=Number(r.fundamental?.value)||0;
     r.risk=!r.basketEligible||r.meta.flags?.length>=3||r.turnover<25e5||r.price<10?'High':(r.gap>6||r.day>6||r.parts.volatility<38?'Medium':'Low');
-    r.setup=r.series!=='EQ'?(r.series==='UNKNOWN'?'Series unverified':`Non-EQ · ${r.series}`):r.band!==null&&r.band<10?`${r.band}% price band`:radarSetupLabel(r);
+    r.setup=r.series!=='EQ'?(r.series==='UNKNOWN'?'Series unverified':`Non-EQ · ${r.series}`):r.band!==null&&r.band<20?`${r.band}% price band`:radarSetupLabel(r);
   }
   if(RADAR_DEPTH_IN_SCORE){
     const booked=rows.filter(r=>Number.isFinite(r.depthImbalance));
