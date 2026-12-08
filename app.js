@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-08 10:19 IST'; // release build date (IST)
-const APP_VERSION=1872;
+const BUILD_TS='2026-12-08 10:23 IST'; // release build date (IST)
+const APP_VERSION=1873;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17183,6 +17183,24 @@ async function toggleAutoRegime(){
 }
 setTimeout(()=>{loadAutoRegimeStatus().catch(()=>{});},2000);
 setInterval(()=>{loadAutoRegimeStatus().catch(()=>{});},30000);
+// Auto-sync live page to newly published GitHub Pages releases (owner 8 Dec 2026)
+let _autoReloadScheduled=false;
+async function checkPublishedAppVersion(){
+  if(_autoReloadScheduled||typeof APP_VERSION!=='number'||location.protocol==='file:')return;
+  try{
+    const r=await fetch('./app.js?v='+Date.now(),{cache:'no-store'});
+    if(!r.ok)return;
+    const head=(await r.text()).slice(0,512);
+    const m=head.match(/const\s+APP_VERSION\s*=\s*(\d+)/);
+    const remoteVer=m?Number(m[1]):0;
+    if(remoteVer>APP_VERSION){
+      _autoReloadScheduled=true;
+      try{showToast(`Rocket Scanner v${remoteVer} published on GitHub — refreshing automatically...`,3000);}catch(_){}
+      setTimeout(()=>{try{location.reload();}catch(_){}},1500);
+    }
+  }catch(_){}
+}
+setInterval(()=>{checkPublishedAppVersion().catch(()=>{});},45000);
 
 function renderRegimeTelemetryPanel(cols){
   const rt=_mcState.regime;
@@ -17218,21 +17236,21 @@ function renderRegimeTelemetryPanel(cols){
     }
     let bestId=null,bestScore=-Infinity,bestNet=-Infinity;
     const cells=modelIds.map(id=>{
-      let sumNet=0,sumDep=0,cnt=0;
+      let sumNet=0,sumEqBase=0,cnt=0;
       for(const d of bk.days){
         const m=d.last?.models?.[id];
         if(!m)continue;
-        const net=Number(m.dailyNet),dep=Number(m.deployedRs)||0;
-        if(Number.isFinite(net)){sumNet+=net;cnt++;}
-        if(dep>0)sumDep+=dep;
+        const net=Number(m.dailyNet);
+        const eqBase=Number(m.startingCapital)>0?Number(m.startingCapital):Number(_mcState.data?.startingCapital||300000);
+        if(Number.isFinite(net)){sumNet+=net;sumEqBase+=eqBase;cnt++;}
       }
       if(!cnt)return '<td class="mc-muted">—</td>';
       const avgNet=sumNet/cnt;
-      // Rupee-weighted RoDC = total net / total deployed capital (eliminates tiny-capital distortion)
-      const wRodc=sumDep>0?(sumNet/sumDep)*100:null;
-      const score=wRodc!=null?wRodc:(avgNet/1e5);
+      // EXP-004 (Boardroom #2): Account-Equity Return % (total net / total equity base) — strictly monotonic with real Rs/day
+      const eqRet=sumEqBase>0?(sumNet/sumEqBase)*100:null;
+      const score=eqRet!=null?eqRet:(avgNet/1e5);
       if(score>bestScore||(score===bestScore&&avgNet>bestNet)){bestScore=score;bestNet=avgNet;bestId=id;}
-      return `<td><span style="color:${mcPnlColor(wRodc??avgNet)};font-weight:700">${wRodc!=null?mcFmtPct(wRodc,true):mcFmtRs(avgNet,true)}</span><span class="mc-subline">${mcFmtRs(avgNet,true)}/d</span></td>`;
+      return `<td><span style="color:${mcPnlColor(eqRet??avgNet)};font-weight:700">${eqRet!=null?mcFmtPct(eqRet,true):mcFmtRs(avgNet,true)}</span><span class="mc-subline">${mcFmtRs(avgNet,true)}/d</span></td>`;
     });
     const bestTotNet=bestId?_mcState.data?.models?.[bestId]?.totalNet:null;
     const bestBlocked=bestId&&Number.isFinite(Number(bestTotNet))&&Number(bestTotNet)<=0;
@@ -17253,22 +17271,24 @@ function renderRegimeTelemetryPanel(cols){
     const rg=r.regime||{};
     let topId=null,topRodc=-Infinity,topNet=-Infinity;
     for(const [id,m] of Object.entries(r.models||{})){
-      const rodc=m?.rodcPct!=null&&Number.isFinite(Number(m.rodcPct))?Number(m.rodcPct):null;
       const net=Number(m?.dailyNet||0);
-      const sc=rodc!=null?rodc:(net/1e5);
+      const eqBase=Number(m?.startingCapital)>0?Number(m.startingCapital):Number(_mcState.data?.startingCapital||300000);
+      const eqRet=m?.eqRetPct!=null&&Number.isFinite(Number(m.eqRetPct))?Number(m.eqRetPct):(eqBase>0?(net/eqBase)*100:null);
+      const sc=eqRet!=null?eqRet:(net/1e5);
       if(sc>topRodc||(sc===topRodc&&net>topNet)){topRodc=sc;topNet=net;topId=id;}
     }
     const topM=topId?r.models[topId]:null;
-    const winStr=topId?`<b style="color:${mcPnlColor(topM?.rodcPct??topM?.dailyNet)}">${escHtml(shortOf(topId))}</b> <span class="mc-muted">(${topM?.rodcPct!=null?mcFmtPct(topM.rodcPct,true)+' · ':''}${mcFmtRs(topM?.dailyNet,true)})</span>`:'—';
+    const topEqRet=topM?(topM.eqRetPct!=null&&Number.isFinite(Number(topM.eqRetPct))?Number(topM.eqRetPct):((Number(topM.dailyNet||0)/(Number(topM.startingCapital)||Number(_mcState.data?.startingCapital||300000)))*100)):null;
+    const winStr=topId?`<b style="color:${mcPnlColor(topEqRet??topM?.dailyNet)}">${escHtml(shortOf(topId))}</b> <span class="mc-muted">(${topEqRet!=null?mcFmtPct(topEqRet,true)+' · ':''}${mcFmtRs(topM?.dailyNet,true)})</span>`:'—';
     return `<tr><td><b>${escHtml(r.day)}</b> <span class="mc-muted">${escHtml(r.slot||'')}</span></td><td>${rg.pctAboveOpen!=null?rg.pctAboveOpen.toFixed(1)+'%':'—'} <span class="mc-muted">/ ${rg.pctAboveVwap!=null?rg.pctAboveVwap.toFixed(1)+'%':'—'}</span></td><td>${rg.medianGapPct!=null?mcFmtPct(rg.medianGapPct,true):'—'}</td><td>${rg.iqrDayRetPct!=null?rg.iqrDayRetPct.toFixed(2)+'%':'—'}</td><td>${rg.advDecRatio!=null?rg.advDecRatio.toFixed(2)+'x':'—'}</td><td>${winStr}</td></tr>`;
   }).join('')||`<tr><td colspan="6" style="text-align:center;color:var(--t3)">No regime checkpoints captured yet — next capture fires at 09:20 / 10:15 / 11:30 / 13:00 / 15:25 IST</td></tr>`;
 
   return `<div class="mc-card" style="margin-top:14px">`
     +`<h3><span>📊 Regime Attribution Ledger (Parallel 6-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked · ${rows.length} checkpoints · Bayesian online learning</span></h3>`
-    +`<div class="mc-sub" style="margin:-4px 0 10px">Rupee-weighted RoDC across all 6 models by dominant session breadth. When Auto-Regime is ON, new entries automatically route to the highest Bayesian score for live market breadth (open positions are never force-sold).</div>`
+    +`<div class="mc-sub" style="margin:-4px 0 10px">Account-Equity Return % (dailyNet / starting capital) across all 6 models by dominant session breadth. When Auto-Regime is ON, new entries automatically route to the highest eligible Bayesian score (open positions are never force-sold).</div>`
     +rtrBar
     +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Raw Leader</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
-    +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (RoDC · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
+    +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
     +`</div>`;
 }
 function renderModelComparison(){
