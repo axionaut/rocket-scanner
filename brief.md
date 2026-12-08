@@ -1,10 +1,11 @@
-# Active Task: Deployed v1873 / Operational
+# Active Task: Deployed v1874 / Operational
 
-Rocket Scanner v1873 deployed at 2026-12-08 10:23 IST. System operational and in sync with origin/master.
+Rocket Scanner v1874 deployed at 2026-12-08 11:01 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1874:** Add Winner Pyramiding (+Rs25K @ +2% RUNNER_TRAIL, cap Rs60K, Base-Anchored Shared Trail) across live & paper
 - **v1873:** Boardroom #2: switch Regime Router & Ledger to Account-Equity Return (EXP-004) and add automatic GitHub Pages version-sync page refresh
 - **v1872:** Boardroom #1 promotions: cap live position sizing to Min Rs25K / Max Rs35K (EXP-003) and add switchLiquidationNet + NIFTY quote telemetry (EXP-007)
 - **v1871:** Raise NSE entry price-band floor from 10% to 20% (requires 20% or No Band only, blocking 10% circuit traps)

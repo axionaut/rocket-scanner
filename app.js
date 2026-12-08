@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-08 10:23 IST'; // release build date (IST)
-const APP_VERSION=1873;
+const BUILD_TS='2026-12-08 11:01 IST'; // release build date (IST)
+const APP_VERSION=1874;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9433,7 +9433,7 @@ function renderStats(){
     cards.push(`<div class="st" title="Regime-Adaptive Hard SL (locked at entry, upward-only): Broad Up -1.50%, Mixed/Chop -1.75%, Broad Down -2.50%. Locks fee-inclusive breakeven at +1.50% and trails 1.50% below peak once >= +2.00%. Earlier pre-cutover holdings retain legacy protection.">
       <div class="st-l">Active Exit Rule</div>
       <div class="st-v" style="color:var(--cyan)">SL -${activeSlPct}% <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
-      <div class="st-d">BE @ +1.5% · Trail 1.5% @ +2% · 15m/1m tighten @ +5%/+10%</div></div>`);
+      <div class="st-d">BE @ +1.5% · Trail 1.5% @ +2% · Pyramid +₹25K @ +2% · 15m/1m tighten @ +5%/+10%</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
     const booked = PERF_LATEST_SUMMARY;
