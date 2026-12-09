@@ -1,10 +1,11 @@
-# Active Task: Deployed v1879 / Operational
+# Active Task: Deployed v1880 / Operational
 
-Rocket Scanner v1879 deployed at 2026-12-09 09:33 IST. System operational and in sync with origin/master.
+Rocket Scanner v1880 deployed at 2026-12-09 10:00 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1880:** Gate 46d causally negative models to paper-only in Regime Router (restores Markov·Ens PF 1.79 LIVE), fix paper mid-exit pyramid race & NIFTYBEES telemetry
 - **v1879:** Fix Compare liveSegment order reconciliation freeze when margins cache is cold (closes COHANCE & TI immediately)
 - **v1878:** Instant end-to-end buy/sell sync across Compare, Performance, Latest Session & Open Positions
 - **v1877:** Instant Latest Session & Open Positions re-render on every buy/sell fill (portfolio/positions SSE)
