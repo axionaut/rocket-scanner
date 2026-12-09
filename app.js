@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-09 11:11 IST'; // release build date (IST)
-const APP_VERSION=1882;
+const BUILD_TS='2026-12-09 13:09 IST'; // release build date (IST)
+const APP_VERSION=1883;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8732,6 +8732,11 @@ function applyExecutionControls(controls){
       }
     }else if(!executionControlDirty.has(key)&&document.activeElement!==el){
       el.value=key==='screenerMaxPrice'?(controls[key]??1200):(key==='dayChangeMinPct'||key==='dayChangeMaxPct')?(controls[key]??''):controls[key];
+      if((key==='minPositionRs'||key==='maxPositionRs')&&controls.positionSizingSource==='equity-proportional'){
+        el.title=`EXP-030 Auto Equity-Proportional Sizing (8.33%–11.67% of ₹${(controls.sizingEquityRs||0).toLocaleString('en-IN')} session-open equity). Type a value to override, or clear to revert to Auto.`;
+      }else if(key==='minPositionRs'||key==='maxPositionRs'){
+        el.title='Manual position rupee bound. Clear field to revert to EXP-030 Auto Equity-Proportional Sizing.';
+      }
     }
   }
   if(dayBandChanged){for(const row of ALL)ROW_ACTION_MEMO.delete(row);if(ALL.length&&typeof applyFilters==='function')applyFilters({preservePage:true});}
@@ -8740,10 +8745,10 @@ function applyExecutionControls(controls){
 // 16 Nov 2026 (owner): Min/Max position (rupees) replace "Stocks per allocation" for normal allocation buys.
 async function saveExecutionControl(key,el){
   const raw=el.value.trim(),isPos=key==='minPositionRs'||key==='maxPositionRs',isDayBand=key==='dayChangeMinPct'||key==='dayChangeMaxPct';
-  if((key==='targetExtraPct'||key==='screenerMaxPrice'||isDayBand)&&raw===''){
+  if((key==='targetExtraPct'||key==='screenerMaxPrice'||isPos||isDayBand)&&raw===''){
     el.disabled=true;
     try{
-      const resetBody=key==='targetExtraPct'?{targetExtraPct:null,targetExtraManual:false}:{[key]:null};
+      const resetBody=key==='targetExtraPct'?{targetExtraPct:null,targetExtraManual:false}:isPos?{[key]:null,positionSizingManual:false}:{[key]:null};
       const result=await readHelperResponse('/api/execution-controls',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(resetBody),timeout:8000});
       if(!result?.ok)throw Error(result?.why||'Could not reset execution control');
       executionControlDirty.delete(key);applyExecutionControls(result.controls);
