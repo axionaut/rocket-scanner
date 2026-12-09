@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-09 09:20 IST'; // release build date (IST)
-const APP_VERSION=1877;
+const BUILD_TS='2026-12-09 09:25 IST'; // release build date (IST)
+const APP_VERSION=1878;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4958,12 +4958,15 @@ function queuePageLiveReads(names){
       if(pending.has('margins')||pending.has('portfolio')||pending.has('auto')||pending.has('positions'))tasks.push(loadKiteMargins());
       if(pending.has('nse-reports')){NSE_REPORTS_STATUS_AT=0;_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
       if(pending.has('portfolio')||pending.has('positions')){if(pending.has('portfolio'))_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
-      if(pending.has('model-comparison')||pending.has('portfolio')||pending.has('margins')){
-        if(document.getElementById('tab4')?.classList.contains('act'))tasks.push(loadModelComparison(true));
+      if(pending.has('model-comparison')||pending.has('portfolio')||pending.has('positions')||pending.has('margins')){
+        tasks.push(loadModelComparison(true));
       }
       await Promise.allSettled(tasks);
       try{renderStats();}catch(_){}
-      if(pending.has('portfolio')||pending.has('positions'))try{renderRankingsPanels();}catch(_){}
+      if(pending.has('portfolio')||pending.has('positions')){
+        try{renderRankingsPanels();}catch(_){}
+        try{if(document.getElementById('tab3')?.classList.contains('act'))renderPerformance();}catch(_){}
+      }
       schedulePageLivePaint(null,false,pending.has('portfolio')||pending.has('auto')||pending.has('margins'));
     }finally{PAGE_LIVE.reading=false;if(PAGE_LIVE.reads.size)queuePageLiveReads([]);}
   },250);

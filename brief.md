@@ -1,10 +1,11 @@
-# Active Task: Deployed v1877 / Operational
+# Active Task: Deployed v1878 / Operational
 
-Rocket Scanner v1877 deployed at 2026-12-09 09:20 IST. System operational and in sync with origin/master.
+Rocket Scanner v1878 deployed at 2026-12-09 09:25 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1878:** Instant end-to-end buy/sell sync across Compare, Performance, Latest Session & Open Positions
 - **v1877:** Instant Latest Session & Open Positions re-render on every buy/sell fill (portfolio/positions SSE)
 - **v1876:** Remove 5m SMC entry veto & 14:30 MRMR cutoff (+Rs26.3K causal recovery), fix mRMR signed target & MLoT High<Sell clamp
 - **v1875:** Calm-Base PDR<3% Pyramid Boost (+Rs40K/Cap Rs75K) + pctAbovePrevClose telemetry & paper exit label fix
