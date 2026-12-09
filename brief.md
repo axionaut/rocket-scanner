@@ -1,10 +1,11 @@
-# Active Task: Deployed v1883 / Operational
+# Active Task: Deployed v1884 / Operational
 
-Rocket Scanner v1883 deployed at 2026-12-09 13:09 IST. System operational and in sync with origin/master.
+Rocket Scanner v1884 deployed at 2026-12-09 14:15 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1884:** EXP-038: Sub-Peak Watermark Rebound Ratchet in RUNNER_TRAIL (+1 min tick above reboundHi, Option A)
 - **v1883:** EXP-030: Dynamic Equity-Proportional Sizing (8.33%-11.67% E, pyramid 20%/25% E) + NIFTY 50 telemetry fix
 - **v1882:** EXP-028: Clean Profit-Funded Legacy Unwind Engine (Hybrid CLE_75 intraday + CLE_100 EOD sweep)
 - **v1881:** EXP-021 opening event-loop backfill throttle & sync disk-read removal + paper stop-breach deadlock fix
