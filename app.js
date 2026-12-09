@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-09 14:15 IST'; // release build date (IST)
-const APP_VERSION=1884;
+const BUILD_TS='2026-12-09 15:14 IST'; // release build date (IST)
+const APP_VERSION=1885;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -10917,9 +10917,10 @@ function buildHardFilterMethodologyHTML(E){
     ...getSurvRules().map(rule=>{const b=op?.byRule?.[rule.key];return {ruleKey:rule.key,criteria:rule.column||rule.label,flagged:b?.flagged??SURV_RULE_HITS[rule.key]??0,net:b?.soleSamples?b.soleNet:null,per5000:b?.solePer5000??null,gains:b?.soleSamples?b.soleGains:null,losses:b?.soleSamples?-b.soleLosses:null,allNet:b?.samples?b.net:null,samples:b?.soleSamples||0,missing:b?.soleMissing||0,allSamples:b?.samples||0,impact:Math.abs(b?.soleNet||0)};})
   ];
   const money=v=>v==null?'&mdash;':`<span class="filter-money" style="color:${v>0?'var(--green)':v<0?'var(--red)':'var(--t3)'}">${fmtSignedINR(v)}</span>`;
-  const cols=[
+  const hasOp=Boolean(op?.ok);
+  const cols=hasOp?[
     {key:'criteria',label:'Filter',align:'left',fmt:(v,r)=>r.builtin?`<span style="font-weight:700;color:var(--t1)">${escHtml(v)}</span><div class="filter-outcome" style="color:var(--t3)">Active across all models</div>`:`<button class="filter-name" onclick="showFilterEvidence('${r.ruleKey}')">${escHtml(v)}</button>${r.net==null?'':`<div class="filter-outcome" style="color:${r.net>0?'var(--amber)':'var(--green)'}">${r.net>0?'Blocked net winners':r.net<0?'Avoided a net loss':'Even after charges'}</div>`}`},
-    {key:'net',label:'Remove this rule alone ₹',align:'right',fmt:(v,r)=>r.builtin?`<span class="filter-empty">Universal hard filter</span>`:v==null?`<span class="filter-empty">${op?.ok?'No priced sole-rule stocks':'Awaiting benchmark'}</span>`:money(v)},
+    {key:'net',label:'Remove this rule alone ₹',align:'right',fmt:(v,r)=>r.builtin?`<span class="filter-empty">Universal hard filter</span>`:v==null?`<span class="filter-empty">No priced sole-rule stocks</span>`:money(v)},
     {key:'per5000',label:'Net per ₹5,000',align:'right',fmt:money},
     {key:'gains',label:'Gains missed ₹',align:'right',fmt:money},
     {key:'losses',label:'Losses avoided ₹',align:'right',fmt:money},
@@ -10927,17 +10928,20 @@ function buildHardFilterMethodologyHTML(E){
     {key:'flagged',label:'Flagged',align:'right',fmt:v=>Number(v).toLocaleString()},
     {key:'samples',label:'Priced · sole rule',align:'right',fmt:(v,r)=>r.builtin?'&mdash;':`${v}${r.missing?` <span class="filter-empty">+ ${r.missing} missing</span>`:''}`},
     {key:'ruleKey',label:'Action',align:'right',fmt:(v,r)=>r.builtin?`<span class="filter-empty">Built-in</span>`:`<button class="btn" onclick="showFilterEvidence('${v}')">Stocks</button> <button class="filter-remove" onclick="removeSurvRule('${v}')">Remove</button>`}
+  ]:[
+    {key:'criteria',label:'Active REG1 / Universal Hard Filter',align:'left',fmt:(v,r)=>r.builtin?`<span style="font-weight:700;color:var(--t1)">${escHtml(v)}</span> <span style="font-size:11px;color:var(--t3)">· Universal</span>`:`<span style="font-weight:600;color:var(--t1)">${escHtml(v)}</span>`},
+    {key:'flagged',label:'Flagged Today',align:'right',fmt:v=>`<b>${Number(v).toLocaleString()}</b>`},
+    {key:'ruleKey',label:'Action',align:'right',fmt:(v,r)=>r.builtin?`<span class="filter-empty">Built-in</span>`:`<button class="filter-remove" onclick="removeSurvRule('${v}')">Remove</button>`}
   ];
-  const sort=_methTbls.hf?.getSort?.();_methTbls.hf=makeSortableTable('tbl-hf',cols,rows,sort?.key||'impact',sort?.dir??-1);
+  const sort=_methTbls.hf?.getSort?.();_methTbls.hf=makeSortableTable('tbl-hf',cols,rows,hasOp?(sort?.key||'impact'):'flagged',sort?.dir??-1);
   const configured=new Set(getSurvRules().map(r=>r.key));const available=SURV_FILE_RULES.filter(r=>!configured.has(r.key)).map(r=>`<option value="${escHtml(r.column||r.label)}"></option>`).join('');
   const age=op?.asOf?Date.now()-Date.parse(op.asOf):Infinity,stale=isEquitySession(Date.now())&&age>6*60000;
-  return `<section id="meth-filters"><div class="filter-heading"><div><h3>Which filters are helping?</h3><p>Positive net = missed gains. Negative net = avoided losses. Click a filter to inspect the stocks.</p></div>${modes}</div>
-    <div class="filter-summary"><div><span>Benchmark size</span><b>₹5,000 target / stock</b><small>Rounded up to whole shares; independent observations</small></div><div><span>Pricing coverage</span><b>${op?.ok?op.uniquePriced.toLocaleString():'Awaiting prices'}</b><small>Blocked EQ stocks with completed minutes</small></div><div><span>Session</span><b>${escHtml(op?.day||'Not available')}</b><small style="color:${stale?'var(--amber)':'var(--t3)'}">${op?.asOf?'Updated '+escHtml(new Date(op.asOf).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}))+' IST'+(stale?' · refresh overdue':''):'Benchmark refresh pending'}</small></div></div>
-    <p class="filter-basis">First recorded traded minute open from 09:15 → latest completed-minute close, less estimated charges. A price benchmark, not account P&amp;L; model floors are not applied.</p>
-    <p class="filter-basis"><b>Remove this rule alone</b> includes only stocks with no other configured surveillance hit. <b>All matching stocks</b> includes overlaps. Other entry conditions can still prevent a trade. Rows cannot be added together; initially sorted by largest net effect.</p>
+  const opHeader=hasOp?`<div class="filter-summary"><div><span>Benchmark size</span><b>₹5,000 target / stock</b><small>Rounded up to whole shares; independent observations</small></div><div><span>Pricing coverage</span><b>${op.uniquePriced.toLocaleString()}</b><small>Blocked EQ stocks with completed minutes</small></div><div><span>Session</span><b>${escHtml(op.day||'')}</b><small style="color:${stale?'var(--amber)':'var(--t3)'}">${op.asOf?'Updated '+escHtml(new Date(op.asOf).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}))+' IST'+(stale?' · refresh overdue':''):''}</small></div></div>`:'';
+  return `<section id="meth-filters"><div class="filter-heading"><div><h3>Active REG1 &amp; Universal Hard Filters (${rows.length})</h3><p>Authoritative saved NSE surveillance rules. Flagged stocks are blocked from Rankings and Auto-Buy across all models.</p></div>${modes}</div>
+    ${opHeader}
     <div class="filter-controls"><input id="survRuleInput" type="text" placeholder="Search REG1 columns to add a filter…" list="survRuleDatalist" onkeydown="if(event.key==='Enter'){event.preventDefault();addSurvRule();}"><datalist id="survRuleDatalist">${available}</datalist><button class="btn" onclick="addSurvRule()">+ Add rule</button></div>
-    <div class="filter-table scroll-x">${_methTbls.hf.getHtml()}</div><p class="filter-basis">Missing prices are not zero returns. This session helps you review a filter; it does not establish future profitability.</p>
-    ${filterEvidenceHTML()}<details class="meth-detail"><summary>Measurement details and coverage</summary><p>${escHtml(op?.method||'Waiting for the first benchmark refresh.')}</p><p>These candle-based observations do not establish executable fills, depth, circuit access or slippage. Flat entry candles are flagged in stock evidence. Notional capital is ₹5,000 per stock rounded up to whole shares; this is not a shared-capital simulation. Source: ${escHtml(op?.source||'unavailable')}. Saved filters remain authoritative.</p></details></section>`;
+    <div class="filter-table scroll-x">${_methTbls.hf.getHtml()}</div>
+    ${hasOp?filterEvidenceHTML():''}</section>`;
 }
 
 function buildModelFilterEvidenceHTML(E){
@@ -11332,64 +11336,55 @@ function buildMrmrMethodologyHTML(){
     </tr>`;
   }).join('');
 
+  const activeCnt=feats.filter(f=>(Number(f.weight)||0)>0).length,zeroCnt=feats.length-activeCnt;
+  const top10Html=feats.slice(0,10).map((f,i)=>`<span style="display:inline-block;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.05);border:1px solid var(--border);font-size:11px;font-family:'DM Mono',monospace"><b style="color:var(--t1)">#${i+1} ${escHtml(f.name)}</b> <span style="color:var(--green)">${((Number(f.weight)||0)*100).toFixed(2)}%</span> <span style="color:var(--t3)">(r=${(Number(f.r)||0).toFixed(3)})</span></span>`).join(' ');
   return `<section id="meth-mrmr" style="margin:18px 0">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px">
-      <h3 style="margin:0">Original mRMR · ${m.featureCount||feats.length}-Indicator Prior-Close Return Weights</h3>
-      <input id="mrmrFeatSearch" type="text" placeholder="Filter ${feats.length} indicators (e.g. vwap, rsi, atr, rvol)..." oninput="filterMrmrMethodologyTable()" style="width:280px;padding:6px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:13px;outline:none">
-    </div>
-    <div class="regime-bar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;margin-bottom:12px">
+    <div class="regime-bar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;margin-bottom:10px">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <span style="font-size:15px;font-weight:800;color:${regCol}">${regIcon} ${escHtml(reg)} REGIME</span>
-        <span style="color:var(--t2);font-size:13px">Breadth <b>${m.breadth??'Unavailable'}%</b> advancing &middot; Learning <b>${m.learningStocks??0}</b> stocks &middot; Reference <b>previous close</b> &middot; Target <b>actual return today</b> &middot; Scored <b>${m.scoredCount??0}</b> stocks</span>
+        <span style="color:var(--t2);font-size:13px">Breadth <b>${m.breadth??'—'}%</b> &middot; Active <b>${activeCnt}/${feats.length}</b> (${zeroCnt} zeroed) &middot; Learning <b>${m.learningStocks??0}</b> stocks &middot; Scored <b>${m.scoredCount??0}</b></span>
       </div>
-      <div style="font-size:12px;color:var(--t3);font-family:'DM Mono',monospace">
-        Computed ${escHtml(computedTime)} &middot; Prior-close inputs fixed
+      <div style="font-size:12px;color:var(--t3);font-family:'DM Mono',monospace">Computed ${escHtml(computedTime)}</div>
+    </div>
+    <div style="margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:11px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.05em">Top 10 Live Drivers:</span> ${top10Html}</div>
+    <details class="meth-detail" style="margin-top:6px"><summary>Inspect all ${feats.length} mRMR features &amp; weights (searchable)</summary>
+      <div style="margin:10px 0"><input id="mrmrFeatSearch" type="text" placeholder="Filter ${feats.length} indicators (e.g. vwap, rsi, atr, rvol)..." oninput="filterMrmrMethodologyTable()" style="width:280px;padding:6px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:13px;outline:none"></div>
+      <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;max-height:520px;overflow-y:auto">
+        <table class="ct" style="width:100%">
+          <thead style="position:sticky;top:0;background:var(--bg-card);z-index:2">
+            <tr><th style="text-align:right;width:42px">#</th><th>Indicator / Feature</th><th>Family</th><th>Target r</th><th>Today r</th><th>Rewarded End</th><th>Redundancy</th><th>mRMR Score</th><th>Relative Weight</th><th style="text-align:right">Wt%</th></tr>
+          </thead>
+          <tbody id="mrmrFeatTbody">${rowsHtml}</tbody>
+        </table>
       </div>
-    </div>
-    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;max-height:620px;overflow-y:auto">
-      <table class="ct" style="width:100%">
-        <thead style="position:sticky;top:0;background:var(--bg-card);z-index:2">
-          <tr>
-            <th style="text-align:right;width:42px">#</th>
-            <th>Indicator / Feature</th>
-            <th>Family</th>
-            <th title="Pearson correlation of prior-close indicators with actual percentage returns today">Target r</th>
-            <th title="Current session continuous-return Pearson correlation">Today r</th>
-            <th title="Whether high or low percentile values are rewarded">Rewarded End</th>
-            <th title="Mean absolute inter-correlation against the other 217 features">Redundancy</th>
-            <th title="|Target r| / (1 + Redundancy)">mRMR Score</th>
-            <th>Relative Weight</th>
-            <th style="text-align:right">Wt%</th>
-          </tr>
-        </thead>
-        <tbody id="mrmrFeatTbody">${rowsHtml}</tbody>
-      </table>
-    </div>
+    </details>
   </section>`;
 }
 function _renderMethodologyInner(){
   const mc=document.getElementById('methContent');if(!mc)return;
-  mc.innerHTML=`<nav class="meth-nav" aria-label="Methodology sections"><button onclick="scrollToSection('meth-mrmr')">mRMR (218 Feats)</button><button onclick="scrollToSection('meth-filters')">Filter decisions</button><button onclick="scrollToSection('meth-evidence')">Current evidence</button><button onclick="scrollToSection('meth-rules')">Entry rules</button><button onclick="scrollToSection('meth-models')">Models & exits</button><button onclick="scrollToSection('meth-history')">Older research</button></nav>
-    <div id="meth-mrmr-wrap">${buildMrmrMethodologyHTML()}</div>
-    <div id="meth-hf-wrap">${buildHardFilterMethodologyHTML(ENGINE_DATA)}</div>
-    <section id="meth-evidence"><h3>Current evidence</h3><p>Ensemble and PATH use their trained model scores; Cumulative Change records live price movements. Live entries follow the selected binary strategy and shared entry rules. Performance reports recorded account trades and their estimated charges.</p>
-</section>
-    <section id="meth-rules"><h3>Entry rules now</h3><p>New buys from the 09:15 open, any time a fresh score crosses the selected model's floor with a fresh price. Universal Day Change % hard filter (-3% to +2%) applies across all models. Market-trend gates are removed for all models. No volume-fade or size-bucket veto (removed 22 Oct: without them the account made more in both halves of the 1-21 Oct replay). The Ensemble keeps its 2.15 upper cap. Liquidity, impact and minimum-order limits apply to every model.</p>
-</section>
-    <details id="meth-models" class="meth-detail"><summary>Models, scoring and exits</summary><h3>Live score-crossing engine</h3>
-    <p>The selected model supplies the recommendation table, counts, allocation and basket. Markov / mRMR / Ensemble filters for a green prior week and at least two completed red days with a cumulative drop of at least 3%, applies causal regime-specific mRMR weights, then ranks candidates with the five Ensemble learners. It selects at most five positive Ensemble scores, with an automatic cutoff at the weakest selected score. Regime-specific mRMR weights and the relative cutoff change with the market; no fixed 0.5 floor or saturation cap applies. Fresh price must reclaim session VWAP without exceeding it by 1.5%. Only candidates passing those live checks have numeric recommendation scores. Account, cash and broker checks still apply. Market-wide reference features remain intact; selection is not recalibrated on just five stocks. Ensemble and PATH use the trained percentile scale (1.6 = top 1.5%, 2.2 = the model's #1). Cumulative Change measures how quickly the stock's percentage distance from session VWAP is strengthening, in percentage points per minute. Its independently saved floor does not represent a percentile.</p>
+  const ec=executionControls||{};
+  const sizingTxt=ec.positionSizingSource==='equity-proportional'
+    ?`Auto 8.33%–11.67% of ₹${(ec.sizingEquityRs||0).toLocaleString('en-IN')} (${fmtINR(ec.minPositionRs)}–${fmtINR(ec.maxPositionRs)}; Pyramid +${fmtINR(ec.pyramidAddRs||0)} / Cap ${fmtINR(ec.pyramidCapRs||0)}, Calm PDR<3% Cap ${fmtINR(ec.pyramidCalmCapRs||0)})`
+    :`${fmtINR(ec.minPositionRs||25000)}–${fmtINR(ec.maxPositionRs||35000)} (manual/saved)`;
+  const lu=PROFIT_LOCK_STATUS?.legacyUnwind;
+  const luTxt=lu?`Hybrid CLE_75 intraday (09:20–15:09) + CLE_100 EOD sweep (15:10–15:20) · Pool ${fmtINR(lu.availableNetPool||0)} (${lu.eligibleCount||0} legacy bags)`:'Hybrid CLE_75 intraday + CLE_100 EOD sweep (profit-funded only)';
+  const activeSummary=`<section id="meth-live-rules" style="margin:12px 0 18px;padding:14px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <h3 style="margin:0;font-size:14px;text-transform:uppercase;letter-spacing:.06em">Live Active System Rules (v${APP_VERSION})</h3>
+      <span style="font-size:11px;color:var(--green);font-weight:700">MARKOV_3PCT LIVE · 4 Paper-Only Models (v1880)</span>
+    </div>
     <div class="m-grid">
-    <div class="m-card"><h4>Combined Ensemble: adaptive top five</h4><p>Five learners (return regressor, target classifier, excess-over-market, downside quantile, extra-trees) trained on causal regime-weighted vectors from up to 220 prior sessions; inputs are 52 daily features (returns 1 day to 3 months, gap, range, volume surges with today's volume projected, volatility, distance to highs and averages, RSI, stochastics, ADX, MACD, multi-timeframe technical ratings, sector strength, market condition). The blend averages their percentile ranks and uses the existing calibrated score scale. Only the five highest strictly positive scores enter the VWAP watchlist; the cutoff follows the current distribution.</p></div>
-    <div class="m-card"><h4>CUM - VWAP Trend &amp; Breadth</h4><p>Native ten-second VWAP-gap zero crossing and original positive score below +0.5. A native two-rise trigger is consumed when it fires; only a second rise greater than three times the first passes. Price must be above session VWAP and the 09:15-09:29 opening high after 09:30. The frozen March-selected 200-stock sample needs at least 100 fresh quotes and 50% above their opens. Previous completed stock close must exceed EMA20 &gt; EMA50, and at least 60% of sample prior closes must exceed EMA20. Missing context waits. Shared score allocation, held-add/rebuy rules, fees, liquidity and trailing exits apply, with no minimum or maximum hold. Account replay shows modeled trades using the recorded account snapshot; it is not exact tick or broker performance.</p></div>
-    <div class="m-card"><h4>PATH (default floor 2.1)</h4><p>Learns directly from our trade: from each completed minute, does +1.25% come before −1.25% (net of the real intraday or delivery charges)? Inputs are 12 minute-level features: time of day, distance from the open, VWAP and the day's high, the day's range, 1/5/15-minute moves, relative volume, turnover, opening gap, yesterday's range. Trained only on tradable stocks, retrained monthly. Held-out per trade: +0.38% / +0.27% (a model trained on shuffled outcomes: −0.22% / −0.30%). It is strongest only at its very top, hence the 2.1 floor.</p></div>
-    <div class="m-card"><h4>1. Live score (throughout the session)</h4><p>The local helper runs <code>dev/btst_engine.py</code> every 2 minutes. Ensemble scores from daily candles plus today's partial candle; PATH and STACK score from the completed minutes of today, continuing a state saved after each close. If PATH or STACK cannot score (stale data, missing nightly state), that model shows WAIT and never substitutes another model; the Ensemble keeps running.</p></div>
-    <div class="m-card"><h4>2. Buy on qualification</h4><p>A current live score clearing your floor can become GO throughout the session. Qualifying names share available capital by score, within saved allocation and execution limits (a new position needs at least ₹${RocketStrategy.CONFIG.MIN_ALLOCATION_RS.toLocaleString('en-IN')}, so the ₹15.34 DP fee is at most 0.26% of it; adds need one share; when cash is short the higher score, then the earlier trigger, then the more liquid stock is funded first). A purchase consumes its crossing; a completed below-floor observation enables a fresh crossing, held or unheld. Price freshness, circuit, surveillance and EQ checks still apply. Market trend does not block entries.</p></div>
-    <div class="m-card"><h4>3. Exit</h4><p>Every buy starts with a sell GTT at +1.25% of weighted average cost. Within the zone of the upper sell, the helper converts it to one broker OCO: upper = live price + upper distance, lower = live price − lower distance. Both legs only move up. Upper and lower distances each start at 0.26% and are learned separately; zone starts at 0.10%; the helper automatically learns when new evidence is ready, using the last 40 completed observations, a one-second modify delay, recorded bid depth and charges. Observation continues through the next session after a sale. It records each held stock’s rally speed, pullbacks, volatility and bid depth over 1, 3 and 5 minutes. Stock-specific upper-distance, lower-distance and zone adjustments become active only after replay validation; until then, the current base distances apply. Replay runs separately so learning does not block price protection. The helper reconciles positions and orders every 10 seconds during the session even with this page closed, and refreshes immediately on order updates. Exit requests have priority over queued routine entries. Any change must improve both chronological halves; 1.25% stays fixed. The loss-trim cutoff starts at 1.25% and learns separately from the last 40 mature funded portfolio decisions, including stocks held instead of sold. Each replay starts with the same recorded inventory and booked profit, models chronological fills and reservations, resets the funding pool each session and marks remaining holdings after estimated charges. Future unrelated buys or profits are not invented. A cutoff change must improve both chronological halves and its gradual step must pass again. Eligible losses are trimmed worst first using up to 90% of today’s booked profit after charges. Without booked profit, they remain held. No scheduled expiry.</p></div></div>
-</details>
-    <details id="meth-history" class="meth-detail"><summary>Older research ? different trading rules</summary><p>The experiments below used older fixed entry and exit rules. They do not validate the current score-crossing entries, adaptive profit trail or holding without a time deadline.</p>
-    <p>Walk-forward on NSE daily data, Dec 2025 – Sep 2026 (the model never saw the future), costs included: top 5 bought at the close and sold at +3% the next day or at its close averaged <b>+0.91% per trade</b>, 73% of days positive. In the historical replay with the former market gate: <b>+1.18% per trade, 79% of days positive, worst drawdown −4.7%</b>. A 1-minute replay of 36 recent sessions (buy at the real 15:25 price, +3% only when price traded through it) averaged <b>+1.17% per trade</b>, 26 of 36 days positive. Different random seeds and settings gave +0.91% to +1.05%.</p>
-    <p>The earlier near-high rules (v1388–v1392) and every intraday entry rule tested on 5-minute and 1-minute data did not beat costs; they are retired.</p>
-</details>`;
+      <div class="m-card"><h4>Entry &amp; Universe</h4><p><b>Markov · mRMR · Ensemble:</b> Green prior week + &ge;2 red days (&ge;3% drop), signed mRMR weights (<code>mrmr-prior-close-return-v2</code>), Top-5 strictly positive Ensemble scores, live session VWAP reclaim (no 5m SMC veto, no 14:30 cutoff). Hard gates: <b>NSE EQ &ge;20% / No Band</b>, saved REG1 surveillance rules, and live liquidity/impact cap.</p></div>
+      <div class="m-card"><h4>Dynamic Sizing (EXP-030)</h4><p>${escHtml(sizingTxt)}. Winner Pyramiding adds 1× in <code>RUNNER_TRAIL</code> (&ge;+2%) with Base-Anchored stop protection and immediate GTT resize.</p></div>
+      <div class="m-card"><h4>Exits, Ratchet &amp; Profit-Shield</h4><p><b>Regime Hard SL:</b> Broad Up &minus;1.50% / Chop &minus;1.75% / Broad Down &minus;2.50%. <b>BE Lock</b> @ +1.50%. <b>Runner Trail</b> 1.50% @ +2.00% (Stage-MTF tightens 1.00% @ +5%, 0.60% @ +10%) + <b>Sub-Peak Watermark Rebound Ratchet (EXP-038)</b> (+1 min tick above <code>reboundHi</code>). <b>GTT Cushion:</b> &minus;0.10% / &minus;0.25% (+2–5%) / &minus;0.45% (&ge;+5%), strictly &ge; BE, backed by <b>&minus;0.50% Profit-Shield</b> IOC.</p></div>
+      <div class="m-card"><h4>Legacy Unwind (EXP-028)</h4><p>${escHtml(luTxt)}. Ranked by Capital Liberation Efficiency (<code>valueFreed / realizedLoss</code>), strictly zero net principal loss, never touches active Hard-SL runners.</p></div>
+    </div>
+  </section>`;
+  mc.innerHTML=`<nav class="meth-nav" aria-label="Methodology sections"><button onclick="scrollToSection('meth-live-rules')">Live rules</button><button onclick="scrollToSection('meth-filters')">REG1 filters</button><button onclick="scrollToSection('meth-mrmr')">mRMR features</button><button onclick="scrollToSection('meth-history')">Archive</button></nav>
+    ${activeSummary}
+    <div id="meth-hf-wrap">${buildHardFilterMethodologyHTML(ENGINE_DATA)}</div>
+    <div id="meth-mrmr-wrap">${buildMrmrMethodologyHTML()}</div>
+    <details id="meth-history" class="meth-detail"><summary>Archived model notes &amp; older research</summary><p>Earlier standalone models (CUM, PATH, STACK, AVWAP Cross, MTF Screener, Base BO 1-Slot, Original mRMR standalone) are retained for paper comparison or retired after 46-day causal testing. Full institutional audit trail is persisted in <code>company/LESSONS.json</code> and <code>company/EXPERIMENTS.json</code>.</p></details>`;
   const hdr=document.querySelector('.hdr');
   const sync=()=>document.documentElement.style.setProperty('--meth-nav-top',(hdr?.getBoundingClientRect().height||80)+'px');
   sync();if(hdr&&!_renderMethodologyInner.resizeObserver){_renderMethodologyInner.resizeObserver=new ResizeObserver(sync);_renderMethodologyInner.resizeObserver.observe(hdr);}
