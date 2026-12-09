@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-09 09:02 IST'; // release build date (IST)
-const APP_VERSION=1876;
+const BUILD_TS='2026-12-09 09:20 IST'; // release build date (IST)
+const APP_VERSION=1877;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4940,7 +4940,8 @@ function runPageLivePaint(){
     for(const row of ALL){ROW_ACTION_MEMO.delete(row);if(PAGE_LIVE.scoreDirty)setRadarEvidenceScore(row);}
     _dualPlanMemo=null;if(ALL.length)applyFilters({preservePage:true});
     try{const mw=document.getElementById('meth-mrmr-wrap');if(mw&&document.activeElement?.id!=='mrmrFeatSearch')mw.innerHTML=buildMrmrMethodologyHTML();}catch(e){}
-  }else{if(ALL.length)scheduleFilterPaint();renderRankingsPanels();}
+  }else{if(ALL.length)scheduleFilterPaint();}
+  renderRankingsPanels();
   PAGE_LIVE.scoreDirty=false;PAGE_LIVE.replan=false;
   PAGE_LIVE.metrics.paintMs=performance.now()-start;PAGE_LIVE.awaitingDom=true;
 }
@@ -4956,12 +4957,13 @@ function queuePageLiveReads(names){
       if(pending.has('auto')||pending.has('portfolio'))tasks.push(loadAutoBuyStatus());
       if(pending.has('margins')||pending.has('portfolio')||pending.has('auto')||pending.has('positions'))tasks.push(loadKiteMargins());
       if(pending.has('nse-reports')){NSE_REPORTS_STATUS_AT=0;_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
-      if(pending.has('portfolio')){_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
+      if(pending.has('portfolio')||pending.has('positions')){if(pending.has('portfolio'))_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
       if(pending.has('model-comparison')||pending.has('portfolio')||pending.has('margins')){
         if(document.getElementById('tab4')?.classList.contains('act'))tasks.push(loadModelComparison(true));
       }
       await Promise.allSettled(tasks);
       try{renderStats();}catch(_){}
+      if(pending.has('portfolio')||pending.has('positions'))try{renderRankingsPanels();}catch(_){}
       schedulePageLivePaint(null,false,pending.has('portfolio')||pending.has('auto')||pending.has('margins'));
     }finally{PAGE_LIVE.reading=false;if(PAGE_LIVE.reads.size)queuePageLiveReads([]);}
   },250);
