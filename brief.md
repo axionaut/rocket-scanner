@@ -1,10 +1,11 @@
-# Active Task: Deployed v1875 / Operational
+# Active Task: Deployed v1876 / Operational
 
-Rocket Scanner v1875 deployed at 2026-12-08 16:56 IST. System operational and in sync with origin/master.
+Rocket Scanner v1876 deployed at 2026-12-09 09:02 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1876:** Remove 5m SMC entry veto & 14:30 MRMR cutoff (+Rs26.3K causal recovery), fix mRMR signed target & MLoT High<Sell clamp
 - **v1875:** Calm-Base PDR<3% Pyramid Boost (+Rs40K/Cap Rs75K) + pctAbovePrevClose telemetry & paper exit label fix
 - **v1874:** Add Winner Pyramiding (+Rs25K @ +2% RUNNER_TRAIL, cap Rs60K, Base-Anchored Shared Trail) across live & paper
 - **v1873:** Boardroom #2: switch Regime Router & Ledger to Account-Equity Return (EXP-004) and add automatic GitHub Pages version-sync page refresh
