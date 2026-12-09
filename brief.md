@@ -1,10 +1,11 @@
-# Active Task: Deployed v1878 / Operational
+# Active Task: Deployed v1879 / Operational
 
-Rocket Scanner v1878 deployed at 2026-12-09 09:25 IST. System operational and in sync with origin/master.
+Rocket Scanner v1879 deployed at 2026-12-09 09:33 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1879:** Fix Compare liveSegment order reconciliation freeze when margins cache is cold (closes COHANCE & TI immediately)
 - **v1878:** Instant end-to-end buy/sell sync across Compare, Performance, Latest Session & Open Positions
 - **v1877:** Instant Latest Session & Open Positions re-render on every buy/sell fill (portfolio/positions SSE)
 - **v1876:** Remove 5m SMC entry veto & 14:30 MRMR cutoff (+Rs26.3K causal recovery), fix mRMR signed target & MLoT High<Sell clamp
