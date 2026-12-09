@@ -1,10 +1,11 @@
-# Active Task: Deployed v1881 / Operational
+# Active Task: Deployed v1882 / Operational
 
-Rocket Scanner v1881 deployed at 2026-12-09 10:49 IST. System operational and in sync with origin/master.
+Rocket Scanner v1882 deployed at 2026-12-09 11:11 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1882:** EXP-028: Clean Profit-Funded Legacy Unwind Engine (Hybrid CLE_75 intraday + CLE_100 EOD sweep)
 - **v1881:** EXP-021 opening event-loop backfill throttle & sync disk-read removal + paper stop-breach deadlock fix
 - **v1880:** Gate 46d causally negative models to paper-only in Regime Router (restores Markov·Ens PF 1.79 LIVE), fix paper mid-exit pyramid race & NIFTYBEES telemetry
 - **v1879:** Fix Compare liveSegment order reconciliation freeze when margins cache is cold (closes COHANCE & TI immediately)

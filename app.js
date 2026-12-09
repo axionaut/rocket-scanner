@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-09 10:49 IST'; // release build date (IST)
-const APP_VERSION=1881;
+const BUILD_TS='2026-12-09 11:11 IST'; // release build date (IST)
+const APP_VERSION=1882;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8784,7 +8784,7 @@ async function loadProfitLockStatus(){
   if(j.ruleReplay)acceptRuleReplay(j.ruleReplay);
   const bySym=new Map();
   for(const p of j.positions){if(p&&p.sym)bySym.set(normSym(p.sym),p);}
-  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},lossBudget:j.lossBudget||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
   if(j.financialGoal)applyFinancialGoal(j.financialGoal);
   const funding=document.getElementById('fLossFunding');if(funding&&!lossFundingDirty&&document.activeElement!==funding&&Number.isFinite(j.lossBudget?.fundingShare))funding.value=+(j.lossBudget.fundingShare*100).toFixed(2);
   const ob=j.openingBasis&&typeof j.openingBasis==='object'?j.openingBasis:{},day=j.openingBasisDay||null,next={};
@@ -10448,7 +10448,9 @@ function buildOpenPositionsPanel(query=''){
         ].filter(Boolean).join('\n');
         const evs=PROFIT_LOCK_STATUS?.eventRisks?.[normSym(row.sym)]||[];
         const evHtml=evs.length?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(239,68,68,.22);color:var(--red);border:1px solid rgba(239,68,68,.45);font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(evs.map(e=>`${e.dt} · ${e.label}: ${e.desc}${e.summary?' — '+e.summary:''}`).join('\n'))}">⚠ EVENT RISK · ${escHtml(evs[0].label)}</span></div>`:'';
-        return `<div title="${escHtml(tipLines)}" style="white-space:nowrap"><span style="display:inline-block;padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-size:10px;font-weight:800;letter-spacing:.03em">${escHtml(o.label)}</span><div style="font-size:10px;color:var(--t3);font-weight:500;margin-top:2px">${escHtml(o.sub||'')}</div>${evHtml}</div>`;
+        const lu=(PROFIT_LOCK_STATUS?.legacyUnwind?.ranked||[]).find(x=>normSym(x.sym)===normSym(row.sym));
+        const luHtml=lu?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:${lu.status==='READY'?'rgba(16,185,129,.22)':'rgba(245,158,11,.18)'};color:${lu.status==='READY'?'var(--green)':'var(--amber)'};border:1px solid ${lu.status==='READY'?'rgba(16,185,129,.45)':'rgba(245,158,11,.4)'};font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(`EXP-028 Profit-Funded Legacy Unwind #${lu.rank} (CLE ₹${lu.cle}/₹1): ${lu.why}`)}">UNWIND #${lu.rank} · CLE ₹${Math.round(lu.cle)}/₹1</span></div>`:'';
+        return `<div title="${escHtml(tipLines)}" style="white-space:nowrap"><span style="display:inline-block;padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-size:10px;font-weight:800;letter-spacing:.03em">${escHtml(o.label)}</span><div style="font-size:10px;color:var(--t3);font-weight:500;margin-top:2px">${escHtml(o.sub||'')}</div>${evHtml}${luHtml}</div>`;
       },
       clrFn:()=>'var(--t1)'},
     {key:'dayPct',label:'Day %',align:'right',fmt:fPerf,clrFn:()=>'var(--t2)'},
@@ -10466,11 +10468,13 @@ function buildOpenPositionsPanel(query=''){
   const radarNote=ALL.length
     ?'Radar context is built from the live Kite tape. Click a symbol for its scoring breakdown.'
     :'Start the helper and log in to Kite to add Radar score, rank, setup, day change.';
+  const luInfo=PROFIT_LOCK_STATUS?.legacyUnwind;
+  const luBanner=luInfo&&luInfo.eligibleCount>0?` · <span style="color:var(--amber);font-weight:700" title="EXP-028 Hybrid CLE_75 Intraday (09:20–15:09) + CLE_100 EOD Sweep (15:10–15:20). Strictly funded by today's net realized profit (${fmtINR(luInfo.dailyNet||0)}).">Unwind Pool (${Math.round((luInfo.tier||0)*100)}%): ${fmtINR(luInfo.availableNetPool||0)}</span>`:'';
   const html=`<div id="rank-open-positions-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden">
     <div style="padding:12px 16px;border-bottom:1px solid var(--border)">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px">
         <span style="font-size:13px;font-weight:800;color:var(--t1);text-transform:uppercase;letter-spacing:.08em">Open Positions${panelFilterTag(rows,shown,query)}</span>
-        <span style="font-size:14px;font-weight:700;color:${pnlColor}">${rows.length} live position${rows.length===1?'':'s'} · ${fmtINR(totalCapital)} deployed · ${fmtSignedINR(totalPnl)}</span>
+        <span style="font-size:14px;font-weight:700;color:${pnlColor}">${rows.length} live position${rows.length===1?'':'s'} · ${fmtINR(totalCapital)} deployed · ${fmtSignedINR(totalPnl)}${luBanner}</span>
       </div>
       <div style="font-size:14px;color:var(--t2);line-height:1.5">Live merge of Holdings, Positions, and today's net buys. Each position's SL ratchets normally; loss-bearing exits require reserved booked profit. Broker-confirmed stops show their covered quantity. No holding-age deadline. Exit advice requires fresh live prices. During the session, the helper checks positions every 10 seconds and refreshes on order updates, even with this page closed. ${escHtml(bracketLearningStatusText())}.</div>
     </div>
