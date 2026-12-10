@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-10 15:47 IST'; // release build date (IST)
-const APP_VERSION=1895;
+const BUILD_TS='2026-12-10 16:11 IST'; // release build date (IST)
+const APP_VERSION=1896;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5150,7 +5150,7 @@ function btstScoreAOf(sym){
   if(r.scoresA.size){const v=r.scoresA.get(normSym(sym));return Number.isFinite(v)?v:null;}
   return r.model==='A'?btstScoreOf(sym):null;
 }
-const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m)',TV_SCREENER:'MTF Ratings Screener',WAVE3_1M:'Continuous Tight Base BO',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR',A:'Original'};
+const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener',WAVE3_1M:'Continuous Tight Base BO',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR',A:'Original'};
 function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // Model switch (index.html #fModel). The helper stores the choice and passes it to every engine run;
 // the other model keeps scoring as a shadow for the day-end review. Applies from the next run.
@@ -5160,7 +5160,7 @@ function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // localStorage now paints the owner's last known choice synchronously; the helper still wins on reply.
 const MODEL_STORE='rocket-btst-model-v1';
 // 21 Oct 2026 (owner): Peak removed completely; Ensemble is the only model (the Model dropdown is gone).
-const SELECTABLE_MODELS=['AVWAP_CROSS','MARKOV_3PCT','MRMR','TV_SCREENER','WAVE3_1M','WAVE3_1SLOT'];
+const SELECTABLE_MODELS=['FO_RSI2_VWAP','MARKOV_3PCT','MRMR','TV_SCREENER','WAVE3_1M','WAVE3_1SLOT'];
 function savedModelChoice(){
   try{const v=localStorage.getItem(MODEL_STORE);return SELECTABLE_MODELS.includes(v)?v:null;}catch(e){return null;}
 }

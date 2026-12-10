@@ -1,10 +1,11 @@
-# Active Task: Deployed v1895 / Operational
+# Active Task: Deployed v1896 / Operational
 
-Rocket Scanner v1895 deployed at 2026-12-10 15:47 IST. System operational and in sync with origin/master.
+Rocket Scanner v1896 deployed at 2026-12-10 16:11 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1896:** Retire AVWAP Cross & install FO_RSI2_VWAP (EXP-065/065B) in Paper Compare Slot #6 + Pod-Shop Probation Charter
 - **v1895:** QA UI/UX polish: Broad-Up date clarity, NIFTY 50 telemetry fix + column, symbol & low-sev IOC-cap alert, auto-clear stale WAIT on reconnect
 - **v1894:** OPS-EL-FIX-2: live outage-repair pacing, FiveLoader poolSize 2, AVWAP 12ms setTimeout yield
 - **v1893:** OPS-EL-THROTTLE full-session backfill yield, L2 depth audit logging, Compare badge (6)
