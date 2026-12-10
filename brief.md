@@ -1,10 +1,11 @@
-# Active Task: Deployed v1892 / Operational
+# Active Task: Deployed v1893 / Operational
 
-Rocket Scanner v1892 deployed at 2026-12-10 12:44 IST. System operational and in sync with origin/master.
+Rocket Scanner v1893 deployed at 2026-12-10 13:18 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1893:** OPS-EL-THROTTLE full-session backfill yield, L2 depth audit logging, Compare badge (6)
 - **v1892:** Fix instant <300ms order-fill table updates (fast-path TRADEBOOK.csv + pending hydration retry) and compact Latest Session table padding so all 16 columns fit without cropping
 - **v1891:** Owner directive: graduated +0.10% floor lift per +0.25% peak rise from BE_LOCK (+0.30%) and start parallel Sub-Peak Watermark Rebound Ratchet right from BE_LOCK
 - **v1890:** Fix BE_LOCK retroactive underwater clamp (OPS-HOTFIX-1), add NSE Corporate Action Ex-Date Guard (EXP-052), and log reboundHi in ATR Ratchet console
