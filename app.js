@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-10 12:25 IST'; // release build date (IST)
-const APP_VERSION=1891;
+const BUILD_TS='2026-12-10 12:44 IST'; // release build date (IST)
+const APP_VERSION=1892;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -10140,7 +10140,7 @@ function buildLatestSessionPanel(query=''){
         <span style="font-size:12px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.1em">Latest Session — ${latestDate} <span style="font-weight:400;color:var(--t3)">(Orders.csv · holdings/same-day buys)</span>${panelFilterTag(allRows,rows,query)}</span>
         <span style="font-size:17px;font-weight:800;color:${clr(latestTotal)};font-family:'DM Mono',monospace">${allRows.length?fmtPerfRs(latestTotal):''} <span style="font-size:12px;color:var(--t3);font-weight:400">${allRows.length?'net of charges':''}</span>${latestUnknownWarning}</span>
       </div>
-      ${lossAllowance}<div style="padding:6px 16px;color:var(--t3);font-size:11px">Observed opportunity after each filled sale on its sale date only; pre-sale and later-day highs excluded. MLOT covers ${shownSummary.leftCount}/${rows.length} stocks; downside avoided covers ${shownSummary.savedCount}/${rows.length}. ${PROFIT_LOCK_STATUS.mlotHistory?.ok?'History: '+PROFIT_LOCK_STATUS.mlotHistory.sessions+' sessions / '+PROFIT_LOCK_STATUS.mlotHistory.fills+' sale fills recorded by helper; review-only.':''} Separate gross hindsight measures; neither is guaranteed executable profit.</div>${rows.length?`<div class="scroll-x">${latestTbl.getHtml()}</div>`:emptyNote}`);
+      ${lossAllowance}<div style="padding:6px 16px;color:var(--t3);font-size:11px">Observed opportunity after each filled sale on its sale date only; pre-sale and later-day highs excluded. MLOT covers ${shownSummary.leftCount}/${rows.length} stocks; downside avoided covers ${shownSummary.savedCount}/${rows.length}. ${PROFIT_LOCK_STATUS.mlotHistory?.ok?'History: '+PROFIT_LOCK_STATUS.mlotHistory.sessions+' sessions / '+PROFIT_LOCK_STATUS.mlotHistory.fills+' sale fills recorded by helper; review-only.':''} Separate gross hindsight measures; neither is guaranteed executable profit.</div>${rows.length?`<div class="scroll-x latest-tbl-wrap" style="overflow-x:auto"><style>.latest-tbl-wrap table th,.latest-tbl-wrap table td{padding:5px 6px!important;font-size:11px!important;white-space:nowrap}</style>${latestTbl.getHtml()}</div>`:emptyNote}`);
     const render=()=>{if(rows.length)latestTbl.render();};
     return {html,render};
   }
@@ -14412,10 +14412,14 @@ async function fetchHelperInputList(){
 }
 // Only the files the app consumes, and only when their size:lastModified changed - the same
 // signature the Drive push uses, so an unchanged folder costs one small JSON.
+let _helperHydrationPending=false;
 async function hydrateFromHelper(reason){
-  if(_helperHydration) return _helperHydration;
+  if(_helperHydration){_helperHydrationPending=true;return _helperHydration;}
   _folderWatchBusy=true;
-  _helperHydration=hydrateFromHelperOnce(reason).finally(()=>{_helperHydration=null;_folderWatchBusy=false;});
+  _helperHydration=hydrateFromHelperOnce(reason).finally(()=>{
+    _helperHydration=null;_folderWatchBusy=false;
+    if(_helperHydrationPending){_helperHydrationPending=false;_lastIndependentInputCheck=0;setTimeout(()=>hydrateFromHelper('live refresh').catch(()=>{}),150);}
+  });
   return _helperHydration;
 }
 async function hydrateFromHelperOnce(reason){
@@ -14440,7 +14444,8 @@ async function hydrateFromHelperOnce(reason){
   // holiday/report/tradebook change still takes the coherent full-input path.
   const isPortfolioFile=f=>isExactCsvName(f?.name,'Holdings.csv')
     ||isExactCsvName(f?.name,'Positions.csv')||isExactCsvName(f?.name,'Orders.csv');
-  const structuralChanged=changed.filter(f=>!isScannerCsvName(f.name)&&!isPortfolioFile(f));
+  const isTradebookFile=f=>isExactCsvName(f?.name,'TRADEBOOK.csv');
+  const structuralChanged=changed.filter(f=>!isScannerCsvName(f.name)&&!isPortfolioFile(f)&&!isTradebookFile(f));
   const fetchOne=async f=>{
     try{
       // A 4.7 MB reports ZIP read while the helper is also serving the cold tape read cannot be held
@@ -14455,6 +14460,17 @@ async function hydrateFromHelperOnce(reason){
     let any=false,allOk=true;
     const scannerChanged=changed.filter(f=>isScannerCsvName(f.name));
     const portfolioChanged=changed.filter(isPortfolioFile);
+    const tradebookChanged=changed.filter(isTradebookFile);
+    if(tradebookChanged.length){
+      const tbFiles=(await Promise.all(tradebookChanged.map(fetchOne))).filter(Boolean);
+      if(tbFiles.length){
+        try{
+          await processFiles(tbFiles,'tradebook live',{silent:true,skipDriveBackup:true,preserveSelection:true});
+          for(const f of tradebookChanged) _helperInputSigs[f.name]=sig(f);
+          any=true;
+        }catch(e){console.warn('Tradebook fast refresh failed:',e);allOk=false;}
+      }
+    }
     if(scannerChanged.length){
       if(reason==='live refresh'||reason==='portfolio refresh'){
         // v1267: Delta transport owns live universe updates. Do not download full CSV on the live beat.
