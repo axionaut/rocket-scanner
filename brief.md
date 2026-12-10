@@ -1,10 +1,11 @@
-# Active Task: Deployed v1889 / Operational
+# Active Task: Deployed v1890 / Operational
 
-Rocket Scanner v1889 deployed at 2026-12-10 11:16 IST. System operational and in sync with origin/master.
+Rocket Scanner v1890 deployed at 2026-12-10 11:37 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1890:** Fix BE_LOCK retroactive underwater clamp (OPS-HOTFIX-1), add NSE Corporate Action Ex-Date Guard (EXP-052), and log reboundHi in ATR Ratchet console
 - **v1889:** Owner directive: arm BE_LOCK immediately upon crossing breakeven (+0.30% GTT gap), keeping Wide Runner trail @ +2% unchanged
 - **v1888:** Emergency SPAL protection fix: -0.25% BE_LOCK cushion for Hard-SL runners, unconditional Profit-Shield IOC on gap-below-BE, Hard-SL broker floor fallback, and transient sell-reconcile retry
 - **v1887:** Fix paper Compare boughtToday stopout re-entry churn, anchor SESSION_OPEN_EQUITY on true MTM + T1 holdback, and add /api/health protection parity
