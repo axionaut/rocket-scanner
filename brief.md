@@ -1,10 +1,11 @@
-# Active Task: Deployed v1894 / Operational
+# Active Task: Deployed v1895 / Operational
 
-Rocket Scanner v1894 deployed at 2026-12-10 14:08 IST. System operational and in sync with origin/master.
+Rocket Scanner v1895 deployed at 2026-12-10 15:47 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1895:** QA UI/UX polish: Broad-Up date clarity, NIFTY 50 telemetry fix + column, symbol & low-sev IOC-cap alert, auto-clear stale WAIT on reconnect
 - **v1894:** OPS-EL-FIX-2: live outage-repair pacing, FiveLoader poolSize 2, AVWAP 12ms setTimeout yield
 - **v1893:** OPS-EL-THROTTLE full-session backfill yield, L2 depth audit logging, Compare badge (6)
 - **v1892:** Fix instant <300ms order-fill table updates (fast-path TRADEBOOK.csv + pending hydration retry) and compact Latest Session table padding so all 16 columns fit without cropping

@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-10 14:08 IST'; // release build date (IST)
-const APP_VERSION=1894;
+const BUILD_TS='2026-12-10 15:47 IST'; // release build date (IST)
+const APP_VERSION=1895;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5583,7 +5583,9 @@ function acceptStreamEvidence(status){
   }
   const fresh=status?.connected===true&&Number.isFinite(status.lastTickAt)&&status.lastTickAt>0&&status.lastTickAt<=Date.now()&&Date.now()-status.lastTickAt<=30000;
   if(!fresh){if(_streamConfirmed)invalidateLiveEvidence('Stream disconnected or awaiting fresh ticks');return;}
+  const recovered=!_streamConfirmed;
   _streamConfirmed=true;_universeTickAt=status.lastTickAt;
+  if(recovered){for(const row of ALL)ROW_ACTION_MEMO.delete(row);_dualPlanMemo=null;schedulePageLivePaint(null,false,true);}
 }
 function universePriceStaleness(){
   if(!isEquitySession(Date.now())) return null;
@@ -17244,6 +17246,7 @@ function renderRegimeTelemetryPanel(cols){
     d.slots.push(r);
   }
   const days=[...byDay.values()];
+  const firstDay=days.length?days.map(d=>d.day).sort()[0]:null;
   const buckets=[
     {id:'UP',label:'Broad Up (>60% > open)',test:b=>b!=null&&b>60,days:[]},
     {id:'CHOP',label:'Mixed / Chop (40–60%)',test:b=>b!=null&&b>=40&&b<=60,days:[]},
@@ -17258,7 +17261,9 @@ function renderRegimeTelemetryPanel(cols){
   const shortOf=id=>(cols.find(c=>c.id===id)?.shortName||id);
   const bucketRows=buckets.map(bk=>{
     if(!bk.days.length){
-      return `<tr><td><b>${escHtml(bk.label)}</b></td><td class="mc-muted">0</td>${modelIds.map(()=>'<td class="mc-muted">—</td>').join('')}<td class="mc-muted">Prior active</td></tr>`;
+      const cond=bk.id==='UP'?'>60% ':bk.id==='DOWN'?'<40% ':'40–60% ';
+      const sinceLbl=firstDay?`since ${escHtml(firstDay)}`:'yet';
+      return `<tr><td><b>${escHtml(bk.label)}</b></td><td class="mc-muted">0<span class="mc-subline">no ${cond}session ${sinceLbl}</span></td>${modelIds.map(()=>'<td class="mc-muted">—</td>').join('')}<td class="mc-muted">Historical prior</td></tr>`;
     }
     let bestId=null,bestScore=-Infinity,bestNet=-Infinity;
     const cells=modelIds.map(id=>{
@@ -17306,15 +17311,15 @@ function renderRegimeTelemetryPanel(cols){
     const topM=topId?r.models[topId]:null;
     const topEqRet=topM?(topM.eqRetPct!=null&&Number.isFinite(Number(topM.eqRetPct))?Number(topM.eqRetPct):((Number(topM.dailyNet||0)/(Number(topM.startingCapital)||Number(_mcState.data?.startingCapital||300000)))*100)):null;
     const winStr=topId?`<b style="color:${mcPnlColor(topEqRet??topM?.dailyNet)}">${escHtml(shortOf(topId))}</b> <span class="mc-muted">(${topEqRet!=null?mcFmtPct(topEqRet,true)+' · ':''}${mcFmtRs(topM?.dailyNet,true)})</span>`:'—';
-    return `<tr><td><b>${escHtml(r.day)}</b> <span class="mc-muted">${escHtml(r.slot||'')}</span></td><td>${rg.pctAboveOpen!=null?rg.pctAboveOpen.toFixed(1)+'%':'—'} <span class="mc-muted">/ ${rg.pctAboveVwap!=null?rg.pctAboveVwap.toFixed(1)+'%':'—'}</span></td><td>${rg.medianGapPct!=null?mcFmtPct(rg.medianGapPct,true):'—'}</td><td>${rg.iqrDayRetPct!=null?rg.iqrDayRetPct.toFixed(2)+'%':'—'}</td><td>${rg.advDecRatio!=null?rg.advDecRatio.toFixed(2)+'x':'—'}</td><td>${winStr}</td></tr>`;
-  }).join('')||`<tr><td colspan="6" style="text-align:center;color:var(--t3)">No regime checkpoints captured yet — next capture fires at 09:20 / 10:15 / 11:30 / 13:00 / 15:25 IST</td></tr>`;
+    return `<tr><td><b>${escHtml(r.day)}</b> <span class="mc-muted">${escHtml(r.slot||'')}</span></td><td style="color:${mcPnlColor(rg.niftyDayPct)};font-weight:700">${rg.niftyDayPct!=null?mcFmtPct(rg.niftyDayPct,true):'—'}</td><td>${rg.pctAboveOpen!=null?rg.pctAboveOpen.toFixed(1)+'%':'—'} <span class="mc-muted">/ ${rg.pctAboveVwap!=null?rg.pctAboveVwap.toFixed(1)+'%':'—'}</span></td><td>${rg.medianGapPct!=null?mcFmtPct(rg.medianGapPct,true):'—'}</td><td>${rg.iqrDayRetPct!=null?rg.iqrDayRetPct.toFixed(2)+'%':'—'}</td><td>${rg.advDecRatio!=null?rg.advDecRatio.toFixed(2)+'x':'—'}</td><td>${winStr}</td></tr>`;
+  }).join('')||`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No regime checkpoints captured yet — next capture fires at 09:20 / 10:15 / 11:30 / 13:00 / 15:25 IST</td></tr>`;
 
   return `<div class="mc-card" style="margin-top:14px">`
-    +`<h3><span>📊 Regime Attribution Ledger (Parallel 6-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked · ${rows.length} checkpoints · Bayesian online learning</span></h3>`
+    +`<h3><span>📊 Regime Attribution Ledger (Parallel 6-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked${firstDay?` (since ${escHtml(firstDay)})`:''} · ${rows.length} checkpoints · Bayesian online learning</span></h3>`
     +`<div class="mc-sub" style="margin:-4px 0 10px">Account-Equity Return % (dailyNet / starting capital) across all 6 models by dominant session breadth. When Auto-Regime is ON, new entries automatically route to the highest eligible Bayesian score (open positions are never force-sold).</div>`
     +rtrBar
     +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Raw Leader</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
-    +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
+    +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>NIFTY</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
     +`</div>`;
 }
 function renderModelComparison(){
