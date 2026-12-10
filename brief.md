@@ -1,10 +1,11 @@
-# Active Task: Deployed v1885 / Operational
+# Active Task: Deployed v1886 / Operational
 
-Rocket Scanner v1885 deployed at 2026-12-09 15:14 IST. System operational and in sync with origin/master.
+Rocket Scanner v1886 deployed at 2026-12-10 09:37 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1886:** Align Rankings status strip and Compare Signal Engine ready count strictly with executable GO stocks (never label blocked stocks ready)
 - **v1885:** B-010: Methodology tab UI utility upgrade (live active rules card, hide blank benchmark cols, collapsible 218 features; REG1 untouched)
 - **v1884:** EXP-038: Sub-Peak Watermark Rebound Ratchet in RUNNER_TRAIL (+1 min tick above reboundHi, Option A)
 - **v1883:** EXP-030: Dynamic Equity-Proportional Sizing (8.33%-11.67% E, pyramid 20%/25% E) + NIFTY 50 telemetry fix

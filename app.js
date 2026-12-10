@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-09 15:14 IST'; // release build date (IST)
-const APP_VERSION=1885;
+const BUILD_TS='2026-12-10 09:37 IST'; // release build date (IST)
+const APP_VERSION=1886;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -15462,7 +15462,8 @@ function renderStatusBar(){
     const cutoff=selection?.cutoff;
     const floorField=document.getElementById('fScoreFloor');if(floorField){floorField.readOnly=true;floorField.value=cutoff??'';}
     const mrmrTag=mrmr?.featureCount?` | mRMR ${mrmr.featureCount}f (${mrmr.learningStocks??0} learning stocks | ${mrmr.regime||'NEUTRAL'})`:'';
-    const scoreStatus=ready?`${p.stageCounts?.ensemble??0} scored · ${selection?.topSymbols?.length??0} shortlisted · ${source?.picks?.length??0} VWAP ready${Number.isFinite(cutoff)?' · cutoff +'+cutoff.toFixed(2):''}${mrmrTag}`:labels[p?.state]||'Waiting for scores';
+    const goNow=ALL.filter(isStockEligible).length;
+    const scoreStatus=ready?`${p.stageCounts?.ensemble??0} scored · ${selection?.topSymbols?.length??0} shortlisted · ${goNow} ready${Number.isFinite(cutoff)?' · cutoff +'+cutoff.toFixed(2):''}${mrmrTag}`:labels[p?.state]||'Waiting for scores';
     bits.push(`<span style="color:var(--${ready?'green':'amber'})" title="${escHtml(p?.reason||'Waiting for current market scores')}">Ensemble: ${escHtml(scoreStatus)}</span>`);
   }
   if(floorModel()==='MRMR'){
@@ -17330,7 +17331,7 @@ function renderModelComparison(){
   const sep=label=>`<tr class="mc-sep"><td colspan="${cols.length+1}">${escHtml(label)}</td></tr>`;
   const rowsHtml=[
     row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':'<span style="color:var(--t2)">Paper Account</span>','Currently selected Active Strategy mirrors real Kite execution; others run independently with paper capital.'),
-    row('Signal Engine',c=>`<span style="color:${c.signalReady?'var(--green)':'var(--t2)'}" title="${escHtml(c.signalStatus||'')}">${escHtml(c.signalStatus||'—')}</span>`,'Eligible strategy signals passing hard filters; trades are still strictly limited and sized by free cash & position caps.'),
+    row('Signal Engine',c=>{const liveGo=c.isLive&&ALL.length?ALL.filter(isStockEligible).length:null;const lbl=liveGo!=null?(liveGo>0?`${liveGo} ready`:'0 ready'):(c.signalStatus||'—');const ok=liveGo!=null?liveGo>0:!!c.signalReady;return `<span style="color:${ok?'var(--green)':'var(--t2)'}" title="${escHtml(c.signalStatus||'')}">${escHtml(lbl)}</span>`;},'Executable GO signals passing all hard filters, price-band, and liquidity/allocation caps.'),
     sep('Capital & Return'),
     row('Starting Capital',c=>mcFmtRs(c.startingCapital),'Equal capital baseline captured from live equity (cash + holdings) at start.'),
     row('Current Equity',c=>{const sub=c.isLive&&c.brokerEquity!=null&&Math.abs(c.brokerEquity-c.equity)>=1?`<span class="mc-subline">Broker ${mcFmtRs(c.brokerEquity)}</span>`:'';return `<strong style="color:var(--t1)">${mcFmtRs(c.equity)}</strong>${sub}`;},'Equal-baseline equity (Starting Capital + Total Net P&L). For the LIVE model, raw Kite equity is shown below if capital was added/carried.'),
