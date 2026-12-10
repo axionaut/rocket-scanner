@@ -1,10 +1,11 @@
-# Active Task: Deployed v1888 / Operational
+# Active Task: Deployed v1889 / Operational
 
-Rocket Scanner v1888 deployed at 2026-12-10 11:04 IST. System operational and in sync with origin/master.
+Rocket Scanner v1889 deployed at 2026-12-10 11:16 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1889:** Owner directive: arm BE_LOCK immediately upon crossing breakeven (+0.30% GTT gap), keeping Wide Runner trail @ +2% unchanged
 - **v1888:** Emergency SPAL protection fix: -0.25% BE_LOCK cushion for Hard-SL runners, unconditional Profit-Shield IOC on gap-below-BE, Hard-SL broker floor fallback, and transient sell-reconcile retry
 - **v1887:** Fix paper Compare boughtToday stopout re-entry churn, anchor SESSION_OPEN_EQUITY on true MTM + T1 holdback, and add /api/health protection parity
 - **v1886:** Align Rankings status strip and Compare Signal Engine ready count strictly with executable GO stocks (never label blocked stocks ready)
