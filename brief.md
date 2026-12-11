@@ -1,10 +1,11 @@
-# Active Task: Deployed v1896 / Operational
+# Active Task: Deployed v1897 / Operational
 
-Rocket Scanner v1896 deployed at 2026-12-10 16:11 IST. System operational and in sync with origin/master.
+Rocket Scanner v1897 deployed at 2026-12-11 13:28 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1897:** Auto-Sell ON/OFF switch: OFF cancels all Kite SELL GTTs and blocks every helper exit (manual exits only)
 - **v1896:** Retire AVWAP Cross & install FO_RSI2_VWAP (EXP-065/065B) in Paper Compare Slot #6 + Pod-Shop Probation Charter
 - **v1895:** QA UI/UX polish: Broad-Up date clarity, NIFTY 50 telemetry fix + column, symbol & low-sev IOC-cap alert, auto-clear stale WAIT on reconnect
 - **v1894:** OPS-EL-FIX-2: live outage-repair pacing, FiveLoader poolSize 2, AVWAP 12ms setTimeout yield

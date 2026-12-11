@@ -76,7 +76,7 @@
     <div style="display:flex;gap:6px;align-items:center;margin-left:auto">
      <button class="btn" id="btnMoreRules" onclick="toggleAdvancedRules()" style="padding:8px 11px;border-radius:8px;font-size:12.5px;font-weight:600;white-space:nowrap" title="Show advanced filters and knobs (cutoff, Day % band, swap target, trim budget, US/IBKR)">⚙ Rules</button>
      <button class="btn" id="btnToggleBelowThreshold" onclick="toggleBelowThreshold()" style="padding:8px 12px;border-radius:8px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;white-space:nowrap" title="Show or hide non-qualifying universe stocks">👁 Show Ineligible</button>
-     <button class="btn" id="autoBuyBtn" onclick="toggleAutoBuy()" style="padding:8px 13px;border-radius:8px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;white-space:nowrap" title="Toggle automated live execution via Kite bridge">⚡ Auto-Buy: <span id="autoBuyStatus">OFF</span></button>
+     <button class="btn" id="autoBuyBtn" onclick="toggleAutoBuy()" style="padding:8px 13px;border-radius:8px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;white-space:nowrap" title="Toggle automated live execution via Kite bridge">⚡ Auto-Buy: <span id="autoBuyStatus">OFF</span></button><button class="btn" id="autoSellBtn" onclick="toggleAutoSell()" style="padding:8px 13px;border-radius:8px;font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;margin-left:6px" title="Toggle automated exits (helper sells + Kite SELL GTT stops)">🛑 Auto-Sell: <span id="autoSellStatus">ON</span></button>
     </div>
     <!-- Hidden legacy inputs for compatibility -->
     <input type="hidden" id="fMinScore" value="50">

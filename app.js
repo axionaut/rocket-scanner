@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-10 16:11 IST'; // release build date (IST)
-const APP_VERSION=1896;
+const BUILD_TS='2026-12-11 13:28 IST'; // release build date (IST)
+const APP_VERSION=1897;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4747,7 +4747,7 @@ function initAlertUI(){
 }
 if(typeof document!=='undefined'){
   // 23 Oct 2026: restore the saved model BEFORE seeding the floor, so the floor box belongs to the model shown.
-  const initUI=()=>{initAlertUI();try{initModelUI();}catch(e){}initScoreFloorUI(true);try{renderAutoBuyBtn();loadAutoBuyStatus();}catch(e){}};
+  const initUI=()=>{initAlertUI();try{initModelUI();}catch(e){}initScoreFloorUI(true);try{renderAutoBuyBtn();loadAutoBuyStatus();}catch(e){}try{renderAutoSellBtn();loadAutoSellStatus();}catch(e){}};
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',initUI);
   else queueMicrotask(initUI);
 }
@@ -8951,6 +8951,29 @@ async function toggleAutoBuy(){
   );
 }
 
+// Owner 11 Dec 2026: Auto-Sell switch. OFF = manual exits only (helper sells blocked, all Kite SELL GTT stops cancelled).
+let AUTO_SELL_ENABLED = true;
+async function loadAutoSellStatus(){
+  try{const r=await fetch((typeof KITE_HELPER!=='undefined'?KITE_HELPER:'')+'/api/auto-sell/status');const j=await r.json();if(j&&j.ok){AUTO_SELL_ENABLED=!!j.enabled;renderAutoSellBtn();}}catch(e){}
+}
+async function toggleAutoSell(){
+  const next=!AUTO_SELL_ENABLED;
+  if(!next&&!confirm('Turn Auto-Sell OFF?\n\nThis CANCELS every Kite SELL GTT stop and blocks all automated exits. Open positions will have NO automated protection until you turn Auto-Sell back ON.'))return;
+  try{
+    const res=await fetch((typeof KITE_HELPER!=='undefined'?KITE_HELPER:'')+'/api/auto-sell/toggle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({enabled:next})});
+    const j=await res.json();
+    if(!j||!j.ok)throw Error(j&&j.why||'helper refused');
+    AUTO_SELL_ENABLED=!!j.enabled;renderAutoSellBtn();
+    if(AUTO_SELL_ENABLED)showToast('<strong>🛑 Auto-Sell ON:</strong> Helper exits and Kite GTT stop protection resume on the next tick.',6000);
+    else{const c=j.cancel||{cancelled:[],failed:[]};showToast('<strong>🛑 Auto-Sell OFF:</strong> Manual exits only. Cancelled '+c.cancelled.length+' SELL GTT(s)'+(c.cancelled.length?' ('+escHtml(c.cancelled.map(x=>x.sym).join(', '))+')':'')+(c.failed.length?'. <b style="color:var(--red)">'+c.failed.length+' failed: '+escHtml(c.failed.map(x=>(x.sym?x.sym+' ':'')+x.why).join('; '))+'</b>':'')+'.',10000);}
+  }catch(e){showToast('<strong>🛑 Auto-Sell toggle failed:</strong> '+escHtml(e.message||String(e)),8000);loadAutoSellStatus();}
+}
+function renderAutoSellBtn(){
+  const btn=document.getElementById('autoSellBtn'),span=document.getElementById('autoSellStatus');
+  if(!btn||!span)return;
+  if(AUTO_SELL_ENABLED){btn.style.background='rgba(16,185,129,.16)';btn.style.borderColor='rgba(16,185,129,.4)';btn.style.color='var(--green)';span.textContent='ON';btn.title='Auto-Sell ON: helper exits and Kite SELL GTT stops are active. Click to switch to manual exits only.';}
+  else{btn.style.background='rgba(239,68,68,.14)';btn.style.borderColor='rgba(239,68,68,.45)';btn.style.color='var(--red)';span.textContent='OFF';btn.title='Auto-Sell OFF: manual exits only. No helper sells and no Kite SELL GTT stops. Click to re-enable protection.';}
+}
 function renderAutoBuyBtn(){
   const btn = document.getElementById('autoBuyBtn');
   const span = document.getElementById('autoBuyStatus');
