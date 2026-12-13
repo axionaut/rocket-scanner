@@ -1,10 +1,11 @@
-# Active Task: Deployed v1899 / Operational
+# Active Task: Deployed v1900 / Operational
 
-Rocket Scanner v1899 deployed at 2026-12-13 13:08 IST. System operational and in sync with origin/master.
+Rocket Scanner v1900 deployed at 2026-12-13 14:50 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1900:** Preserve Methodology details open state on live refresh, fix Top-10 mRMR drivers display (Active count & names), sync live rules card
 - **v1899:** Auto-Buy/Auto-Sell OFF affects live trading only; selected active model continues in Paper Compare
 - **v1898:** Emergency B28 safety fixes: >=3-tick stop cushion, hands-off manual/trailing GTTs, gentle Auto-Sell OFF, crash log, pause FO_RSI2_VWAP
 - **v1897:** Auto-Sell ON/OFF switch: OFF cancels all Kite SELL GTTs and blocks every helper exit (manual exits only)

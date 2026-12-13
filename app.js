@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-13 13:08 IST'; // release build date (IST)
-const APP_VERSION=1899;
+const BUILD_TS='2026-12-13 14:50 IST'; // release build date (IST)
+const APP_VERSION=1900;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4855,7 +4855,7 @@ async function loadBtstPicks(){
     _dualPlanMemo=null;
     if(ALL.length) applyFilters({preservePage:true});
     try{renderStats();}catch(e){}
-    try{const mw=document.getElementById('meth-mrmr-wrap');if(mw&&document.activeElement?.id!=='mrmrFeatSearch')mw.innerHTML=buildMrmrMethodologyHTML();}catch(e){}
+    try{_updateMethMrmrWrap();}catch(e){}
   }catch(e){}finally{loadBtstPicks.busy=false;}
 }
 // v1537: each stock's running score high per model today (engine score_highs_<day>.json, every live run, full
@@ -4939,7 +4939,7 @@ function runPageLivePaint(){
   if(PAGE_LIVE.replan){
     for(const row of ALL){ROW_ACTION_MEMO.delete(row);if(PAGE_LIVE.scoreDirty)setRadarEvidenceScore(row);}
     _dualPlanMemo=null;if(ALL.length)applyFilters({preservePage:true});
-    try{const mw=document.getElementById('meth-mrmr-wrap');if(mw&&document.activeElement?.id!=='mrmrFeatSearch')mw.innerHTML=buildMrmrMethodologyHTML();}catch(e){}
+    try{_updateMethMrmrWrap();}catch(e){}
   }else{if(ALL.length)scheduleFilterPaint();}
   renderRankingsPanels();
   PAGE_LIVE.scoreDirty=false;PAGE_LIVE.replan=false;
@@ -11318,10 +11318,18 @@ async function loadMrmrMethodology(){
     if(snapshot?.session!==getSessionDate()||snapshot?.modelVersion!=='mrmr-prior-close-return-v2'||
        !Array.isArray(snapshot.mrmr?.allFeatures)||!snapshot.mrmr.allFeatures.length)return;
     MRMR_METHODOLOGY={session:snapshot.session,asOf:snapshot.asOf,mrmr:snapshot.mrmr};
-    const wrapper=document.getElementById('meth-mrmr-wrap');
-    if(wrapper&&document.activeElement?.id!=='mrmrFeatSearch')wrapper.innerHTML=buildMrmrMethodologyHTML();
+    _updateMethMrmrWrap();
   }catch(error){console.warn('mRMR methodology refresh failed',error);}
   finally{MRMR_METHODOLOGY_LOADING=false;}
+}
+function _updateMethMrmrWrap(){
+  const mw=document.getElementById('meth-mrmr-wrap');
+  if(!mw||document.activeElement?.id==='mrmrFeatSearch')return;
+  const wasOpen=Boolean(document.getElementById('meth-mrmr-details')?.open);
+  const prevQ=document.getElementById('mrmrFeatSearch')?.value||'';
+  mw.innerHTML=buildMrmrMethodologyHTML();
+  if(wasOpen){const d=document.getElementById('meth-mrmr-details');if(d)d.open=true;}
+  if(prevQ){const inp=document.getElementById('mrmrFeatSearch');if(inp){inp.value=prevQ;try{filterMrmrMethodologyTable();}catch(e){}}}
 }
 function buildMrmrMethodologyHTML(){
   const src=BTST.data||BTST.rank,m=mrmrMethodologySnapshot();
@@ -11363,8 +11371,8 @@ function buildMrmrMethodologyHTML(){
     </tr>`;
   }).join('');
 
-  const activeCnt=feats.filter(f=>(Number(f.weight)||0)>0).length,zeroCnt=feats.length-activeCnt;
-  const top10Html=feats.slice(0,10).map((f,i)=>`<span style="display:inline-block;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.05);border:1px solid var(--border);font-size:11px;font-family:'DM Mono',monospace"><b style="color:var(--t1)">#${i+1} ${escHtml(f.name)}</b> <span style="color:var(--green)">${((Number(f.weight)||0)*100).toFixed(2)}%</span> <span style="color:var(--t3)">(r=${(Number(f.r)||0).toFixed(3)})</span></span>`).join(' ');
+  const activeCnt=feats.filter(x=>(Number(x.wPct)||0)>0).length,zeroCnt=feats.length-activeCnt;
+  const top10Html=feats.slice(0,10).map((x,i)=>{const r=Number(x.accR)||0,w=Number(x.wPct)||0;return `<span style="display:inline-block;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.05);border:1px solid var(--border);font-size:11px;font-family:'DM Mono',monospace"><b style="color:var(--t1)">#${i+1} ${escHtml(x.f||'')}</b> <span style="color:${r>=0?'var(--green)':'var(--red)'}">${w.toFixed(2)}%</span> <span style="color:var(--t3)">(r=${r>=0?'+':''}${r.toFixed(3)})</span></span>`;}).join(' ');
   return `<section id="meth-mrmr" style="margin:18px 0">
     <div class="regime-bar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;margin-bottom:10px">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -11374,7 +11382,7 @@ function buildMrmrMethodologyHTML(){
       <div style="font-size:12px;color:var(--t3);font-family:'DM Mono',monospace">Computed ${escHtml(computedTime)}</div>
     </div>
     <div style="margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:11px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.05em">Top 10 Live Drivers:</span> ${top10Html}</div>
-    <details class="meth-detail" style="margin-top:6px"><summary>Inspect all ${feats.length} mRMR features &amp; weights (searchable)</summary>
+    <details id="meth-mrmr-details" class="meth-detail" style="margin-top:6px"><summary>Inspect all ${feats.length} mRMR features &amp; weights (searchable)</summary>
       <div style="margin:10px 0"><input id="mrmrFeatSearch" type="text" placeholder="Filter ${feats.length} indicators (e.g. vwap, rsi, atr, rvol)..." oninput="filterMrmrMethodologyTable()" style="width:280px;padding:6px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:13px;outline:none"></div>
       <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;max-height:520px;overflow-y:auto">
         <table class="ct" style="width:100%">
@@ -11389,6 +11397,9 @@ function buildMrmrMethodologyHTML(){
 }
 function _renderMethodologyInner(){
   const mc=document.getElementById('methContent');if(!mc)return;
+  const _mrmrOpen=Boolean(document.getElementById('meth-mrmr-details')?.open);
+  const _histOpen=Boolean(document.getElementById('meth-history')?.open);
+  const _prevQ=document.getElementById('mrmrFeatSearch')?.value||'';
   const ec=executionControls||{};
   const sizingTxt=ec.positionSizingSource==='equity-proportional'
     ?`Auto 8.33%–11.67% of ₹${(ec.sizingEquityRs||0).toLocaleString('en-IN')} (${fmtINR(ec.minPositionRs)}–${fmtINR(ec.maxPositionRs)}; Pyramid +${fmtINR(ec.pyramidAddRs||0)} / Cap ${fmtINR(ec.pyramidCapRs||0)}, Calm PDR<3% Cap ${fmtINR(ec.pyramidCalmCapRs||0)})`
@@ -11398,12 +11409,12 @@ function _renderMethodologyInner(){
   const activeSummary=`<section id="meth-live-rules" style="margin:12px 0 18px;padding:14px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
       <h3 style="margin:0;font-size:14px;text-transform:uppercase;letter-spacing:.06em">Live Active System Rules (v${APP_VERSION})</h3>
-      <span style="font-size:11px;color:var(--green);font-weight:700">MARKOV_3PCT LIVE · 4 Paper-Only Models (v1880)</span>
+      <span style="font-size:11px;color:var(--green);font-weight:700">MARKOV_3PCT LIVE · Paper Compare Fallback when Auto-Buy/Sell OFF</span>
     </div>
     <div class="m-grid">
       <div class="m-card"><h4>Entry &amp; Universe</h4><p><b>Markov · mRMR · Ensemble:</b> Green prior week + &ge;2 red days (&ge;3% drop), signed mRMR weights (<code>mrmr-prior-close-return-v2</code>), Top-5 strictly positive Ensemble scores, live session VWAP reclaim (no 5m SMC veto, no 14:30 cutoff). Hard gates: <b>NSE EQ &ge;20% / No Band</b>, saved REG1 surveillance rules, and live liquidity/impact cap.</p></div>
       <div class="m-card"><h4>Dynamic Sizing (EXP-030)</h4><p>${escHtml(sizingTxt)}. Winner Pyramiding adds 1× in <code>RUNNER_TRAIL</code> (&ge;+2%) with Base-Anchored stop protection and immediate GTT resize.</p></div>
-      <div class="m-card"><h4>Exits, Ratchet &amp; Profit-Shield</h4><p><b>Regime Hard SL:</b> Broad Up &minus;1.50% / Chop &minus;1.75% / Broad Down &minus;2.50%. <b>BE Lock</b> @ +1.50%. <b>Runner Trail</b> 1.50% @ +2.00% (Stage-MTF tightens 1.00% @ +5%, 0.60% @ +10%) + <b>Sub-Peak Watermark Rebound Ratchet (EXP-038)</b> (+1 min tick above <code>reboundHi</code>). <b>GTT Cushion:</b> &minus;0.10% / &minus;0.25% (+2–5%) / &minus;0.45% (&ge;+5%), strictly &ge; BE, backed by <b>&minus;0.50% Profit-Shield</b> IOC.</p></div>
+      <div class="m-card"><h4>Exits, Ratchet &amp; Profit-Shield</h4><p><b>Regime Hard SL:</b> Broad Up &minus;1.50% / Chop &minus;1.75% / Broad Down &minus;2.50%. <b>BE Lock</b> @ +0.30% with graduated +0.10% floor lift per +0.25% peak rise. <b>Runner Trail</b> 1.50% @ +2.00% (Stage-MTF tightens 1.00% @ +5%, 0.60% @ +10%) + <b>Sub-Peak Watermark Rebound Ratchet (EXP-038)</b> (+1 min tick from <code>BE_LOCK</code>). <b>GTT Cushion:</b> &ge; max(&minus;0.10%/&minus;0.25%/&minus;0.45%, 3 ticks), backed by <b>&minus;0.50% Profit-Shield</b> IOC.</p></div>
       <div class="m-card"><h4>Legacy Unwind (EXP-028)</h4><p>${escHtml(luTxt)}. Ranked by Capital Liberation Efficiency (<code>valueFreed / realizedLoss</code>), strictly zero net principal loss, never touches active Hard-SL runners.</p></div>
     </div>
   </section>`;
@@ -11411,7 +11422,10 @@ function _renderMethodologyInner(){
     ${activeSummary}
     <div id="meth-hf-wrap">${buildHardFilterMethodologyHTML(ENGINE_DATA)}</div>
     <div id="meth-mrmr-wrap">${buildMrmrMethodologyHTML()}</div>
-    <details id="meth-history" class="meth-detail"><summary>Archived model notes &amp; older research</summary><p>Earlier standalone models (CUM, PATH, STACK, AVWAP Cross, MTF Screener, Base BO 1-Slot, Original mRMR standalone) are retained for paper comparison or retired after 46-day causal testing. Full institutional audit trail is persisted in <code>company/LESSONS.json</code> and <code>company/EXPERIMENTS.json</code>.</p></details>`;
+    <details id="meth-history" class="meth-detail"><summary>Archived model notes &amp; older research</summary><p>Earlier standalone models (CUM, PATH, STACK, AVWAP Cross, MTF Screener, Base BO 1-Slot, Original mRMR standalone) are retained for paper comparison or retired after full-year causal testing. Full institutional audit trail is persisted in <code>company/LESSONS.json</code> and <code>company/EXPERIMENTS.json</code>.</p></details>`;
+  if(_mrmrOpen){const d=document.getElementById('meth-mrmr-details');if(d)d.open=true;}
+  if(_histOpen){const d=document.getElementById('meth-history');if(d)d.open=true;}
+  if(_prevQ){const inp=document.getElementById('mrmrFeatSearch');if(inp){inp.value=_prevQ;try{filterMrmrMethodologyTable();}catch(e){}}}
   const hdr=document.querySelector('.hdr');
   const sync=()=>document.documentElement.style.setProperty('--meth-nav-top',(hdr?.getBoundingClientRect().height||80)+'px');
   sync();if(hdr&&!_renderMethodologyInner.resizeObserver){_renderMethodologyInner.resizeObserver=new ResizeObserver(sync);_renderMethodologyInner.resizeObserver.observe(hdr);}
