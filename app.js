@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-11 13:28 IST'; // release build date (IST)
-const APP_VERSION=1897;
+const BUILD_TS='2026-12-13 12:03 IST'; // release build date (IST)
+const APP_VERSION=1898;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4955,6 +4955,7 @@ function queuePageLiveReads(names){
       const tasks=[];
       if(pending.has('positions')||pending.has('portfolio'))tasks.push(loadProfitLockStatus());
       if(pending.has('auto')||pending.has('portfolio'))tasks.push(loadAutoBuyStatus());
+      if(pending.has('autoSell')||pending.has('portfolio'))tasks.push(loadAutoSellStatus());
       if(pending.has('margins')||pending.has('portfolio')||pending.has('auto')||pending.has('positions'))tasks.push(loadKiteMargins());
       if(pending.has('nse-reports')){NSE_REPORTS_STATUS_AT=0;_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
       if(pending.has('portfolio')||pending.has('positions')){if(pending.has('portfolio'))_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
@@ -8958,21 +8959,22 @@ async function loadAutoSellStatus(){
 }
 async function toggleAutoSell(){
   const next=!AUTO_SELL_ENABLED;
-  if(!next&&!confirm('Turn Auto-Sell OFF?\n\nThis CANCELS every Kite SELL GTT stop and blocks all automated exits. Open positions will have NO automated protection until you turn Auto-Sell back ON.'))return;
+  if(!next&&!confirm('Turn Auto-Sell OFF?\n\nThis cancels helper-managed single SELL GTTs, pauses new Auto-Buys, and blocks all automated exits (your manual Kite trailing-single GTTs are preserved). Turn Auto-Sell back ON to resume automated protection.'))return;
   try{
     const res=await fetch((typeof KITE_HELPER!=='undefined'?KITE_HELPER:'')+'/api/auto-sell/toggle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({enabled:next})});
     const j=await res.json();
     if(!j||!j.ok)throw Error(j&&j.why||'helper refused');
     AUTO_SELL_ENABLED=!!j.enabled;renderAutoSellBtn();
     if(AUTO_SELL_ENABLED)showToast('<strong>🛑 Auto-Sell ON:</strong> Helper exits and Kite GTT stop protection resume on the next tick.',6000);
-    else{const c=j.cancel||{cancelled:[],failed:[]};showToast('<strong>🛑 Auto-Sell OFF:</strong> Manual exits only. Cancelled '+c.cancelled.length+' SELL GTT(s)'+(c.cancelled.length?' ('+escHtml(c.cancelled.map(x=>x.sym).join(', '))+')':'')+(c.failed.length?'. <b style="color:var(--red)">'+c.failed.length+' failed: '+escHtml(c.failed.map(x=>(x.sym?x.sym+' ':'')+x.why).join('; '))+'</b>':'')+'.',10000);}
+    else{const c=j.cancel||{cancelled:[],failed:[],skipped:[]};showToast('<strong>🛑 Auto-Sell OFF:</strong> Manual exits only (Auto-Buys paused). Cancelled '+c.cancelled.length+' helper GTT(s)'+(c.skipped?.length?', preserved '+c.skipped.length+' manual trailing GTT(s)':'')+(c.failed.length?'. <b style="color:var(--red)">'+c.failed.length+' failed</b>':'')+'.',10000);}
   }catch(e){showToast('<strong>🛑 Auto-Sell toggle failed:</strong> '+escHtml(e.message||String(e)),8000);loadAutoSellStatus();}
 }
 function renderAutoSellBtn(){
   const btn=document.getElementById('autoSellBtn'),span=document.getElementById('autoSellStatus');
   if(!btn||!span)return;
   if(AUTO_SELL_ENABLED){btn.style.background='rgba(16,185,129,.16)';btn.style.borderColor='rgba(16,185,129,.4)';btn.style.color='var(--green)';span.textContent='ON';btn.title='Auto-Sell ON: helper exits and Kite SELL GTT stops are active. Click to switch to manual exits only.';}
-  else{btn.style.background='rgba(239,68,68,.14)';btn.style.borderColor='rgba(239,68,68,.45)';btn.style.color='var(--red)';span.textContent='OFF';btn.title='Auto-Sell OFF: manual exits only. No helper sells and no Kite SELL GTT stops. Click to re-enable protection.';}
+  else{btn.style.background='rgba(239,68,68,.14)';btn.style.borderColor='rgba(239,68,68,.45)';btn.style.color='var(--red)';span.textContent='OFF';btn.title='Auto-Sell OFF: manual exits only (Auto-Buys paused; manual trailing GTTs preserved). Click to re-enable protection.';}
+  try{if(typeof renderStatusBar==='function')renderStatusBar();}catch(_){}
 }
 function renderAutoBuyBtn(){
   const btn = document.getElementById('autoBuyBtn');
