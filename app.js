@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-13 12:03 IST'; // release build date (IST)
-const APP_VERSION=1898;
+const BUILD_TS='2026-12-13 13:08 IST'; // release build date (IST)
+const APP_VERSION=1899;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17371,12 +17371,12 @@ function renderModelComparison(){
   const thCells=cols.map(c=>`<th class="${c.isLive?'mc-col-live':''}" style="width:${colW}">`
     +`<div class="mc-mname">${escHtml(c.shortName||c.name||c.id)}<span class="mc-rank">#${c.rank||'—'}</span></div>`
     +`<div class="mc-muted">${escHtml(c.name||'')}</div>`
-    +`<span class="mc-badge ${c.isLive?'mc-badge-live':'mc-badge-paper'}">${c.isLive?'🟢 LIVE':'📄 PAPER'}</span>`
+    +`<span class="mc-badge ${c.isLive?'mc-badge-live':'mc-badge-paper'}">${c.isLive?'🟢 LIVE':c.livePaused?'📄 PAPER (LIVE OFF)':'📄 PAPER'}</span>`
     +`</th>`).join('');
   const row=(label,fn,title='')=>`<tr${title?` title="${escHtml(title)}"`:''}><td>${escHtml(label)}</td>${cols.map(c=>`<td class="${c.isLive?'mc-col-live':''}">${fn(c)}</td>`).join('')}</tr>`;
   const sep=label=>`<tr class="mc-sep"><td colspan="${cols.length+1}">${escHtml(label)}</td></tr>`;
   const rowsHtml=[
-    row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':'<span style="color:var(--t2)">Paper Account</span>','Currently selected Active Strategy mirrors real Kite execution; others run independently with paper capital.'),
+    row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':c.livePaused?'<span style="color:var(--amber);font-weight:700">Paper (Live Auto OFF)</span>':'<span style="color:var(--t2)">Paper Account</span>','When Auto-Buy & Auto-Sell are ON, the selected Active Strategy mirrors real Kite execution; when either is OFF, all 6 models run in Paper mode.'),
     row('Signal Engine',c=>{const liveGo=c.isLive&&ALL.length?ALL.filter(isStockEligible).length:null;const lbl=liveGo!=null?(liveGo>0?`${liveGo} ready`:'0 ready'):(c.signalStatus||'—');const ok=liveGo!=null?liveGo>0:!!c.signalReady;return `<span style="color:${ok?'var(--green)':'var(--t2)'}" title="${escHtml(c.signalStatus||'')}">${escHtml(lbl)}</span>`;},'Executable GO signals passing all hard filters, price-band, and liquidity/allocation caps.'),
     sep('Capital & Return'),
     row('Starting Capital',c=>mcFmtRs(c.startingCapital),'Equal capital baseline captured from live equity (cash + holdings) at start.'),
