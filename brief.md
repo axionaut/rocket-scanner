@@ -1,10 +1,11 @@
-# Active Task: Deployed v1911 / Operational
+# Active Task: Deployed v1912 / Operational
 
-Rocket Scanner v1911 deployed at 2026-12-14 14:04 IST. System operational and in sync with origin/master.
+Rocket Scanner v1912 deployed at 2026-12-14 15:01 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1912:** Add +12% near-circuit chase cap to MARKOV_3PCT memEntryState immediately (no time cutoff)
 - **v1911:** Add automatic 5-min NSE Broad/Sectoral/VIX telemetry logger (nse_sector_telemetry.jsonl) and /api/sector-telemetry endpoint
 - **v1910:** Fix GBT HALF-ticket minPositionRs override & capPerDay boughtToday count in Compare paper engine
 - **v1909:** Fix GBT exchangeEntryBand.ok gate so all GBT models score live & retire DD-breached MTF Screener for GBT_ALLREG_FULL_V1

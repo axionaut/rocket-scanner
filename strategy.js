@@ -1039,7 +1039,7 @@ function bookedSession(session,holdingCosts,tradebook){
     const price=Number(quote.price),vwap=Number(quote.vwap);
     const prevClose=Number(quote?.prevClose);
     const dayPct=Number.isFinite(Number(quote?.day))?Number(quote.day):(price>0&&prevClose>0?((price/prevClose)-1)*100:null);
-    if(dayPct!==null){const bandWhy=dayChangeBandReason(dayPct);if(bandWhy)return {state:'BLOCKED',reason:bandWhy};}
+    if(dayPct!==null){const bandWhy=dayChangeBandReason(dayPct);if(bandWhy)return {state:'BLOCKED',reason:bandWhy};if(dayPct>=12)return {state:'BLOCKED',reason:`Day change +${dayPct.toFixed(2)}% >= +12.0% near-circuit chase cap`};}
     if(!nseContinuous(now,sym))return {state:'WAIT',reason:'Outside continuous trading session'};
     if(price<vwap)return {state:'WAIT',reason:`Shortlist #${source.selection.topSymbols.indexOf(sym)+1}: needs +${((vwap/price-1)*100).toFixed(2)}% to reclaim VWAP ₹${vwap.toFixed(2)} (last ₹${price.toFixed(2)})`};
     const pick=source.picks?.find(p=>p.symbol===sym);
