@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-14 10:43 IST'; // release build date (IST)
-const APP_VERSION=1908;
+const BUILD_TS='2026-12-14 11:51 IST'; // release build date (IST)
+const APP_VERSION=1909;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5151,7 +5151,7 @@ function btstScoreAOf(sym){
   if(r.scoresA.size){const v=r.scoresA.get(normSym(sym));return Number.isFinite(v)?v:null;}
   return r.model==='A'?btstScoreOf(sym):null;
 }
-const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',GBT_NET_PNL_V1:'GBT Net-PnL v1 (AllReg Half)',GBT_CHOP_DOWN_V1:'GBT Chop+Down v1 (Top 0.5% Half)',GBT_FULL_V1:'GBT Full-Ticket v1 (Chop+Down Full)',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP [Retired]',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener',WAVE3_1M:'Continuous Tight Base BO [Retired DD>4.5%]',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR [Retired DD>4.5%]',A:'Original'};
+const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',GBT_NET_PNL_V1:'GBT Net-PnL v1 (AllReg Half)',GBT_CHOP_DOWN_V1:'GBT Chop+Down v1 (Top 0.5% Half)',GBT_FULL_V1:'GBT Full-Ticket v1 (Chop+Down Full)',GBT_ALLREG_FULL_V1:'GBT AllReg Full v1 (Top 0.5% Full)',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP [Retired]',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener [Retired DD>4.5%]',WAVE3_1M:'Continuous Tight Base BO [Retired DD>4.5%]',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR [Retired DD>4.5%]',A:'Original'};
 function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // Model switch (index.html #fModel). The helper stores the choice and passes it to every engine run;
 // the other model keeps scoring as a shadow for the day-end review. Applies from the next run.
@@ -5161,7 +5161,7 @@ function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // localStorage now paints the owner's last known choice synchronously; the helper still wins on reply.
 const MODEL_STORE='rocket-btst-model-v1';
 // 21 Oct 2026 (owner): Peak removed completely; Ensemble is the only model (the Model dropdown is gone).
-const SELECTABLE_MODELS=['GBT_NET_PNL_V1','GBT_CHOP_DOWN_V1','GBT_FULL_V1','MARKOV_3PCT','TV_SCREENER','WAVE3_1SLOT'];
+const SELECTABLE_MODELS=['GBT_NET_PNL_V1','GBT_CHOP_DOWN_V1','GBT_FULL_V1','GBT_ALLREG_FULL_V1','MARKOV_3PCT','WAVE3_1SLOT'];
 function savedModelChoice(){
   try{const v=localStorage.getItem(MODEL_STORE);return SELECTABLE_MODELS.includes(v)?v:null;}catch(e){return null;}
 }
