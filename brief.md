@@ -1,10 +1,11 @@
-# Active Task: Deployed v1906 / Operational
+# Active Task: Deployed v1907 / Operational
 
-Rocket Scanner v1906 deployed at 2026-12-14 10:06 IST. System operational and in sync with origin/master.
+Rocket Scanner v1907 deployed at 2026-12-14 10:30 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1907:** Restore EXP-038 Sub-Peak Watermark Rebound Ratchet alongside BE +1.00% in atr-exit.cjs
 - **v1906:** Wire GBT_CHOP_DOWN_V1 & GBT_FULL_V1 into MODEL_COMPARISON strategy map
 - **v1905:** Fix GBT 5m bar date key (b.k) & in-memory 5m fallback so all 3 GBT Compare models score live
 - **v1904:** Update BE lock arming threshold from +1.50% to +1.00% per owner directive
