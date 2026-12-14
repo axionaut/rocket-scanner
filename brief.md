@@ -1,10 +1,11 @@
-# Active Task: Deployed v1910 / Operational
+# Active Task: Deployed v1911 / Operational
 
-Rocket Scanner v1910 deployed at 2026-12-14 11:53 IST. System operational and in sync with origin/master.
+Rocket Scanner v1911 deployed at 2026-12-14 14:04 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1911:** Add automatic 5-min NSE Broad/Sectoral/VIX telemetry logger (nse_sector_telemetry.jsonl) and /api/sector-telemetry endpoint
 - **v1910:** Fix GBT HALF-ticket minPositionRs override & capPerDay boughtToday count in Compare paper engine
 - **v1909:** Fix GBT exchangeEntryBand.ok gate so all GBT models score live & retire DD-breached MTF Screener for GBT_ALLREG_FULL_V1
 - **v1908:** Add reboundLo max-down-tick +1 tick creep to Dual-Watermark Sub-Peak Ratchet & lock in qa-audit
