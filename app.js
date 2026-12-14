@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-13 17:04 IST'; // release build date (IST)
-const APP_VERSION=1901;
+const BUILD_TS='2026-12-14 09:27 IST'; // release build date (IST)
+const APP_VERSION=1902;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5151,7 +5151,7 @@ function btstScoreAOf(sym){
   if(r.scoresA.size){const v=r.scoresA.get(normSym(sym));return Number.isFinite(v)?v:null;}
   return r.model==='A'?btstScoreOf(sym):null;
 }
-const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',GBT_NET_PNL_V1:'GBT Net-PnL v1 (Paper Probation)',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP [Retired]',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener',WAVE3_1M:'Continuous Tight Base BO',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR',A:'Original'};
+const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',GBT_NET_PNL_V1:'GBT Net-PnL v1 (AllReg Half)',GBT_CHOP_DOWN_V1:'GBT Chop+Down v1 (Top 0.5% Half)',GBT_FULL_V1:'GBT Full-Ticket v1 (Chop+Down Full)',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP [Retired]',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener',WAVE3_1M:'Continuous Tight Base BO [Retired DD>4.5%]',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR [Retired DD>4.5%]',A:'Original'};
 function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // Model switch (index.html #fModel). The helper stores the choice and passes it to every engine run;
 // the other model keeps scoring as a shadow for the day-end review. Applies from the next run.
@@ -5161,7 +5161,7 @@ function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // localStorage now paints the owner's last known choice synchronously; the helper still wins on reply.
 const MODEL_STORE='rocket-btst-model-v1';
 // 21 Oct 2026 (owner): Peak removed completely; Ensemble is the only model (the Model dropdown is gone).
-const SELECTABLE_MODELS=['GBT_NET_PNL_V1','MARKOV_3PCT','MRMR','TV_SCREENER','WAVE3_1M','WAVE3_1SLOT'];
+const SELECTABLE_MODELS=['GBT_NET_PNL_V1','GBT_CHOP_DOWN_V1','GBT_FULL_V1','MARKOV_3PCT','TV_SCREENER','WAVE3_1SLOT'];
 function savedModelChoice(){
   try{const v=localStorage.getItem(MODEL_STORE);return SELECTABLE_MODELS.includes(v)?v:null;}catch(e){return null;}
 }
@@ -8847,7 +8847,7 @@ function profitLockFor(sym){
 function bracketLearningStatusText(){
   const b=PROFIT_LOCK_STATUS.bracket,l=b?.learning;
   if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'Regime Hard SL + Wide Runner · awaiting fresh helper status';
-  if(l.retired||l.disabled)return 'Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) · BE @ +0.3% · Trail 1.5% @ +2.0%'+(b.positionMonitor?.error?' | position sync retry pending':'');
+  if(l.retired||l.disabled)return 'Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) · BE @ +1.5% · Trail 1.5% @ +2.0%'+(b.positionMonitor?.error?' | position sync retry pending':'');
   const mode=l.adaptiveMode==='validated-live'?'validated and active':'collecting evidence';
   const loss=b.lossLearning,lossText=loss?' | Loss cutoff: '+(loss.mode==='blocked'?'paused':('−'+loss.cutoffPct+'%, '+(loss.mode==='validated-live'?'learned':'collecting')+' ('+Math.min(40,loss.ready||0)+'/40 decisions ready)')):'';
   return 'Adaptive distances: '+mode+' | '+Math.min(40,l.ready||0)+'/40 observations ready'+(l.busy?' | learning in progress':'')+(l.error?' | learning retry pending':'')+(b.positionMonitor?.error?' | position sync retry pending':'')+lossText;
@@ -9470,7 +9470,7 @@ function renderStats(){
     cards.push(`<div class="st" title="Regime-Adaptive Hard SL (locked at entry, upward-only): Broad Up -1.50%, Mixed/Chop -1.75%, Broad Down -2.50%. Locks fee-inclusive breakeven at +1.50% and trails 1.50% below peak once >= +2.00%. Earlier pre-cutover holdings retain legacy protection.">
       <div class="st-l">Active Exit Rule</div>
       <div class="st-v" style="color:var(--cyan)">SL -${activeSlPct}% <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
-      <div class="st-d">BE @ +0.3% · Trail 1.5% @ +2% · Pyramid +₹25K (+₹40K calm PDR&lt;3%) · 15m/1m @ +5%/+10%</div></div>`);
+      <div class="st-d">BE @ +1.5% · Trail 1.5% @ +2% · Pyramid +₹25K (+₹40K calm PDR&lt;3%) · 15m/1m @ +5%/+10%</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
     const booked = PERF_LATEST_SUMMARY;
@@ -13034,7 +13034,7 @@ function dashboardMarketCards(){
     add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + >=₹5Cr + Top-2 RVOL×Room (09:45 Down guard)':floorModel()==='TV_SCREENER'?'12/12 Buy + RelVol>=1.6 + >EMA20 + Day +0.75..5% + Top-3 RelVol':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Base BO (>VWAP, +1..+5%, Top 30%, >=40% breadth, >=₹5Cr) · 09:35–14:00 · 5m cd'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Top-5 Original mRMR >=75 + >VWAP + >=₹5Cr + 14:30 cutoff':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
     const tgt = RocketStrategy.CONFIG?.TARGET_PCT ?? 2.0;
     const sl = RocketStrategy.CONFIG?.STOP_LOSS_PCT || 0;
-    if(dep?.spec?.exit?.policy==='rs-hardsl175-runner-v1')add(3,'NSE','Regime Hard SL + Runner','SL: UP -1.5% / CHOP -1.75% / DOWN -2.5% · BE @ +0.3% · Trail 1.5% @ +2.0%');
+    if(dep?.spec?.exit?.policy==='rs-hardsl175-runner-v1')add(3,'NSE','Regime Hard SL + Runner','SL: UP -1.5% / CHOP -1.75% / DOWN -2.5% · BE @ +1.5% · Trail 1.5% @ +2.0%');
     else add(3,'NSE',signed(tgt),`Target ${signed(tgt)}${sl > 0 ? ` | SL -${sl.toFixed(1)}%` : ' | Ratcheting MLoT trail'}`);
   }
   if(m.us){
