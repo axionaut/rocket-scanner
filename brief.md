@@ -1,10 +1,11 @@
-# Active Task: Deployed v1905 / Operational
+# Active Task: Deployed v1906 / Operational
 
-Rocket Scanner v1905 deployed at 2026-12-14 10:02 IST. System operational and in sync with origin/master.
+Rocket Scanner v1906 deployed at 2026-12-14 10:06 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1906:** Wire GBT_CHOP_DOWN_V1 & GBT_FULL_V1 into MODEL_COMPARISON strategy map
 - **v1905:** Fix GBT 5m bar date key (b.k) & in-memory 5m fallback so all 3 GBT Compare models score live
 - **v1904:** Update BE lock arming threshold from +1.50% to +1.00% per owner directive
 - **v1903:** Protect unprotected manual buys (e.g. RENUKA) with v1876 Hard SL GTT while keeping manual trailing-single GTTs strictly hands-off
