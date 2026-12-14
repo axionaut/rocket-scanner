@@ -1,10 +1,11 @@
-# Active Task: Deployed v1913 / Operational
+# Active Task: Deployed v1914 / Operational
 
-Rocket Scanner v1913 deployed at 2026-12-14 15:35 IST. System operational and in sync with origin/master.
+Rocket Scanner v1914 deployed at 2026-12-14 15:55 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1914:** EOD33 QA fixes: stale MARKOV_3PCT Today PnL after PAPER->LIVE switch, markov-worker cold-start guard & fundamentals XBRL Pledge/FII/DII + fresh-quarter sync
 - **v1913:** Restore BE @ +1.50% (beArmPct 0.015) on live atr-exit.cjs per EXP-088 (+Rs5K-9K causal lift, 2.36% DD)
 - **v1912:** Add +12% near-circuit chase cap to MARKOV_3PCT memEntryState immediately (no time cutoff)
 - **v1911:** Add automatic 5-min NSE Broad/Sectoral/VIX telemetry logger (nse_sector_telemetry.jsonl) and /api/sector-telemetry endpoint
