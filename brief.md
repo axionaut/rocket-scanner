@@ -1,10 +1,11 @@
-# Active Task: Deployed v1915 / Operational
+# Active Task: Deployed v1916 / Operational
 
-Rocket Scanner v1915 deployed at 2026-12-15 10:01 IST. System operational and in sync with origin/master.
+Rocket Scanner v1916 deployed at 2026-12-15 10:12 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1916:** Real-time liveTotals scoring in Bayesian Regime Router (no checkpoint lag) + fix GBT today-5m bar merge from MINUTE_STORE
 - **v1915:** Promote ROCKET_2STAGE_RB55 & RB35 (EXP-091B +Rs4.53L/+Rs3.59L) into Compare, wire all 6 topmost models into live Auto-Buy & Bayesian Regime Router, and display reboundLo in ATR Ratchet logs
 - **v1914:** EOD33 QA fixes: stale MARKOV_3PCT Today PnL after PAPER->LIVE switch, markov-worker cold-start guard & fundamentals XBRL Pledge/FII/DII + fresh-quarter sync
 - **v1913:** Restore BE @ +1.50% (beArmPct 0.015) on live atr-exit.cjs per EXP-088 (+Rs5K-9K causal lift, 2.36% DD)
