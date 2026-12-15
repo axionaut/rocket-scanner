@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-15 10:19 IST'; // release build date (IST)
-const APP_VERSION=1917;
+const BUILD_TS='2026-12-15 10:42 IST'; // release build date (IST)
+const APP_VERSION=1918;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5744,6 +5744,25 @@ function _getRowActionStateUncached(s, ignoreMarketClosed=false){
     return {
       ...decision,
       score:Number(decision.score)||1,
+      targetPrice:+(price*(1+tgtPct/100)).toFixed(2),
+      stopPrice:null,
+      targetPct:tgtPct,
+      stopLossPct:0
+    };
+  }
+  if(['ROCKET_2STAGE_RB55','ROCKET_2STAGE_RB35','GBT_ALLREG_FULL_V1','GBT_FULL_V1','GBT_CHOP_DOWN_V1','GBT_NET_PNL_V1'].includes(floorModel())){
+    const model=floorModel(),sym=normSym(s.symbol),src=btstRanking()?.src;
+    if(!src||src.activeModel!==model)return {state:'WAIT',reason:`Awaiting live ${btstModelName(model)} scan`};
+    const pick=Array.isArray(src.picks)?src.picks.find(p=>normSym(p?.symbol)===sym):null;
+    if(!pick||!pick.triggered)return {state:'WAIT',reason:src.reason||`Not in ${btstModelName(model)} live picks`};
+    if(AUTO_BUY_STATUS?.executedToday?.includes(sym))return {state:'WAIT',reason:'Already bought this session'};
+    const price=Number(s.price);
+    if(!(price>0))return {state:'WAIT',reason:'Awaiting current executable price'};
+    const tgtPct=currentModelTargetPct();
+    return {
+      state:'GO',
+      reason:pick.why||`${btstModelName(model)} live pick verified`,
+      score:Number(pick.score)||1,
       targetPrice:+(price*(1+tgtPct/100)).toFixed(2),
       stopPrice:null,
       targetPct:tgtPct,
