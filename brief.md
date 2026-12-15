@@ -1,10 +1,11 @@
-# Active Task: Deployed v1921 / Operational
+# Active Task: Deployed v1922 / Operational
 
-Rocket Scanner v1921 deployed at 2026-12-15 14:05 IST. System operational and in sync with origin/master.
+Rocket Scanner v1922 deployed at 2026-12-15 14:30 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1922:** PROMOTE EXP-096B (8/8 wins): reboundHi-only price-proportional 0.03% ratchet step, removing reboundLo down-tick creep
 - **v1921:** Upgrade dual-watermark ratchet step to price-proportional max(1 tick, 0.05% of price) per owner directive
 - **v1920:** Meeting #36 Purple-Team Router & Compare Audit: fix evaluateRouter crash, W0=20 winsorized Bayesian math, calibrated OOS priors, >=09:15 pyramid guard, full-session todayNet & Signal Engine UI
 - **v1919:** Huddle #35 QA fixes: fix ROCKET_2STAGE VaR sizing args in Compare, enforce capPerDay in live Auto-Buy, silence legacy ENTRY_PATTERN log for ML models
