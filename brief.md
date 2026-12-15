@@ -1,10 +1,11 @@
-# Active Task: Deployed v1926 / Operational
+# Active Task: Deployed v1927 / Operational
 
-Rocket Scanner v1926 deployed at 2026-12-15 16:10 IST. System operational and in sync with origin/master.
+Rocket Scanner v1927 deployed at 2026-12-15 16:38 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1927:** Real-time Auto-Regime model switching (remove 09:16-14:30 block + immediate disqualified-model switch)
 - **v1926:** EXP-100 E3 5m climax blow-off 0.50% trail lock (Stage-2 Purple-Team approved)
 - **v1925:** EOD #38: Drop Bayesian prior formula (Verified OOS Whitelist + Clean Live P&L), add 7th model BOOK_MICRO_V1 (Fair & Micro-Price), sync UI & QA
 - **v1924:** PROMOTE EXP-098: Quantum-proportional float-accumulated reboundHi-only ratchet (gamma=0.50, tick-rate invariant, +Rs12.7K OOS)
