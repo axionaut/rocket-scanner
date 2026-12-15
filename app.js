@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-15 15:22 IST'; // release build date (IST)
-const APP_VERSION=1924;
+const BUILD_TS='2026-12-15 15:57 IST'; // release build date (IST)
+const APP_VERSION=1925;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5151,7 +5151,7 @@ function btstScoreAOf(sym){
   if(r.scoresA.size){const v=r.scoresA.get(normSym(sym));return Number.isFinite(v)?v:null;}
   return r.model==='A'?btstScoreOf(sym):null;
 }
-const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',ROCKET_2STAGE_RB55:'Rocket 2-Stage v1 (VaR RB5.5 Max3L)',ROCKET_2STAGE_RB35:'Rocket 2-Stage v1 (VaR RB3.5 Max3L)',GBT_NET_PNL_V1:'GBT Net-PnL v1 (AllReg Half) [Retired]',GBT_CHOP_DOWN_V1:'GBT Chop+Down v1 (Top 0.5% Half)',GBT_FULL_V1:'GBT Full-Ticket v1 (Chop+Down Full)',GBT_ALLREG_FULL_V1:'GBT AllReg Full v1 (Top 0.5% Full)',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP [Retired]',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener [Retired DD>4.5%]',WAVE3_1M:'Continuous Tight Base BO [Retired DD>4.5%]',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot [Retired]',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR [Retired DD>4.5%]',A:'Original'};
+const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',BOOK_MICRO_V1:'Order-Book Fair & Micro-Price v1 (L5)',ROCKET_2STAGE_RB55:'Rocket 2-Stage v1 (VaR RB5.5 Max3L)',ROCKET_2STAGE_RB35:'Rocket 2-Stage v1 (VaR RB3.5 Max3L)',GBT_NET_PNL_V1:'GBT Net-PnL v1 (AllReg Half) [Retired]',GBT_CHOP_DOWN_V1:'GBT Chop+Down v1 (Top 0.5% Half)',GBT_FULL_V1:'GBT Full-Ticket v1 (Chop+Down Full)',GBT_ALLREG_FULL_V1:'GBT AllReg Full v1 (Top 0.5% Full)',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP [Retired]',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener [Retired DD>4.5%]',WAVE3_1M:'Continuous Tight Base BO [Retired DD>4.5%]',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot [Retired]',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR [Retired DD>4.5%]',A:'Original'};
 function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // Model switch (index.html #fModel). The helper stores the choice and passes it to every engine run;
 // the other model keeps scoring as a shadow for the day-end review. Applies from the next run.
@@ -5161,7 +5161,7 @@ function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // localStorage now paints the owner's last known choice synchronously; the helper still wins on reply.
 const MODEL_STORE='rocket-btst-model-v1';
 // 21 Oct 2026 (owner): Peak removed completely; Ensemble is the only model (the Model dropdown is gone).
-const SELECTABLE_MODELS=['ROCKET_2STAGE_RB55','ROCKET_2STAGE_RB35','GBT_ALLREG_FULL_V1','GBT_FULL_V1','GBT_CHOP_DOWN_V1','MARKOV_3PCT'];
+const SELECTABLE_MODELS=['ROCKET_2STAGE_RB55','ROCKET_2STAGE_RB35','GBT_ALLREG_FULL_V1','GBT_FULL_V1','GBT_CHOP_DOWN_V1','MARKOV_3PCT','BOOK_MICRO_V1'];
 function savedModelChoice(){
   try{const v=localStorage.getItem(MODEL_STORE);return SELECTABLE_MODELS.includes(v)?v:null;}catch(e){return null;}
 }
@@ -5750,7 +5750,7 @@ function _getRowActionStateUncached(s, ignoreMarketClosed=false){
       stopLossPct:0
     };
   }
-  if(['ROCKET_2STAGE_RB55','ROCKET_2STAGE_RB35','GBT_ALLREG_FULL_V1','GBT_FULL_V1','GBT_CHOP_DOWN_V1','GBT_NET_PNL_V1'].includes(floorModel())){
+  if(['BOOK_MICRO_V1','ROCKET_2STAGE_RB55','ROCKET_2STAGE_RB35','GBT_ALLREG_FULL_V1','GBT_FULL_V1','GBT_CHOP_DOWN_V1','GBT_NET_PNL_V1'].includes(floorModel())){
     const model=floorModel(),sym=normSym(s.symbol),src=btstRanking()?.src;
     if(!src||src.activeModel!==model)return {state:'WAIT',reason:`Awaiting live ${btstModelName(model)} scan`};
     const pick=Array.isArray(src.picks)?src.picks.find(p=>normSym(p?.symbol)===sym):null;
@@ -17231,8 +17231,8 @@ function renderAutoRegimeBtn(){
   btn.style.color=on?'var(--green)':'var(--t2)';
   btn.style.background=on?'rgba(16,185,129,.12)':'var(--bg-card)';
   btn.title=on
-    ? `Bayesian Intraday Auto-Regime ON · Live: ${rg} → ${win} (${dec?.totalBankedDays||0} banked sessions + prior). Click to pause auto-switching.`
-    : `Bayesian Intraday Auto-Regime OFF (manual model locked) · Live call: ${rg} → ${win}. Click to enable live intraday routing.`;
+    ? `Auto-Regime Router ON (Verified OOS Whitelist + Clean Live P&L) · Live: ${rg} → ${win} (${dec?.totalBankedDays||0} banked sessions). Click to pause auto-switching.`
+    : `Auto-Regime Router OFF (manual model locked) · Live call: ${rg} → ${win}. Click to enable live intraday routing.`;
 }
 async function loadAutoRegimeStatus(){
   try{
@@ -17353,8 +17353,8 @@ function renderRegimeTelemetryPanel(cols){
   const winScore=dec?.winnerScore!=null?dec.winnerScore:winRow?.bayesianScore;
   const winDays=dec?.winnerLiveDays!=null?dec.winnerLiveDays:(winRow?.liveDays??dec?.regimeDays??0);
   const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
-    +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 Bayesian Intraday Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
-    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · awaiting 09:15)`:'Pre-open (awaiting 09:15)'))}</b> · Top Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Bayesian ${mcFmtPct(winScore,true)} · ${winDays}d live + W₀=${dec.priorWeight} prior)</span>`:'')
+    +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 Intraday Regime Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
+    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · awaiting 09:15)`:'Pre-open (awaiting 09:15)'))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Clean Live ${mcFmtPct(winScore,true)}/d · ${winDays}d live · Verified OOS Whitelist)</span>`:'')
     +`</div>`
     +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
     +`</div>`;
@@ -17376,8 +17376,8 @@ function renderRegimeTelemetryPanel(cols){
   }).join('')||`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No regime checkpoints captured yet — next capture fires at 09:20 / 10:15 / 11:30 / 13:00 / 15:25 IST</td></tr>`;
 
   return `<div class="mc-card" style="margin-top:14px">`
-    +`<h3><span>📊 Regime Attribution Ledger (Parallel 6-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked${firstDay?` (since ${escHtml(firstDay)})`:''} · ${rows.length} checkpoints · Bayesian online learning</span></h3>`
-    +`<div class="mc-sub" style="margin:-4px 0 10px">Account-Equity Return % (dailyNet / starting capital) across all 6 models by dominant session breadth. When Auto-Regime is ON, new entries automatically route to the highest eligible Bayesian score (open positions are never force-sold).</div>`
+    +`<h3><span>📊 Regime Attribution Ledger (Parallel 7-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked${firstDay?` (since ${escHtml(firstDay)})`:''} · ${rows.length} checkpoints · Verified OOS Whitelist + Clean Live P&amp;L</span></h3>`
+    +`<div class="mc-sub" style="margin:-4px 0 10px">Account-Equity Return % (dailyNet / starting capital) across all 7 models by dominant session breadth. When Auto-Regime is ON, new entries route strictly to the highest clean live-P&amp;L model inside the Verified OOS Whitelist (open positions are never force-sold).</div>`
     +rtrBar
     +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Raw Leader</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
     +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>NIFTY</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`

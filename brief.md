@@ -1,10 +1,11 @@
-# Active Task: Deployed v1924 / Operational
+# Active Task: Deployed v1925 / Operational
 
-Rocket Scanner v1924 deployed at 2026-12-15 15:22 IST. System operational and in sync with origin/master.
+Rocket Scanner v1925 deployed at 2026-12-15 15:57 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1925:** EOD #38: Drop Bayesian prior formula (Verified OOS Whitelist + Clean Live P&L), add 7th model BOOK_MICRO_V1 (Fair & Micro-Price), sync UI & QA
 - **v1924:** PROMOTE EXP-098: Quantum-proportional float-accumulated reboundHi-only ratchet (gamma=0.50, tick-rate invariant, +Rs12.7K OOS)
 - **v1923:** Meeting #37 Accountability Hardening: functional QA smoke tests, watchdog router-stale/bridge-reject/offhours-fill guards, zeroed EXP-097 GBT priors, logged router errors
 - **v1922:** PROMOTE EXP-096B (8/8 wins): reboundHi-only price-proportional 0.03% ratchet step, removing reboundLo down-tick creep
