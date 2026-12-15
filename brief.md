@@ -1,10 +1,11 @@
-# Active Task: Deployed v1916 / Operational
+# Active Task: Deployed v1917 / Operational
 
-Rocket Scanner v1916 deployed at 2026-12-15 10:12 IST. System operational and in sync with origin/master.
+Rocket Scanner v1917 deployed at 2026-12-15 10:19 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1917:** Add publishDirectMlModel path for GBT_* and ROCKET_2STAGE_* in runBtst/activateBtstModel so Rankings & Auto-Buy render cleanly without btst-engine.py unknown error
 - **v1916:** Real-time liveTotals scoring in Bayesian Regime Router (no checkpoint lag) + fix GBT today-5m bar merge from MINUTE_STORE
 - **v1915:** Promote ROCKET_2STAGE_RB55 & RB35 (EXP-091B +Rs4.53L/+Rs3.59L) into Compare, wire all 6 topmost models into live Auto-Buy & Bayesian Regime Router, and display reboundLo in ATR Ratchet logs
 - **v1914:** EOD33 QA fixes: stale MARKOV_3PCT Today PnL after PAPER->LIVE switch, markov-worker cold-start guard & fundamentals XBRL Pledge/FII/DII + fresh-quarter sync
