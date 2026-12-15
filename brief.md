@@ -1,10 +1,11 @@
-# Active Task: Deployed v1919 / Operational
+# Active Task: Deployed v1920 / Operational
 
-Rocket Scanner v1919 deployed at 2026-12-15 11:23 IST. System operational and in sync with origin/master.
+Rocket Scanner v1920 deployed at 2026-12-15 12:11 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1920:** Meeting #36 Purple-Team Router & Compare Audit: fix evaluateRouter crash, W0=20 winsorized Bayesian math, calibrated OOS priors, >=09:15 pyramid guard, full-session todayNet & Signal Engine UI
 - **v1919:** Huddle #35 QA fixes: fix ROCKET_2STAGE VaR sizing args in Compare, enforce capPerDay in live Auto-Buy, silence legacy ENTRY_PATTERN log for ML models
 - **v1918:** Fix direct ML live publishing (mode=live, [sym,score] ranking, crossings, bridge auth & Rankings UI GO)
 - **v1917:** Add publishDirectMlModel path for GBT_* and ROCKET_2STAGE_* in runBtst/activateBtstModel so Rankings & Auto-Buy render cleanly without btst-engine.py unknown error

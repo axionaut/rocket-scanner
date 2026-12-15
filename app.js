@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-15 11:23 IST'; // release build date (IST)
-const APP_VERSION=1919;
+const BUILD_TS='2026-12-15 12:11 IST'; // release build date (IST)
+const APP_VERSION=1920;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17349,9 +17349,12 @@ function renderRegimeTelemetryPanel(cols){
 
   const dec=rtr?.lastDecision;
   const rtrOn=Boolean(rtr?.enabled);
+  const winRow=dec?(dec.scores?.find(s=>s.id===dec.winner)||dec.scores?.[0]||null):null;
+  const winScore=dec?.winnerScore!=null?dec.winnerScore:winRow?.bayesianScore;
+  const winDays=dec?.winnerLiveDays!=null?dec.winnerLiveDays:(winRow?.liveDays??dec?.regimeDays??0);
   const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
     +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 Bayesian Intraday Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
-    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · awaiting 09:15)`:'Pre-open (awaiting 09:15)'))}</b> · Top Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Bayesian ${mcFmtPct(dec.scores?.[0]?.bayesianScore,true)} · ${dec.regimeDays}d live + W₀=${dec.priorWeight} prior)</span>`:'')
+    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · awaiting 09:15)`:'Pre-open (awaiting 09:15)'))}</b> · Top Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Bayesian ${mcFmtPct(winScore,true)} · ${winDays}d live + W₀=${dec.priorWeight} prior)</span>`:'')
     +`</div>`
     +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
     +`</div>`;
@@ -17410,7 +17413,7 @@ function renderModelComparison(){
   const sep=label=>`<tr class="mc-sep"><td colspan="${cols.length+1}">${escHtml(label)}</td></tr>`;
   const rowsHtml=[
     row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':c.livePaused?'<span style="color:var(--amber);font-weight:700">Paper (Live Auto OFF)</span>':'<span style="color:var(--t2)">Paper Account</span>','When Auto-Buy & Auto-Sell are ON, the selected Active Strategy mirrors real Kite execution; when either is OFF, all 6 models run in Paper mode.'),
-    row('Signal Engine',c=>{const liveGo=c.isLive&&ALL.length?ALL.filter(isStockEligible).length:null;const lbl=liveGo!=null?(liveGo>0?`${liveGo} ready`:'0 ready'):(c.signalStatus||'—');const ok=liveGo!=null?liveGo>0:!!c.signalReady;return `<span style="color:${ok?'var(--green)':'var(--t2)'}" title="${escHtml(c.signalStatus||'')}">${escHtml(lbl)}</span>`;},'Executable GO signals passing all hard filters, price-band, and liquidity/allocation caps.'),
+    row('Signal Engine',c=>{const liveGo=c.isLive&&ALL.length?ALL.filter(isStockEligible).length:null;const base=c.signalStatus||(liveGo!=null?(liveGo>0?`${liveGo} ready`:'0 ready'):'—');const lbl=c.isLive&&liveGo!=null&&liveGo>0?`${base} · ${liveGo} funded`:base;const ok=Boolean(c.signalReady||(liveGo!=null&&liveGo>0));return `<span style="color:${ok?'var(--green)':'var(--t2)'}" title="${escHtml(c.signalStatus||'')}">${escHtml(lbl)}</span>`;},'Executable GO signals passing all hard filters, price-band, and liquidity/allocation caps.'),
     sep('Capital & Return'),
     row('Starting Capital',c=>mcFmtRs(c.startingCapital),'Equal capital baseline captured from live equity (cash + holdings) at start.'),
     row('Current Equity',c=>{const sub=c.isLive&&c.brokerEquity!=null&&Math.abs(c.brokerEquity-c.equity)>=1?`<span class="mc-subline">Broker ${mcFmtRs(c.brokerEquity)}</span>`:'';return `<strong style="color:var(--t1)">${mcFmtRs(c.equity)}</strong>${sub}`;},'Equal-baseline equity (Starting Capital + Total Net P&L). For the LIVE model, raw Kite equity is shown below if capital was added/carried.'),
