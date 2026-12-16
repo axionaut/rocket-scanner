@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-16 10:10 IST'; // release build date (IST)
-const APP_VERSION=1932;
+const BUILD_TS='2026-12-16 10:27 IST'; // release build date (IST)
+const APP_VERSION=1933;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17317,7 +17317,18 @@ function renderRegimeTelemetryPanel(cols){
   }
   const modelIds=cols.map(c=>c.id);
   const shortOf=id=>(cols.find(c=>c.id===id)?.shortName||id);
-  const bucketRows=buckets.map(bk=>{
+  const dec=rtr?.lastDecision;
+  const tbl7=Array.isArray(dec?.regimeTable7)&&dec.regimeTable7.length?dec.regimeTable7:null;
+  const bucketRows=tbl7?tbl7.filter(row7=>row7.days>0||row7.totalEntries>0||!['BEAR_TO_BULL','BULL_TO_BEAR'].includes(row7.id)).map(row7=>{
+    const isActive=dec?.regime===row7.id;
+    const cells=modelIds.map(id=>{
+      const m=row7.models?.[id];
+      if(!m||!m.days)return '<td class="mc-muted">—</td>';
+      return `<td><span style="color:${mcPnlColor(m.eqRet??m.avgNet)};font-weight:700">${m.eqRet!=null?mcFmtPct(m.eqRet,true):mcFmtRs(m.avgNet,true)}</span><span class="mc-subline">${mcFmtRs(m.sumNet,true)} (${m.trades}tr)</span></td>`;
+    });
+    const winTxt=row7.leader?`<span style="color:var(--green);font-weight:700">${escHtml(shortOf(row7.leader))}</span>`:'<span class="mc-muted">—</span>';
+    return `<tr${isActive?' style="background:rgba(16,185,129,.08)"':''}><td><b>${escHtml(row7.label)}</b>${isActive?' <span style="color:var(--green);font-size:10px;font-weight:700">● NOW</span>':''}</td><td><b>${row7.days}</b><span class="mc-subline">${row7.totalEntries} entries</span></td>${cells.join('')}<td>${winTxt}</td></tr>`;
+  }).join(''):buckets.map(bk=>{
     if(!bk.days.length){
       const cond=bk.id==='UP'?'>60% ':bk.id==='DOWN'?'<40% ':'40–60% ';
       const sinceLbl=firstDay?`since ${escHtml(firstDay)}`:'yet';
@@ -17347,14 +17358,14 @@ function renderRegimeTelemetryPanel(cols){
     return `<tr><td><b>${escHtml(bk.label)}</b></td><td><b>${bk.days.length}</b></td>${cells.join('')}<td>${winTxt}</td></tr>`;
   }).join('');
 
-  const dec=rtr?.lastDecision;
   const rtrOn=Boolean(rtr?.enabled);
   const winRow=dec?(dec.scores?.find(s=>s.id===dec.winner)||dec.scores?.[0]||null):null;
   const winScore=dec?.winnerScore!=null?dec.winnerScore:winRow?.bayesianScore;
   const winDays=dec?.winnerLiveDays!=null?dec.winnerLiveDays:(winRow?.liveDays??dec?.regimeDays??0);
+  const fbLbl=dec?.routingFallbackLevel?` · ${dec.routingFallbackLevel}`:'';
   const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
-    +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 Intraday Regime Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
-    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · awaiting 09:15)`:'Pre-open (awaiting 09:15)'))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Clean Live ${mcFmtPct(winScore,true)}/d · ${winDays}d live · Verified OOS Whitelist)</span>`:'')
+    +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 7-Regime Real-Time Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
+    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · awaiting 09:15)`:'Pre-open (awaiting 09:15)'))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Entry-Regime ${mcFmtPct(winScore,true)}/d · ${winDays}d${escHtml(fbLbl)})</span>`:'')
     +`</div>`
     +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
     +`</div>`;
@@ -17376,8 +17387,8 @@ function renderRegimeTelemetryPanel(cols){
   }).join('')||`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No regime checkpoints captured yet — next capture fires at 09:20 / 10:15 / 11:30 / 13:00 / 15:25 IST</td></tr>`;
 
   return `<div class="mc-card" style="margin-top:14px">`
-    +`<h3><span>📊 Regime Attribution Ledger (Parallel 7-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked${firstDay?` (since ${escHtml(firstDay)})`:''} · ${rows.length} checkpoints · Verified OOS Whitelist + Clean Live P&amp;L</span></h3>`
-    +`<div class="mc-sub" style="margin:-4px 0 10px">Account-Equity Return % (dailyNet / starting capital) across all 7 models by dominant session breadth. When Auto-Regime is ON, new entries route strictly to the highest clean live-P&amp;L model inside the Verified OOS Whitelist (open positions are never force-sold).</div>`
+    +`<h3><span>📊 7-Regime Entry Attribution Ledger (Parallel 7-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked${firstDay?` (since ${escHtml(firstDay)})`:''} · ${rows.length} checkpoints · Real-Time Entry-Regime #1 Winner</span></h3>`
+    +`<div class="mc-sub" style="margin:-4px 0 10px">Entry-Regime P&amp;L across all 7 transition regimes (each trade's realized + open P&amp;L is credited to the regime in which the model bought it). When Auto-Regime is ON, new entries route in real time to the #1 winner across all 7 models (open positions are never force-sold).</div>`
     +rtrBar
     +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Raw Leader</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
     +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>NIFTY</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
@@ -17412,7 +17423,7 @@ function renderModelComparison(){
   const row=(label,fn,title='')=>`<tr${title?` title="${escHtml(title)}"`:''}><td>${escHtml(label)}</td>${cols.map(c=>`<td class="${c.isLive?'mc-col-live':''}">${fn(c)}</td>`).join('')}</tr>`;
   const sep=label=>`<tr class="mc-sep"><td colspan="${cols.length+1}">${escHtml(label)}</td></tr>`;
   const rowsHtml=[
-    row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':c.livePaused?'<span style="color:var(--amber);font-weight:700">Paper (Live Auto OFF)</span>':'<span style="color:var(--t2)">Paper Account</span>','When Auto-Buy & Auto-Sell are ON, the selected Active Strategy mirrors real Kite execution; when either is OFF, all 6 models run in Paper mode.'),
+    row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':c.livePaused?'<span style="color:var(--amber);font-weight:700">Paper (Live Auto OFF)</span>':'<span style="color:var(--t2)">Paper Account</span>','When Auto-Buy & Auto-Sell are ON, the selected Active Strategy mirrors real Kite execution; when either is OFF, all 7 models run in Paper mode.'),
     row('Signal Engine',c=>{const liveGo=c.isLive&&ALL.length?ALL.filter(isStockEligible).length:null;const base=c.signalStatus||(liveGo!=null?(liveGo>0?`${liveGo} ready`:'0 ready'):'—');const lbl=c.isLive&&liveGo!=null&&liveGo>0?`${base} · ${liveGo} funded`:base;const ok=Boolean(c.signalReady||(liveGo!=null&&liveGo>0));return `<span style="color:${ok?'var(--green)':'var(--t2)'}" title="${escHtml(c.signalStatus||'')}">${escHtml(lbl)}</span>`;},'Executable GO signals passing all hard filters, price-band, and liquidity/allocation caps.'),
     sep('Capital & Return'),
     row('Starting Capital',c=>mcFmtRs(c.startingCapital),'Equal capital baseline captured from live equity (cash + holdings) at start.'),
