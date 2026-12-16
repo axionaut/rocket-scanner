@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-16 13:31 IST'; // release build date (IST)
-const APP_VERSION=1948;
+const BUILD_TS='2026-12-16 15:35 IST'; // release build date (IST)
+const APP_VERSION=1949;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17190,7 +17190,7 @@ async function loadModelComparison(force=false){
   try{
     const d=await readHelperResponse('/api/model-comparison',{timeout:10000});
     _mcState.data=d;_mcState.error=d?.error||null;_mcState.loadedAt=Date.now();
-    if(force||!_mcState.regime||Date.now()-(_mcState.regimeAt||0)>30000){
+    if(force||!_mcState.regime||Date.now()-(_mcState.regimeAt||0)>5000){
       try{
         const rt=await readHelperResponse('/api/model-comparison/regime-telemetry?limit=200',{timeout:6000});
         if(rt&&rt.ok){_mcState.regime=rt;_mcState.regimeAt=Date.now();}
@@ -17428,7 +17428,7 @@ function renderModelComparison(){
     sep('Capital & Return'),
     row('Starting Capital',c=>mcFmtRs(c.startingCapital),'Equal capital baseline captured from live equity (cash + holdings) at start.'),
     row('Current Equity',c=>{const sub=c.isLive&&c.brokerEquity!=null&&Math.abs(c.brokerEquity-c.equity)>=1?`<span class="mc-subline">Broker ${mcFmtRs(c.brokerEquity)}</span>`:'';return `<strong style="color:var(--t1)">${mcFmtRs(c.equity)}</strong>${sub}`;},'Equal-baseline equity (Starting Capital + Total Net P&L). For the LIVE model, raw Kite equity is shown below if capital was added/carried.'),
-    row('Free Cash',c=>c.cash==null?'—':mcFmtRs(c.cash),'Kite tradable cash for LIVE and uninvested simulation cash for Paper.'),
+    row('Free Cash',c=>{if(c.cash==null)return '—';const sub=c.isLive&&c.tradableCash!=null&&Math.abs(c.tradableCash-c.cash)>=1?`<span class="mc-subline">Broker ${mcFmtRs(c.tradableCash)}</span>`:'';return `${mcFmtRs(c.cash)}${sub}`;},'Conserved baseline cash (Current Equity − Deployed Capital) so every column adds up cleanly. Raw Kite tradable cash is shown below for LIVE.'),
     row('Deployed Capital',c=>mcFmtRs(c.deployedValue)),
     row('Total Net P&L',c=>`<strong style="color:${mcPnlColor(c.totalNet)}">${mcFmtRs(c.totalNet,true)} (${mcFmtPct(c.returnPct,true)})</strong>`,'Total mark-to-market change since comparison baseline after realized charges.'),
     row('Return on Deployed',c=>{const dep=Number(c.deployedValue)||0,closedTurn=(Number(c.closedTrades)||0)*(Number(c.avgClosedTradeSize)||0),base=closedTurn+dep;if(!(base>0))return '<span class="mc-muted">—</span>';const pct=(Number(c.totalNet||0)/base)*100;const lbl=base>=1e5?`on ₹${(base/1e5).toFixed(2)}L deployed`:`on ${mcFmtRs(base)} deployed`;return `<strong style="color:${mcPnlColor(pct)}">${mcFmtPct(pct,true)}</strong><span class="mc-subline">${lbl}</span>`;},'Total Net P&L divided by cumulative capital deployed across all closed and open trades since baseline — prevents distortion when open positions shrink or switch between Paper and LIVE.'),
@@ -17442,7 +17442,7 @@ function renderModelComparison(){
     row('Win Rate',c=>c.winRatePct!=null?`${Number(c.winRatePct).toFixed(1)}%`:'—'),
     row('Profit Factor',c=>c.profitFactor==='INF'?'∞':(c.profitFactor!=null?Number(c.profitFactor).toFixed(2):'—')),
     row('Expectancy / Trade',c=>c.expectancy!=null?`<span style="color:${mcPnlColor(c.expectancy)}">${mcFmtRs(c.expectancy,true)}</span>`:'—'),
-    row('Max Drawdown',c=>`<span style="color:${c.maxDrawdownPct>0?'var(--red)':'var(--t2)'}">-${Number(c.maxDrawdownPct||0).toFixed(2)}%</span>`),
+    row('Max Drawdown',c=>{const dd=Number(c.maxDrawdownPct||0);return `<span style="color:${dd>0?'var(--red)':'var(--t2)'}">${dd>0?'-'+dd.toFixed(2)+'%':'0.00%'}</span>`;}),
     row('Total Charges',c=>mcFmtRs(c.totalCharges)),
     row('Last Closed Trade',c=>c.lastTrade?`${escHtml(c.lastTrade.sym)} <span style="color:${mcPnlColor(c.lastTrade.net)}">${mcFmtRs(c.lastTrade.net,true)}</span>`:'<span class="mc-muted">—</span>'),
   ].join('');

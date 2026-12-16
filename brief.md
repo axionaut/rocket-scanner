@@ -1,10 +1,11 @@
-# Active Task: Deployed v1948 / Operational
+# Active Task: Deployed v1949 / Operational
 
-Rocket Scanner v1948 deployed at 2026-12-16 13:31 IST. System operational and in sync with origin/master.
+Rocket Scanner v1949 deployed at 2026-12-16 15:35 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1949:** Meeting #51: Fix all 7 Compare/Open-Positions/Router accounting & ping-pong bugs
 - **v1948:** Meeting #49: Pure Northstar, Blank-Slate Charter, Max-10 Arena with 20-trade elimination & unwind guard
 - **v1947:** Fix RegimeTable7 Raw Leader contradicting router winner (never crown negative loser Book Micro over #1 winner)
 - **v1946:** Fix P0 PAPER->LIVE->PAPER ping-pong and blank EMA10 column by scoring regime-router strictly on realized closed trades (not vanishing paper open MTM)
