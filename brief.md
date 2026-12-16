@@ -1,10 +1,11 @@
-# Active Task: Deployed v1935 / Operational
+# Active Task: Deployed v1936 / Operational
 
-Rocket Scanner v1935 deployed at 2026-12-16 10:46 IST. System operational and in sync with origin/master.
+Rocket Scanner v1936 deployed at 2026-12-16 11:04 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1936:** Meeting #42: Add UPTREND_RS_PULLBACK_V1 (6th Arena challenger) + 60s Arena Status & BUY/SELL console logs + full EX2_SWING LIVE exit parity
 - **v1935:** Hotfix P0 istStamp ReferenceError in publishDirectMlModel + stop 15s Auto-Regime flip-flop by bypassing dwell only on Bear-Break transition
 - **v1934:** Add hardened MVWAP_MOM_20D (continuous Welford-EWMA MVWAP H=20 z>=+2.0) to Local Paper Arena + fix P0 mrmr_daily_cache descending sort & P1 partial-fill/maxSlot bugs
 - **v1933:** Boardroom #40 Blue-Red sign-off: 7-Regime Transition Router & Ledger, P0 Park-Restore fix, LocalPaperArena parity + VOL_SQUEEZE_BREAK_20D & LOW_BETA_MOM_STAIR
