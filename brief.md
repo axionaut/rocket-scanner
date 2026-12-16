@@ -1,10 +1,11 @@
-# Active Task: Deployed v1928 / Operational
+# Active Task: Deployed v1929 / Operational
 
-Rocket Scanner v1928 deployed at 2026-12-16 09:03 IST. System operational and in sync with origin/master.
+Rocket Scanner v1929 deployed at 2026-12-16 09:30 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1929:** Pure real-time #1 winner routing across all 7 Compare models (remove 1-model whitelist & sample locks)
 - **v1928:** Fix P0 ReferenceError (m.id) in updatePaperStops for BOOK_MICRO_V1
 - **v1927:** Real-time Auto-Regime model switching (remove 09:16-14:30 block + immediate disqualified-model switch)
 - **v1926:** EXP-100 E3 5m climax blow-off 0.50% trail lock (Stage-2 Purple-Team approved)
