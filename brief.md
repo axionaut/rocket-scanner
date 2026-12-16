@@ -1,10 +1,11 @@
-# Active Task: Deployed v1941 / Operational
+# Active Task: Deployed v1942 / Operational
 
-Rocket Scanner v1941 deployed at 2026-12-16 11:54 IST. System operational and in sync with origin/master.
+Rocket Scanner v1942 deployed at 2026-12-16 12:19 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1942:** Meeting #48: Add ROCKET_DNA_COIL_CMF_V2 (#12, 218-Ind Rocket DNA +Rs6,088 PF 1.73, 1.47% DD, +Rs12.3K RevSprd) to Local Shadow Arena
 - **v1941:** Meeting #46: Add BREAKOUT_CHANDELIER_ANTICLIMAX (#11, PF 8.90, 0.78% DD, native inverse-ATR + Chandelier) to Local Shadow Arena + codify Per-Model Native Rules & Top-Gainer Miss-Audit in CHARTER
 - **v1940:** Ratchet arms at BE + Rs 200 (instead of +1.5%) and steps floor up every +0.25% across LIVE, Paper, and UI
 - **v1939:** Remove 10-minute Auto-Regime dwell for immediate real-time model switching + require dec.ready on startup
