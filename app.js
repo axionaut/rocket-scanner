@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-16 18:49 IST'; // release build date (IST)
-const APP_VERSION=1951;
+const BUILD_TS='2026-12-16 20:39 IST'; // release build date (IST)
+const APP_VERSION=1952;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17323,7 +17323,15 @@ function renderRegimeTelemetryPanel(cols){
     const isActive=dec?.regime===row7.id;
     const cells=modelIds.map(id=>{
       const m=row7.models?.[id];
-      if(!m||!m.days)return '<td class="mc-muted">—</td>';
+      if(!m||!m.days){
+        if(m&&m.btTrades>0&&m.btProxy!=='live_only'){
+          const tag=m.btProxy==='daily_proxy'?'BT~':'BT';
+          const uNote=m.btUnderSampled?` · UNDER_SAMPLED (N=${m.btTrades}<20)`:'';
+          const tip=`Display-only empirical backtest prior (${tag}, PRIOR_WEIGHT=0, does not affect live routing) · ${mcFmtPct(m.btEqRet,true)}/tr · Total ${mcFmtRs(m.btSumNet,true)} across ${m.btTrades} trades${uNote}`;
+          return `<td style="opacity:.68" title="${escHtml(tip)}"><span style="color:${mcPnlColor(m.btEqRet??m.btAvgNet)};font-weight:600">${m.btEqRet!=null?mcFmtPct(m.btEqRet,true):mcFmtRs(m.btAvgNet,true)}</span><span class="mc-subline">${tag} · ${mcFmtRs(m.btSumNet,true)} (${m.btTrades}tr)</span></td>`;
+        }
+        return '<td class="mc-muted">—</td>';
+      }
       return `<td><span style="color:${mcPnlColor(m.eqRet??m.avgNet)};font-weight:700">${m.eqRet!=null?mcFmtPct(m.eqRet,true):mcFmtRs(m.avgNet,true)}</span><span class="mc-subline">${mcFmtRs(m.sumNet,true)} (${m.trades}tr)</span></td>`;
     });
     const winTxt=row7.leader?`<span style="color:var(--green);font-weight:700">${escHtml(shortOf(row7.leader))}</span>`:'<span class="mc-muted">—</span>';

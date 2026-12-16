@@ -1,10 +1,11 @@
-# Active Task: Deployed v1951 / Operational
+# Active Task: Deployed v1952 / Operational
 
-Rocket Scanner v1951 deployed at 2026-12-16 18:49 IST. System operational and in sync with origin/master.
+Rocket Scanner v1952 deployed at 2026-12-16 20:39 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1952:** Meeting #60: Display-only empirical BT/BT~ priors in 7-Regime Ledger (PRIOR_WEIGHT=0 untouched)
 - **v1951:** Meeting #59: Hardened v1951 tomorrow-ready release (rs-tradebook-quant 9th specialist, empirical slippage Charter, QA 59-meeting gate)
 - **v1950:** Meeting #52: Exact p.lots[].fee Compare conservation & stale UI label cleanup
 - **v1949:** Meeting #51: Fix all 7 Compare/Open-Positions/Router accounting & ping-pong bugs
