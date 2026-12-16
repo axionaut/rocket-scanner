@@ -1,10 +1,11 @@
-# Active Task: Deployed v1933 / Operational
+# Active Task: Deployed v1934 / Operational
 
-Rocket Scanner v1933 deployed at 2026-12-16 10:27 IST. System operational and in sync with origin/master.
+Rocket Scanner v1934 deployed at 2026-12-16 10:41 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1934:** Add hardened MVWAP_MOM_20D (continuous Welford-EWMA MVWAP H=20 z>=+2.0) to Local Paper Arena + fix P0 mrmr_daily_cache descending sort & P1 partial-fill/maxSlot bugs
 - **v1933:** Boardroom #40 Blue-Red sign-off: 7-Regime Transition Router & Ledger, P0 Park-Restore fix, LocalPaperArena parity + VOL_SQUEEZE_BREAK_20D & LOW_BETA_MOM_STAIR
 - **v1932:** Add Stage-3 Local Shadow Paper Arena (/api/local-arena) running MOM_ROT_K3_FAST & CALMAR_TREND_20D live on Kite ticks
 - **v1931:** Replace last bleeding GBT model (GBT_CHOP_DOWN_V1) with 1m Shootout #2 winner UPTREND_DIP_EMA10 (+Rs1,072/d, 1.58% DD)
