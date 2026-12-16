@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-16 20:39 IST'; // release build date (IST)
-const APP_VERSION=1952;
+const BUILD_TS='2026-12-16 20:50 IST'; // release build date (IST)
+const APP_VERSION=1953;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17334,7 +17334,7 @@ function renderRegimeTelemetryPanel(cols){
       }
       return `<td><span style="color:${mcPnlColor(m.eqRet??m.avgNet)};font-weight:700">${m.eqRet!=null?mcFmtPct(m.eqRet,true):mcFmtRs(m.avgNet,true)}</span><span class="mc-subline">${mcFmtRs(m.sumNet,true)} (${m.trades}tr)</span></td>`;
     });
-    const winTxt=row7.leader?`<span style="color:var(--green);font-weight:700">${escHtml(shortOf(row7.leader))}</span>`:'<span class="mc-muted">—</span>';
+    const winTxt=row7.leader?(row7.leaderSource==='bt'?`<span style="color:var(--green);font-weight:700;opacity:.75" title="Empirical BT fallback leader (0 live entries for winner in this regime)">${escHtml(shortOf(row7.leader))}</span><span class="mc-subline">BT</span>`:`<span style="color:var(--green);font-weight:700">${escHtml(shortOf(row7.leader))}</span>`):'<span class="mc-muted">—</span>';
     return `<tr${isActive?' style="background:rgba(16,185,129,.08)"':''}><td><b>${escHtml(row7.label)}</b>${isActive?' <span style="color:var(--green);font-size:10px;font-weight:700">● NOW</span>':''}</td><td><b>${row7.days}</b><span class="mc-subline">${row7.totalEntries} entries</span></td>${cells.join('')}<td>${winTxt}</td></tr>`;
   }).join(''):buckets.map(bk=>{
     if(!bk.days.length){
