@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-16 15:35 IST'; // release build date (IST)
-const APP_VERSION=1949;
+const BUILD_TS='2026-12-16 15:49 IST'; // release build date (IST)
+const APP_VERSION=1950;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8391,7 +8391,7 @@ function renderGoalModalBody(){
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin-bottom:14px">
     ${goalTile('Need Today (Monthly)',ms.monthlyGoal>0?(ms.remRs<=0?'✓ Met':fmtINR(ms.needTodayMonthly)+'/d'):'—',ms.remRs<=0?'var(--green)':'var(--amber)',ms.monthlyGoal>0?`${fmtINR(ms.remRs)} left ÷ ${ms.remTd} td (${ms.ym}) · MTD ${fmtSignedINR(ms.mtdNet)}`:'Sync sheet to load','Remaining monthly income needed (Sheet monthly target minus MTD realized net) divided by actual remaining NSE trading days this month using NSE Holidays.csv.')}
     ${goalTile('Need Today (Month + Debt-Free)',combRsDay!=null?fmtINR(combRsDay)+'/d':'—','var(--green)',combRate!=null?`+${(combRate*100).toFixed(2)}%/d on ₹${goalFmtRs(basis)} · Debt ${fmtINR(g.target)}`:'Load Holdings/Cash to value book','Daily net profit required today to cover both your monthly withdrawal AND clear all liabilities by your target date.')}
-    ${goalTile('Capital Needed (Monthly)',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +0.30%/d (v1856 causal pace)${liveRsDay!=null?' · 30d live '+fmtSignedINR(liveRsDay)+'/d':''}`,'Capital needed to meet your monthly income target at the validated +0.30%/day v1856 Hard SL + Wide Runner causal pace (~6%/mo).')}
+    ${goalTile('Capital Needed (Monthly)',reqCapAtV2>0?'₹'+(reqCapAtV2/1e5).toFixed(1)+'L':'—','var(--blue)',`At +0.30%/d (baseline causal pace)${liveRsDay!=null?' · 30d live '+fmtSignedINR(liveRsDay)+'/d':''}`,'Capital needed to meet your monthly income target at the baseline +0.30%/day causal pace (~6%/mo).')}
   </div>`;
   body.innerHTML=banner+buildGoalPopoverContent();
 }
@@ -17423,7 +17423,7 @@ function renderModelComparison(){
   const row=(label,fn,title='')=>`<tr${title?` title="${escHtml(title)}"`:''}><td>${escHtml(label)}</td>${cols.map(c=>`<td class="${c.isLive?'mc-col-live':''}">${fn(c)}</td>`).join('')}</tr>`;
   const sep=label=>`<tr class="mc-sep"><td colspan="${cols.length+1}">${escHtml(label)}</td></tr>`;
   const rowsHtml=[
-    row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':c.livePaused?'<span style="color:var(--amber);font-weight:700">Paper (Live Auto OFF)</span>':'<span style="color:var(--t2)">Paper Account</span>','When Auto-Buy & Auto-Sell are ON, the selected Active Strategy mirrors real Kite execution; when either is OFF, all 7 models run in Paper mode.'),
+    row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':c.livePaused?'<span style="color:var(--amber);font-weight:700">Paper (Live Auto OFF)</span>':'<span style="color:var(--t2)">Paper Account</span>','When Auto-Buy & Auto-Sell are ON, the selected Active Strategy mirrors real Kite execution; when either is OFF, all models run in Paper mode.'),
     row('Signal Engine',c=>{const liveGo=c.isLive&&ALL.length?ALL.filter(isStockEligible).length:null;const base=c.signalStatus||(liveGo!=null?(liveGo>0?`${liveGo} ready`:'0 ready'):'—');const lbl=c.isLive&&liveGo!=null&&liveGo>0?`${base} · ${liveGo} funded`:base;const ok=Boolean(c.signalReady||(liveGo!=null&&liveGo>0));return `<span style="color:${ok?'var(--green)':'var(--t2)'}" title="${escHtml(c.signalStatus||'')}">${escHtml(lbl)}</span>`;},'Executable GO signals passing all hard filters, price-band, and liquidity/allocation caps.'),
     sep('Capital & Return'),
     row('Starting Capital',c=>mcFmtRs(c.startingCapital),'Equal capital baseline captured from live equity (cash + holdings) at start.'),
