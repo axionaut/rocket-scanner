@@ -1,10 +1,11 @@
-# Active Task: Deployed v1939 / Operational
+# Active Task: Deployed v1940 / Operational
 
-Rocket Scanner v1939 deployed at 2026-12-16 11:45 IST. System operational and in sync with origin/master.
+Rocket Scanner v1940 deployed at 2026-12-16 11:50 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1940:** Ratchet arms at BE + Rs 200 (instead of +1.5%) and steps floor up every +0.25% across LIVE, Paper, and UI
 - **v1939:** Remove 10-minute Auto-Regime dwell for immediate real-time model switching + require dec.ready on startup
 - **v1938:** Meeting #45: Add SMA20_RECLAIM_2HL (#9, +Rs9,143 PF 1.54) & QUIET_GRIND_20D_V2 (#10, +Rs36.3K RevSprd) to Local Shadow Arena (10 live challengers)
 - **v1937:** Meeting #44: Add EXP_PB_HIGH20 (8/9 plateau) & RSI3_SNAP_15 (orthogonal max_r=0.002) as 7th & 8th Local Shadow Arena challengers
