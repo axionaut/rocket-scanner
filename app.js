@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-16 12:41 IST'; // release build date (IST)
-const APP_VERSION=1946;
+const BUILD_TS='2026-12-16 12:47 IST'; // release build date (IST)
+const APP_VERSION=1947;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17388,7 +17388,7 @@ function renderRegimeTelemetryPanel(cols){
 
   return `<div class="mc-card" style="margin-top:14px">`
     +`<h3><span>📊 7-Regime Entry Attribution Ledger (Parallel Multi-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked${firstDay?` (since ${escHtml(firstDay)})`:''} · ${rows.length} checkpoints · Real-Time Entry-Regime #1 Winner</span></h3>`
-    +`<div class="mc-sub" style="margin:-4px 0 10px">Entry-Regime P&amp;L across all 7 transition regimes (each trade's realized + open P&amp;L is credited to the regime in which the model bought it). When Auto-Regime is ON, new entries route in real time to the #1 winner across all 7 models (open positions are never force-sold).</div>`
+    +`<div class="mc-sub" style="margin:-4px 0 10px">Entry-Regime P&amp;L across all 7 transition regimes (each trade's realized P&amp;L is credited to the regime in which the model bought it). When Auto-Regime is ON, new entries route in real time to the #1 winner across all active models (open positions are never force-sold).</div>`
     +rtrBar
     +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Raw Leader</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
     +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>NIFTY</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
