@@ -1,10 +1,11 @@
-# Active Task: Deployed v1930 / Operational
+# Active Task: Deployed v1931 / Operational
 
-Rocket Scanner v1930 deployed at 2026-12-16 09:57 IST. System operational and in sync with origin/master.
+Rocket Scanner v1931 deployed at 2026-12-16 10:02 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1931:** Replace last bleeding GBT model (GBT_CHOP_DOWN_V1) with 1m Shootout #2 winner UPTREND_DIP_EMA10 (+Rs1,072/d, 1.58% DD)
 - **v1930:** Entry-Regime P&L attribution fix + replace GBT Full/AllReg losers with 1m winners MOM_ROT_15D & SEC_ROT_LEADER
 - **v1929:** Pure real-time #1 winner routing across all 7 Compare models (remove 1-model whitelist & sample locks)
 - **v1928:** Fix P0 ReferenceError (m.id) in updatePaperStops for BOOK_MICRO_V1
