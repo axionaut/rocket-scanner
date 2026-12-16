@@ -1,10 +1,11 @@
-# Active Task: Deployed v1944 / Operational
+# Active Task: Deployed v1945 / Operational
 
-Rocket Scanner v1944 deployed at 2026-12-16 12:36 IST. System operational and in sync with origin/master.
+Rocket Scanner v1945 deployed at 2026-12-16 12:37 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1945:** Hotfix P0 excludeSet.has TypeError in ROCKET_DNA_218_V1 & MVWAP_MOM_20D + add live observe({exclude}) QA smoke test
 - **v1944:** Fix P0 phantom switchLiquidationNet realized P&L lie on Compare + fire rs-qa-ops & replace with rs-qa-auditor-v2 + enforce 0-closed-trades=Rs0-realized QA invariant
 - **v1943:** Add ROCKET_DNA_218_V1 and MVWAP_MOM_20D directly to Compare tab (9 live Compare models, no 7-model cap)
 - **v1942:** Meeting #48: Add ROCKET_DNA_COIL_CMF_V2 (#12, 218-Ind Rocket DNA +Rs6,088 PF 1.73, 1.47% DD, +Rs12.3K RevSprd) to Local Shadow Arena
