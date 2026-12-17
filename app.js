@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 15:19 IST'; // release build date (IST)
-const APP_VERSION=1976;
+const BUILD_TS='2026-12-17 15:58 IST'; // release build date (IST)
+const APP_VERSION=1977;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5160,7 +5160,7 @@ function btstScoreAOf(sym){
   if(r.scoresA.size){const v=r.scoresA.get(normSym(sym));return Number.isFinite(v)?v:null;}
   return r.model==='A'?btstScoreOf(sym):null;
 }
-const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',ROCKET_DNA_218_V1:'Rocket DNA 218-Ind v1 (1Y Top-20 Day-1)',MVWAP_MOM_20D:'MVWAP Continuous 20D v1 (Welford-EWMA)',UPTREND_DIP_EMA10:'Uptrend EMA10 Dip v1 (Stage-2 Pullback)',MOM_ROT_15D:'Mom-Rot 15D v1 (Skip3 20/60 K=5)',SEC_ROT_LEADER:'Sector-Rot Leader Pullback v1',BOOK_MICRO_V1:'Order-Book Fair & Micro-Price v1 (L5)',ROCKET_2STAGE_RB55:'Rocket 2-Stage v1 (VaR RB5.5 Max3L)',ROCKET_2STAGE_RB35:'Rocket 2-Stage v1 (VaR RB3.5 Max3L)',GBT_NET_PNL_V1:'GBT Net-PnL v1 (AllReg Half) [Retired]',GBT_CHOP_DOWN_V1:'GBT Chop+Down v1 [Retired]',GBT_FULL_V1:'GBT Full-Ticket v1 [Retired]',GBT_ALLREG_FULL_V1:'GBT AllReg Full v1 [Retired]',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP [Retired]',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener [Retired DD>4.5%]',WAVE3_1M:'Continuous Tight Base BO [Retired DD>4.5%]',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot [Retired]',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR [Retired DD>4.5%]',A:'Original'};
+const BTST_MODEL_NAMES={ENS:'Ensemble',PATH:'PATH',CUM:'Cumulative Change',ROCKET_DNA_218_V1:'Rocket DNA 218-Ind v1 (1Y Top-20 Day-1)',MVWAP_MOM_20D:'MVWAP Continuous 20D v1 (Welford-EWMA)',UPTREND_DIP_EMA10:'Uptrend EMA10 Dip v1 (Stage-2 Pullback)',MOM_ROT_15D:'Mom-Rot 15D v1 (Skip3 20/60 K=5)',SEC_ROT_LEADER:'Sector-Rot Leader Pullback v1',VOL_SQUEEZE_BREAK_20D:'Vol-Squeeze 10D Break (20D High)',CALMAR_TREND_20D:'Calmar Trend 20D (Arena)',MOM_ROT_K3_FAST:'Mom-Rot K3 Fast (Arena)',RSI3_SNAP_15:'RSI3 Snap 15 (Arena)',LOW_BETA_MOM_STAIR:'Low-Beta Mom Stair (Arena)',BREAKOUT_CHANDELIER_ANTICLIMAX:'Breakout Chandelier (Arena)',EXP_PB_HIGH20:'Exp PB High20 (Arena)',SMA20_RECLAIM_2HL:'SMA20 Reclaim 2HL (Arena)',UPTREND_RS_PULLBACK_V1:'Uptrend RS Pullback (Arena)',ROCKET_DNA_COIL_CMF_V2:'Rocket DNA Coil CMF v2 (Arena)',BOOK_MICRO_V1:'Order-Book Fair & Micro-Price v1 (L5)',ROCKET_2STAGE_RB55:'Rocket 2-Stage v1 (VaR RB5.5 Max3L)',ROCKET_2STAGE_RB35:'Rocket 2-Stage v1 (VaR RB3.5 Max3L)',GBT_NET_PNL_V1:'GBT Net-PnL v1 (AllReg Half) [Retired]',GBT_CHOP_DOWN_V1:'GBT Chop+Down v1 [Retired]',GBT_FULL_V1:'GBT Full-Ticket v1 [Retired]',GBT_ALLREG_FULL_V1:'GBT AllReg Full v1 [Retired]',FO_RSI2_VWAP:'F&O RSI(2) Pullback + VWAP [Retired]',AVWAP_CROSS:'VWAP / T-2 AVWAP Cross (5m) [Retired]',TV_SCREENER:'MTF Ratings Screener [Retired DD>4.5%]',WAVE3_1M:'Continuous Tight Base BO [Retired DD>4.5%]',WAVE3_1SLOT:'Continuous Tight Base BO 1-Slot [Retired]',MARKOV_3PCT:'Markov · mRMR · Ensemble',MRMR:'Original mRMR [Retired DD>4.5%]',A:'Original'};
 function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // Model switch (index.html #fModel). The helper stores the choice and passes it to every engine run;
 // the other model keeps scoring as a shadow for the day-end review. Applies from the next run.
@@ -5170,7 +5170,7 @@ function btstModelName(m){return BTST_MODEL_NAMES[m]||m||'Original';}
 // localStorage now paints the owner's last known choice synchronously; the helper still wins on reply.
 const MODEL_STORE='rocket-btst-model-v1';
 // 21 Oct 2026 (owner): Peak removed completely; Ensemble is the only model (the Model dropdown is gone).
-const SELECTABLE_MODELS=['ROCKET_2STAGE_RB35','ROCKET_2STAGE_RB55','MARKOV_3PCT','BOOK_MICRO_V1','MOM_ROT_15D','SEC_ROT_LEADER','UPTREND_DIP_EMA10','ROCKET_DNA_218_V1','MVWAP_MOM_20D'];
+const SELECTABLE_MODELS=['ROCKET_2STAGE_RB35','ROCKET_2STAGE_RB55','MARKOV_3PCT','VOL_SQUEEZE_BREAK_20D','MOM_ROT_15D','SEC_ROT_LEADER','UPTREND_DIP_EMA10','ROCKET_DNA_218_V1','MVWAP_MOM_20D'];
 function savedModelChoice(){
   try{const v=localStorage.getItem(MODEL_STORE);return SELECTABLE_MODELS.includes(v)?v:null;}catch(e){return null;}
 }
@@ -5765,7 +5765,7 @@ function _getRowActionStateUncached(s, ignoreMarketClosed=false){
       stopLossPct:0
     };
   }
-  if(['ROCKET_DNA_218_V1','MVWAP_MOM_20D','UPTREND_DIP_EMA10','MOM_ROT_15D','SEC_ROT_LEADER','BOOK_MICRO_V1','ROCKET_2STAGE_RB55','ROCKET_2STAGE_RB35','GBT_ALLREG_FULL_V1','GBT_FULL_V1','GBT_CHOP_DOWN_V1','GBT_NET_PNL_V1'].includes(floorModel())){
+  if(SELECTABLE_MODELS.includes(floorModel())||['ROCKET_DNA_218_V1','MVWAP_MOM_20D','UPTREND_DIP_EMA10','MOM_ROT_15D','SEC_ROT_LEADER','VOL_SQUEEZE_BREAK_20D','BOOK_MICRO_V1','ROCKET_2STAGE_RB55','ROCKET_2STAGE_RB35','GBT_ALLREG_FULL_V1','GBT_FULL_V1','GBT_CHOP_DOWN_V1','GBT_NET_PNL_V1'].includes(floorModel())){
     const model=floorModel(),sym=normSym(s.symbol),src=btstRanking()?.src;
     if(!src||src.activeModel!==model)return {state:'WAIT',reason:`Awaiting live ${btstModelName(model)} scan`};
     const pick=Array.isArray(src.picks)?src.picks.find(p=>normSym(p?.symbol)===sym):null;
@@ -8731,7 +8731,7 @@ async function loadKiteGtts(){
   const j=await readHelperResponse('/api/kite/gtt',{timeout:8000}).catch(()=>null);
   if(!j||!j.ok||!Array.isArray(j.gtts)) return;
   const bySym=new Map();
-  for(const g of j.gtts){if(g.loss)continue;const k=normSym(g.sym);if(!bySym.has(k))bySym.set(k,[]);bySym.get(k).push({id:Number(g.id),trigger:Number(g.trigger),price:Number(g.price),qty:Number(g.qty)});}
+  for(const g of j.gtts){const k=normSym(g.sym);if(!bySym.has(k))bySym.set(k,[]);bySym.get(k).push({id:Number(g.id),trigger:Number(g.trigger),price:Number(g.price),qty:Number(g.qty),loss:Boolean(g.loss)});}
   KITE_GTTS={bySym,at:Date.now()};
 }
 function kiteGttsFor(sym){
@@ -8826,7 +8826,7 @@ async function loadProfitLockStatus(){
   if(j.ruleReplay)acceptRuleReplay(j.ruleReplay);
   const bySym=new Map();
   for(const p of j.positions){if(p&&p.sym)bySym.set(normSym(p.sym),p);}
-  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},optionChain:j.optionChain||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
   if(j.financialGoal)applyFinancialGoal(j.financialGoal);
   const funding=document.getElementById('fLossFunding');if(funding&&!lossFundingDirty&&document.activeElement!==funding&&Number.isFinite(j.lossBudget?.fundingShare))funding.value=+(j.lossBudget.fundingShare*100).toFixed(2);
   const ob=j.openingBasis&&typeof j.openingBasis==='object'?j.openingBasis:{},day=j.openingBasisDay||null,next={};
@@ -10430,11 +10430,21 @@ function buildOpenPositionsPanel(query=''){
     {key:'daysHeld',label:'Held',align:'right',fmt:daysFmt,clrFn:()=>'var(--t1)'},
     {key:'targetPrice',label:'Target ₹',align:'right',
       fmt:(v,row)=>{
+        const plk=PROFIT_LOCK_STATUS?.bySym?.get(normSym(row.sym))||null;
         const gtts=kiteGttsFor(row.sym);
         if(gtts&&gtts.length){
           const covered=gtts.reduce((t,g)=>t+g.qty,0);
-          return gtts.slice().sort((a,b)=>b.qty-a.qty).map(g=>`<div title="${escHtml('Active Kite GTT: sell '+g.qty+' at '+fmtINR(g.trigger)+(row.avg>0?' ('+(g.trigger/row.avg*100-100).toFixed(2)+'% above average cost)':''))}">${fmtINR(g.trigger)}<span style="font-size:11px;color:var(--t3)">×${g.qty}</span></div>`).join('')
+          return gtts.slice().sort((a,b)=>b.qty-a.qty).map(g=>{
+            const isSl=Boolean(g.loss||(row.avg>0&&g.trigger<row.avg));
+            const clr=isSl?'var(--red)':'var(--green)';
+            const lbl=isSl?'SL ':'';
+            const pctStr=row.avg>0?` (${(g.trigger/row.avg*100-100)>=0?'+':''}${(g.trigger/row.avg*100-100).toFixed(2)}% vs avg)`:'';
+            return `<div style="color:${clr}" title="${escHtml((isSl?'Active Hard SL GTT: sell ':'Active Profit GTT: sell ')+g.qty+' at '+fmtINR(g.trigger)+pctStr)}">${lbl}${fmtINR(g.trigger)}<span style="font-size:11px;color:var(--t3)">×${g.qty}</span></div>`;
+          }).join('')
             +(covered<row.qty?`<div style="font-size:11px;color:var(--amber)" title="Shares held with no active GTT">${row.qty-covered} without GTT</div>`:'');
+        }
+        if(plk?.bracket?.atr?.mode==='AWAIT_RECOVERY'){
+          return `<span style="font-size:11px;font-weight:700;color:var(--amber)" title="${escHtml(plk.protectionPending||'Wide Runner awaiting recovery above BE + Rs 75..300; no below-BE SL')}">AWAIT RECOVERY</span>`;
         }
         if(v==null) return '<span style="color:var(--t3)">—</span>';
         return fmtINR(v)+`<span style="font-size:11px;color:var(--t3)">×${row.qty??''}</span>`
@@ -10524,7 +10534,10 @@ function buildOpenPositionsPanel(query=''){
         const evHtml=evs.length?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(239,68,68,.22);color:var(--red);border:1px solid rgba(239,68,68,.45);font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(evs.map(e=>`${e.dt} · ${e.label}: ${e.desc}${e.summary?' — '+e.summary:''}`).join('\n'))}">⚠ EVENT RISK · ${escHtml(evs[0].label)}</span></div>`:'';
         const lu=(PROFIT_LOCK_STATUS?.legacyUnwind?.ranked||[]).find(x=>normSym(x.sym)===normSym(row.sym));
         const luHtml=lu?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:${lu.status==='READY'?'rgba(16,185,129,.22)':'rgba(245,158,11,.18)'};color:${lu.status==='READY'?'var(--green)':'var(--amber)'};border:1px solid ${lu.status==='READY'?'rgba(16,185,129,.45)':'rgba(245,158,11,.4)'};font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(`EXP-028 Profit-Funded Legacy Unwind #${lu.rank} (CLE ₹${lu.cle}/₹1): ${lu.why}`)}">UNWIND #${lu.rank} · CLE ₹${Math.round(lu.cle)}/₹1</span></div>`:'';
-        return `<div title="${escHtml(tipLines)}" style="white-space:nowrap"><span style="display:inline-block;padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-size:10px;font-weight:800;letter-spacing:.03em">${escHtml(o.label)}</span><div style="font-size:10px;color:var(--t3);font-weight:500;margin-top:2px">${escHtml(o.sub||'')}</div>${evHtml}${luHtml}</div>`;
+        const oc=PROFIT_LOCK_STATUS?.optionChain?.[normSym(row.sym)]||null;
+        const fcw=Boolean(oc?.callWall?.freshWriting);
+        const ocHtml=oc?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:${fcw?'rgba(239,68,68,.18)':'rgba(59,130,246,.16)'};color:${fcw?'var(--red)':'var(--blue)'};border:1px solid ${fcw?'rgba(239,68,68,.4)':'rgba(59,130,246,.35)'};font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(oc.badge||'Live NSE Option Chain')}">OPT \u00b7 ${oc.callWall?`CW \u20b9${oc.callWall.strike} (+${oc.callWall.distPct}%)`:'F&O'}${oc.pcr!=null?` \u00b7 PCR ${oc.pcr}`:''}${fcw?' \u26a0':''}</span></div>`:'';
+        return `<div title="${escHtml(tipLines)}" style="white-space:nowrap"><span style="display:inline-block;padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-size:10px;font-weight:800;letter-spacing:.03em">${escHtml(o.label)}</span><div style="font-size:10px;color:var(--t3);font-weight:500;margin-top:2px">${escHtml(o.sub||'')}</div>${evHtml}${luHtml}${ocHtml}</div>`;
       },
       clrFn:()=>'var(--t1)'},
     {key:'dayPct',label:'Day %',align:'right',fmt:fPerf,clrFn:()=>'var(--t2)'},
@@ -17446,7 +17459,7 @@ function renderModelComparison(){
     return;
   }
   const order=(Array.isArray(d.modelOrder)&&d.modelOrder.length?d.modelOrder:SELECTABLE_MODELS).filter(id=>d.models[id]);
-  (function syncDynamicModelOptions(){const sel=document.getElementById('fModel');if(!sel)return;for(const id of order){if(!SELECTABLE_MODELS.includes(id))SELECTABLE_MODELS.push(id);if(![...sel.options].some(o=>o.value===id)){const opt=document.createElement('option');opt.value=id;opt.textContent=d.models[id]?.name||d.models[id]?.shortName||id;sel.appendChild(opt);}}})();
+  (function syncDynamicModelOptions(){const sel=document.getElementById('fModel');if(!sel)return;const cur=sel.value;for(const id of order){if(!SELECTABLE_MODELS.includes(id))SELECTABLE_MODELS.push(id);if(![...sel.options].some(o=>o.value===id)){const opt=document.createElement('option');opt.value=id;opt.textContent=d.models[id]?.name||d.models[id]?.shortName||id;sel.appendChild(opt);}}for(const opt of [...sel.options]){if(!order.includes(opt.value)&&opt.value!==cur)opt.remove();}for(let i=SELECTABLE_MODELS.length-1;i>=0;i--){if(!order.includes(SELECTABLE_MODELS[i])&&SELECTABLE_MODELS[i]!==cur)SELECTABLE_MODELS.splice(i,1);}})();
 
   const rt=_mcState.regime;
   const rtr=rt?.router||AUTO_REGIME_STATE;
