@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 14:28 IST'; // release build date (IST)
-const APP_VERSION=1973;
+const BUILD_TS='2026-12-17 14:38 IST'; // release build date (IST)
+const APP_VERSION=1974;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9512,7 +9512,7 @@ function renderStats(){
     cards.push(`<div class="st" title="Wave 1C Stock + Regime Dynamic SL (locked at entry, upward-only): SL = clamp(${kMult}×σ_stock, 0.28%, 4.50%) using prior-day Wilder ATR14/C; BE arming = clamp(${mMult}×σ_stock, 0.29%, 3.50%) + Dynamic Gain-Retention Ratchet (zero fixed % or rupee bounds).">
       <div class="st-l">Active Exit Rule</div>
       <div class="st-v" style="color:var(--cyan)">SL ${kMult}×σ <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
-      <div class="st-d">BE @ ${mMult}×σ (0.29% floor) · Per-Stock ATR × Regime</div></div>`);
+      <div class="st-d">BE @ ₹${activeBeRs} (0.29% floor) · Per-Stock ATR × Regime SL</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
     const booked = PERF_LATEST_SUMMARY;
