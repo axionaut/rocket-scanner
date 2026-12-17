@@ -1,10 +1,11 @@
-# Active Task: Deployed v1978 / Operational
+# Active Task: Deployed v1979 / Operational
 
-Rocket Scanner v1978 deployed at 2026-12-17 16:11 IST. System operational and in sync with origin/master.
+Rocket Scanner v1979 deployed at 2026-12-17 16:33 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1979:** Meeting #82 Wave 2 ARM3_REGIME_ECDF Dynamic Sizer (+37.3% Base/+98.5% Stress), 17-Symbol Split-Seam Repair & Guardrail #8 Hot-Reload BT Priors (QA + Purple Team signed off)
 - **v1978:** Meeting #81 Option-Chain Live BUY/SELL/Ratchet Integration & OPT_CHAIN_FLOW_RANK Arena Challenger (5/5 QA + Purple Team signed off; OPEN_WICK_GUARD causally rejected)
 - **v1977:** Meeting #80 Production Stabilization (4-Module QA + Purple Team signed off): RAM leak cap, startup reload spam fix, CROMPTON AWAIT_RECOVERY, dynamic VOL_SQUEEZE_BREAK_20D registry, Open Positions OPT/Hard-SL UI & watchdog fixes
 - **v1976:** Top-up cost/exit/attribution hardening (Module 2 + Module 3 QA signed off): baseBe/peak/monotonic hardSl reset, legacy wide runner guard, bracket-live true BE, matchedBuy dedupe, DIP_BUYS attribution guard
