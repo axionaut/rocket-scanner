@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 10:07 IST'; // release build date (IST)
-const APP_VERSION=1957;
+const BUILD_TS='2026-12-17 10:21 IST'; // release build date (IST)
+const APP_VERSION=1958;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9489,7 +9489,7 @@ function renderStats(){
     cards.push(`<div class="st" title="Regime-Adaptive Hard SL (locked at entry, upward-only): Broad Up -1.50%, Mixed/Chop -1.75%, Broad Down -2.50%. Regime-scaled BE lock (₹75 Pure Bear → ₹300 Pure Bull, min 0.29% CNC+DP floor) + +0.25% step ratchet + 1.50% trail @ +2.00%.">
       <div class="st-l">Active Exit Rule</div>
       <div class="st-v" style="color:var(--cyan)">SL -${activeSlPct}% <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
-      <div class="st-d">BE @ ₹75–₹300 (0.29% floor) · Step +0.25% · Pyramid +₹25K · 15m/1m @ +5%/+10%</div></div>`);
+      <div class="st-d">BE @ ₹75–₹300 (0.29% floor) · Dynamic Gain-Retention Ratchet (zero fixed steps)</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
     const booked = PERF_LATEST_SUMMARY;
@@ -11433,7 +11433,7 @@ function _renderMethodologyInner(){
     <div class="m-grid">
       <div class="m-card"><h4>Entry &amp; Universe</h4><p><b>Markov · mRMR · Ensemble:</b> Green prior week + &ge;2 red days (&ge;3% drop), signed mRMR weights (<code>mrmr-prior-close-return-v2</code>), Top-5 strictly positive Ensemble scores, live session VWAP reclaim (no 5m SMC veto, no 14:30 cutoff). Hard gates: <b>NSE EQ &ge;20% / No Band</b>, saved REG1 surveillance rules, and live liquidity/impact cap.</p></div>
       <div class="m-card"><h4>Dynamic Sizing (EXP-030)</h4><p>${escHtml(sizingTxt)}. Winner Pyramiding adds 1× in <code>RUNNER_TRAIL</code> (&ge;+2%) with Base-Anchored stop protection and immediate GTT resize.</p></div>
-      <div class="m-card"><h4>Exits, Ratchet &amp; Profit-Shield</h4><p><b>Regime Hard SL:</b> Broad Up &minus;1.50% / Chop &minus;1.75% / Broad Down &minus;2.50%. <b>Regime-Scaled BE Lock:</b> ₹75 (Pure Bear) → ₹300 (Pure Bull) with <b>0.29% CNC+DP floor</b> &amp; +0.25% step ratchet. <b>Runner Trail</b> 1.50% @ +2.00% (Stage-MTF 1.00% @ +5%, 0.60% @ +10%; EXP-100 5m climax 0.50%) + <b>Sub-Peak Rebound Ratchet (EXP-098)</b>. <b>GTT Cushion:</b> &ge; max(&minus;0.10%/&minus;0.25%/&minus;0.45%, 3 ticks), backed by <b>&minus;0.50% Profit-Shield</b> IOC.</p></div>
+      <div class="m-card"><h4>Exits, Ratchet &amp; Profit-Shield</h4><p><b>Regime Hard SL:</b> Broad Up &minus;1.50% / Chop &minus;1.75% / Broad Down &minus;2.50%. <b>Regime-Scaled BE Lock:</b> ₹75 (Pure Bear) → ₹300 (Pure Bull) with <b>0.29% CNC+DP floor</b>. <b>Dynamic Gain-Retention Ratchet (v1958):</b> Single parameter-free trail <code>max(min_gap, (G_cur / G_peak) × σ_t)</code> — breathes at each stock&apos;s own realized volatility while accelerating, tightens automatically to broker minimum as gain fades (upward-only GTT), backed by <b>&minus;0.50% Profit-Shield</b> IOC.</p></div>
       <div class="m-card"><h4>Legacy Unwind (EXP-028)</h4><p>${escHtml(luTxt)}. Ranked by Capital Liberation Efficiency (<code>valueFreed / realizedLoss</code>), strictly zero net principal loss, never touches active Hard-SL runners.</p></div>
     </div>
   </section>`;

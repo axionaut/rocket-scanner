@@ -1,10 +1,11 @@
-# Active Task: Deployed v1957 / Operational
+# Active Task: Deployed v1958 / Operational
 
-Rocket Scanner v1957 deployed at 2026-12-17 10:07 IST. System operational and in sync with origin/master.
+Rocket Scanner v1958 deployed at 2026-12-17 10:21 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1958:** Meeting #67: Simplify post-arm ratchet to single zero-magic DYN_GAIN_RET formula (retiring 5 stacked legacy layers)
 - **v1957:** Meeting #66: P0 protection hotfix v1957 - fix Profit-Shield needsReconcile self-deadlock & fast GTT re-arm on terminal CANCELLED/REJECTED orders
 - **v1956:** Meeting #65: Regime-scaled BE arming (Rs75-Rs300 w/ 0.29% CNC+DP floor), 7->3 slPctForRegime fix, 30m compact Arena console log & UI sync
 - **v1955:** Meeting #64 hotfix v1955: Stamp YYYY-MM-DD IST string for session in publishDirectMlModel (fix TICK_DAY Map bug)
