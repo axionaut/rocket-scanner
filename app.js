@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 11:39 IST'; // release build date (IST)
-const APP_VERSION=1960;
+const BUILD_TS='2026-12-17 11:49 IST'; // release build date (IST)
+const APP_VERSION=1961;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4984,6 +4984,15 @@ function startPageLiveStream(){
       PAGE_LIVE.metrics.messages++;PAGE_LIVE.metrics.characters+=event.data.length;PAGE_LIVE.metrics.lastDeliveryMs=delay;PAGE_LIVE.metrics.maxDeliveryMs=Math.max(delay,PAGE_LIVE.metrics.maxDeliveryMs);
       if(data.stream){PAGE_LIVE.streamEvidence=data.stream;acceptStreamEvidence(data.stream);}
       if(data.replay)acceptRuleReplay(data.replay);
+      if(data.regimeRouter&&typeof AUTO_REGIME_STATE!=='undefined'){
+        const prevDec=AUTO_REGIME_STATE?.lastDecision||null;
+        const nextDec=data.regimeRouter.lastDecision
+          ? {...(prevDec||{}), ...data.regimeRouter.lastDecision}
+          : prevDec;
+        AUTO_REGIME_STATE={...AUTO_REGIME_STATE, ...data.regimeRouter, lastDecision:nextDec};
+        try{renderAutoRegimeBtn();}catch(_){}
+        try{renderStats();}catch(_){}
+      }
       if(event.type==='replay')return;
       if(event.type==='changed'){
         if(data.versions?.portfolio){_helperPortfolioRev=Number(data.versions.portfolio);_seenPortfolioRev=_helperPortfolioRev;}
@@ -9461,19 +9470,22 @@ function renderStats(){
   const cards = [];
 
   if(mv.nse){
-    // Card 1: Market & Live Intraday Regime (combines >open regime + >prev close breadth cleanly)
+    // Card 1: Market & Live Intraday Regime (combines online P33/P67 >open regime + >prev close breadth cleanly)
     const bull = ALL.filter(s=>(s.priceChange||0)>0).length;
     const advPct = ALL.length ? Math.round((100*bull)/ALL.length) : null;
     const dec = (typeof AUTO_REGIME_STATE!=='undefined' && AUTO_REGIME_STATE?.lastDecision) || null;
-    const regClr = dec?.regime==='UP' ? 'var(--green)' : dec?.regime==='DOWN' ? 'var(--red)' : 'var(--amber)';
+    const baseRg = dec?.baseRegime || dec?.regime;
+    const regClr = baseRg==='UP' ? 'var(--green)' : baseRg==='DOWN' ? 'var(--red)' : 'var(--amber)';
     const sessLbl = isEquitySession(Date.now()) ? 'session open' : 'closed';
+    const pctileBadge = dec?.ready && dec.breadthPercentile!=null ? ` <span style="font-size:12px;color:var(--t2)">(P${Math.round(dec.breadthPercentile)})</span>` : '';
     const regVal = dec?.ready
-      ? `<span style="color:${regClr}">${escHtml(dec.short)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>`
+      ? `<span style="color:${regClr}">${escHtml(dec.short)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>${pctileBadge}`
       : (advPct!=null ? `${advPct}% <span style="font-size:13px;color:var(--t2)">advancing</span>` : 'Unavailable');
+    const tercStr = dec?.breadthP33!=null && dec?.breadthP67!=null ? ` · P33/P67 ${dec.breadthP33}/${dec.breadthP67}%` : '';
     const deltaStr = dec?.ready && dec.breadthDelta15m!=null ? ` · Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%` : '';
     const vwapStr = dec?.ready && dec.pctAboveVwap!=null ? ` · ${dec.pctAboveVwap}% &gt; VWAP` : '';
-    const regSub = `${advPct!=null?`${advPct}% &gt; prev close (${bull}/${ALL.length})`:''}${deltaStr}${vwapStr} · ${sessLbl}`;
-    cards.push(`<div class="st" title="Live intraday regime (% trading above today's 09:15 open) alongside advancing breadth (% above yesterday's close).">
+    const regSub = `${advPct!=null?`${advPct}% &gt; prev close (${bull}/${ALL.length})`:''}${tercStr}${deltaStr}${vwapStr} · ${sessLbl}`;
+    cards.push(`<div class="st" title="Live intraday regime (% trading above today's 09:15 open classified by continuous online 250-session P33/P67 terciles) alongside advancing breadth (% above yesterday's close).">
       <div class="st-l">Market &amp; Regime</div>
       <div class="st-v">${regVal}</div>
       <div class="st-d">${regSub}</div></div>`);
@@ -9491,7 +9503,7 @@ function renderStats(){
       <div class="st-d">Free cash <b style="color:var(--t1)">${fmtINR(capital)}</b>${heldCount>0?` · <span style="color:#f472b6">${heldCount} held</span>`:''}</div></div>`);
 
     // Card 3: Active Exit Engine (shows live regime-specific Hard SL right now!)
-    const activeSlPct = dec?.regime==='UP' ? '1.50' : dec?.regime==='DOWN' ? '2.50' : '1.75';
+    const activeSlPct = baseRg==='UP' ? '1.50' : baseRg==='DOWN' ? '2.50' : '1.75';
     const activeRegTag = dec?.ready ? dec.short : 'Default';
     cards.push(`<div class="st" title="Regime-Adaptive Hard SL (locked at entry, upward-only): Broad Up -1.50%, Mixed/Chop -1.75%, Broad Down -2.50%. Regime-scaled BE lock (₹75 Pure Bear → ₹300 Pure Bull, min 0.29% CNC+DP floor) + +0.25% step ratchet + 1.50% trail @ +2.00%.">
       <div class="st-l">Active Exit Rule</div>
@@ -17231,15 +17243,17 @@ function renderAutoRegimeBtn(){
   if(!btn)return;
   const on=Boolean(AUTO_REGIME_STATE?.enabled);
   const dec=AUTO_REGIME_STATE?.lastDecision;
-  const rg=dec?.ready?`${dec.short} (${dec.pctAboveOpen}%)`:'Pre-open';
+  const pctileStr=dec?.ready&&dec.breadthPercentile!=null?` P${Math.round(dec.breadthPercentile)}`:'';
+  const tercStr=dec?.breadthP33!=null&&dec?.breadthP67!=null?` · P33 ${dec.breadthP33}% / P67 ${dec.breadthP67}% (${dec.breadthTerciles?.n||250}d)`:'';
+  const rg=dec?.ready?`${dec.short} (${dec.pctAboveOpen}%${pctileStr})`:'Pre-open';
   const win=dec?.winner?btstModelName(dec.winner):'—';
-  btn.textContent=on?`🤖 Auto-Regime: ON${dec?.ready?' · '+dec.short:''}`:'🤖 Auto-Regime: OFF';
+  btn.textContent=on?`🤖 Auto-Regime: ON${dec?.ready?' · '+dec.short+pctileStr:''}`:'🤖 Auto-Regime: OFF';
   btn.style.borderColor=on?'rgba(16,185,129,.55)':'var(--border)';
   btn.style.color=on?'var(--green)':'var(--t2)';
   btn.style.background=on?'rgba(16,185,129,.12)':'var(--bg-card)';
   btn.title=on
-    ? `Auto-Regime Router ON (Verified OOS Whitelist + Clean Live P&L) · Live: ${rg} → ${win} (${dec?.totalBankedDays||0} banked sessions). Click to pause auto-switching.`
-    : `Auto-Regime Router OFF (manual model locked) · Live call: ${rg} → ${win}. Click to enable live intraday routing.`;
+    ? `Auto-Regime Router ON (Online P33/P67 Terciles + Clean Live P&L) · Live: ${rg}${tercStr} → ${win} (${dec?.totalBankedDays||0} banked sessions). Click to pause auto-switching.`
+    : `Auto-Regime Router OFF (manual model locked) · Live call: ${rg}${tercStr} → ${win}. Click to enable live intraday routing.`;
 }
 async function loadAutoRegimeStatus(){
   try{
@@ -17312,10 +17326,13 @@ function renderRegimeTelemetryPanel(cols){
   }
   const days=[...byDay.values()];
   const firstDay=days.length?days.map(d=>d.day).sort()[0]:null;
+  const dec=rtr?.lastDecision;
+  const p33=Number.isFinite(Number(dec?.breadthP33))?Number(dec.breadthP33):35.08;
+  const p67=Number.isFinite(Number(dec?.breadthP67))?Number(dec.breadthP67):46.13;
   const buckets=[
-    {id:'UP',label:'Broad Up (>60% > open)',test:b=>b!=null&&b>60,days:[]},
-    {id:'CHOP',label:'Mixed / Chop (40–60%)',test:b=>b!=null&&b>=40&&b<=60,days:[]},
-    {id:'DOWN',label:'Broad Down (<40% > open)',test:b=>b!=null&&b<40,days:[]},
+    {id:'UP',label:`Broad Up (≥${p67}% P67)`,test:b=>b!=null&&b>=p67,days:[]},
+    {id:'CHOP',label:`Mixed / Chop (${p33}–${p67}%)`,test:b=>b!=null&&b>p33&&b<p67,days:[]},
+    {id:'DOWN',label:`Broad Down (≤${p33}% P33)`,test:b=>b!=null&&b<=p33,days:[]},
   ];
   for(const d of days){
     const breadth=Number((d.mid||d.last||d.first)?.regime?.pctAboveOpen);
@@ -17324,7 +17341,6 @@ function renderRegimeTelemetryPanel(cols){
   }
   const modelIds=cols.map(c=>c.id);
   const shortOf=id=>(cols.find(c=>c.id===id)?.shortName||id);
-  const dec=rtr?.lastDecision;
   const tbl7=Array.isArray(dec?.regimeTable7)&&dec.regimeTable7.length?dec.regimeTable7:null;
   const bucketRows=tbl7?tbl7.filter(row7=>row7.days>0||row7.totalEntries>0||!['BEAR_TO_BULL','BULL_TO_BEAR'].includes(row7.id)).map(row7=>{
     const isActive=dec?.regime===row7.id;
@@ -17345,7 +17361,7 @@ function renderRegimeTelemetryPanel(cols){
     return `<tr${isActive?' style="background:rgba(16,185,129,.08)"':''}><td><b>${escHtml(row7.label)}</b>${isActive?' <span style="color:var(--green);font-size:10px;font-weight:700">● NOW</span>':''}</td><td><b>${row7.days}</b><span class="mc-subline">${row7.totalEntries} entries</span></td>${cells.join('')}<td>${winTxt}</td></tr>`;
   }).join(''):buckets.map(bk=>{
     if(!bk.days.length){
-      const cond=bk.id==='UP'?'>60% ':bk.id==='DOWN'?'<40% ':'40–60% ';
+      const cond=bk.id==='UP'?`≥${p67}% `:bk.id==='DOWN'?`≤${p33}% `:`${p33}–${p67}% `;
       const sinceLbl=firstDay?`since ${escHtml(firstDay)}`:'yet';
       return `<tr><td><b>${escHtml(bk.label)}</b></td><td class="mc-muted">0<span class="mc-subline">no ${cond}session ${sinceLbl}</span></td>${modelIds.map(()=>'<td class="mc-muted">—</td>').join('')}<td class="mc-muted">Historical prior</td></tr>`;
     }
@@ -17380,7 +17396,7 @@ function renderRegimeTelemetryPanel(cols){
   const fbLbl=dec?.routingFallbackLevel?` · ${dec.routingFallbackLevel}`:'';
   const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
     +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 7-Regime Real-Time Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
-    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · awaiting 09:15)`:'Pre-open (awaiting 09:15)'))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Entry-Regime ${mcFmtPct(winScore,true)}/d · ${winDays}d${escHtml(fbLbl)})</span>`:'')
+    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?`, P${Math.round(dec.breadthPercentile)}`:''}${dec.breadthP33!=null&&dec.breadthP67!=null?`, P33/P67 ${dec.breadthP33}/${dec.breadthP67}%`:''}${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · P33/P67 ${p33}/${p67}%)`:`Pre-open (awaiting 09:15 · P33/P67 ${p33}/${p67}%)`))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Entry-Regime ${mcFmtPct(winScore,true)}/d · ${winDays}d${escHtml(fbLbl)})</span>`:'')
     +`</div>`
     +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
     +`</div>`;
