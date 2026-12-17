@@ -1,10 +1,11 @@
-# Active Task: Deployed v1969 / Operational
+# Active Task: Deployed v1970 / Operational
 
-Rocket Scanner v1969 deployed at 2026-12-17 13:32 IST. System operational and in sync with origin/master.
+Rocket Scanner v1970 deployed at 2026-12-17 13:34 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1970:** Wave C: Live Zero-WebSocket Option-Chain Engine (Call Wall / 1-sigma IV / PCR -> Open Positions) & retire 3 dead shadow loggers + unwired sector poller
 - **v1969:** Wave B: Kill hardcoded 300252 equity in Arena sizing, exact NSE trading-session max-hold (DNA218/MVWAP), dynamic QA tercile assertions
 - **v1968:** Wave A: Continuous Real-Time EWMA Router (live+suspendedPaper MTM, tau=5d decay, n/(n+20) BT shrinkage) + Symmetric 20-trade Dead-Model Eviction
 - **v1967:** Fix 7x9 Regime Matrix drawer collapsing on 5s poll (persist open state) & move above Open/Closed tables
