@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 12:12 IST'; // release build date (IST)
-const APP_VERSION=1962;
+const BUILD_TS='2026-12-17 12:20 IST'; // release build date (IST)
+const APP_VERSION=1963;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9502,13 +9502,15 @@ function renderStats(){
       <div class="st-v"><span style="color:${goClr}">${go} GO</span> <span style="font-size:13px;font-weight:600">· ${fundedTxt}</span></div>
       <div class="st-d">Free cash <b style="color:var(--t1)">${fmtINR(capital)}</b>${heldCount>0?` · <span style="color:#f472b6">${heldCount} held</span>`:''}</div></div>`);
 
-    // Card 3: Active Exit Engine (shows live regime-specific Hard SL right now!)
-    const activeSlPct = baseRg==='UP' ? '1.50' : baseRg==='DOWN' ? '2.50' : '1.75';
-    const activeRegTag = dec?.ready ? dec.short : 'Default';
-    cards.push(`<div class="st" title="Regime-Adaptive Hard SL (locked at entry, upward-only): Broad Up -1.50%, Mixed/Chop -1.75%, Broad Down -2.50%. Regime-scaled BE lock (₹75 Pure Bear → ₹300 Pure Bull, min 0.29% CNC+DP floor) + +0.25% step ratchet + 1.50% trail @ +2.00%.">
+    // Card 3: Active Exit Engine (v1963 Wave 1B continuous breadthPercentile SL + BE arming)
+    const bpRaw = dec?.ready && dec?.breadthPercentile != null && Number.isFinite(Number(dec.breadthPercentile)) ? Math.max(0, Math.min(100, Number(dec.breadthPercentile))) : null;
+    const activeSlPct = bpRaw !== null ? (2.50 - 1.00 * (bpRaw / 100)).toFixed(2) : (baseRg==='UP' ? '1.50' : baseRg==='DOWN' ? '2.50' : '1.75');
+    const activeBeRs = bpRaw !== null ? Math.round(75 + 225 * (bpRaw / 100)) : (baseRg==='UP' ? 300 : baseRg==='DOWN' ? 75 : 190);
+    const activeRegTag = dec?.ready ? `${dec.short}${bpRaw !== null ? ` P${Math.round(bpRaw)}` : ''}` : 'Default';
+    cards.push(`<div class="st" title="Continuous Online Hard SL (locked at entry, upward-only): smoothly scales -2.50% (P0) to -1.50% (P100) by rolling-250d breadth percentile. Continuous BE arming (₹75 P0 → ₹300 P100, min 0.29% CNC+DP floor) + Dynamic Gain-Retention Ratchet (zero fixed steps).">
       <div class="st-l">Active Exit Rule</div>
       <div class="st-v" style="color:var(--cyan)">SL -${activeSlPct}% <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
-      <div class="st-d">BE @ ₹75–₹300 (0.29% floor) · Dynamic Gain-Retention Ratchet (zero fixed steps)</div></div>`);
+      <div class="st-d">BE @ ₹${activeBeRs} (0.29% floor) · Dynamic Gain-Retention Ratchet</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
     const booked = PERF_LATEST_SUMMARY;
