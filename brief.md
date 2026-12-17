@@ -1,10 +1,11 @@
-# Active Task: Deployed v1972 / Operational
+# Active Task: Deployed v1973 / Operational
 
-Rocket Scanner v1972 deployed at 2026-12-17 14:24 IST. System operational and in sync with origin/master.
+Rocket Scanner v1973 deployed at 2026-12-17 14:28 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1973:** Wire CompareRoster directly into Compare table (BOOK_MICRO_V1 removed, VOL_SQUEEZE_BREAK_20D live in Compare)
 - **v1972:** Real-time CompareRoster eviction/replacement (remove 15:30 EOD lock, 60s continuous check w/ 10m cooldown) + true v1961 regime re-stamp
 - **v1971:** Wave 1C: Individual-Stock x Regime Dynamic SL & BE Arming (SR_K075_045_M015_045: prior-day ATR14/C x breadthPercentile, 4.5%/3.5% tail caps, immutable entry latch)
 - **v1970:** Wave C: Live Zero-WebSocket Option-Chain Engine (Call Wall / 1-sigma IV / PCR -> Open Positions) & retire 3 dead shadow loggers + unwired sector poller
