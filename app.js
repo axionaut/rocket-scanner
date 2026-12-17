@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 12:20 IST'; // release build date (IST)
-const APP_VERSION=1963;
+const BUILD_TS='2026-12-17 12:27 IST'; // release build date (IST)
+const APP_VERSION=1964;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4966,7 +4966,7 @@ function queuePageLiveReads(names){
       try{renderStats();}catch(_){}
       if(pending.has('portfolio')||pending.has('positions')){
         try{renderRankingsPanels();}catch(_){}
-        try{if(document.getElementById('tab3')?.classList.contains('act'))renderPerformance();}catch(_){}
+        try{if(document.getElementById('tab2')?.classList.contains('act'))renderPerformance();}catch(_){}
       }
       schedulePageLivePaint(null,false,pending.has('portfolio')||pending.has('auto')||pending.has('margins'));
     }finally{PAGE_LIVE.reading=false;if(PAGE_LIVE.reads.size)queuePageLiveReads([]);}
@@ -17427,6 +17427,8 @@ function renderRegimeTelemetryPanel(cols){
     +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>NIFTY</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
     +`</div>`;
 }
+let _mcSubTab='scorecard';
+function setMcSubTab(tab){_mcSubTab=tab||'scorecard';renderModelComparison();}
 function renderModelComparison(){
   const root=document.getElementById('compareContent');
   if(!root)return;
@@ -17443,70 +17445,103 @@ function renderModelComparison(){
     root.innerHTML=`<div class="mc-wrap"><div class="mc-hdr"><div><div class="mc-title">⚖ Live vs Paper Model Comparison</div><div class="mc-sub">${escHtml(d.why||'Awaiting live Kite capital snapshot (cash + holdings) to initialize equal starting capital.')}</div></div><div class="mc-actions"><button class="btn" onclick="loadModelComparison(true)">↻ Check Again</button></div></div></div>`;
     return;
   }
+  // Fixed roster order — NEVER re-sorts columns/rows on live ticks
   const order=(Array.isArray(d.modelOrder)&&d.modelOrder.length?d.modelOrder:SELECTABLE_MODELS).filter(id=>d.models[id]);
   const cols=order.map(id=>d.models[id]);
-  const colW=cols.length?`${(82/cols.length).toFixed(2)}%`:'auto';
+  const liveCol=cols.find(c=>c.isLive)||cols.find(c=>c.id===d.activeModel)||cols[0];
+  const leaderCol=cols.slice().sort((a,b)=>(Number(a.rank)||999)-(Number(b.rank)||999))[0]||cols[0];
+  const rt=_mcState.regime;
+  const rtr=rt?.router||AUTO_REGIME_STATE;
+  if(rt?.router){AUTO_REGIME_STATE=rt.router;renderAutoRegimeBtn();}
+  const rtrOn=Boolean(rtr?.enabled);
+  const dec=rtr?.lastDecision;
   const baselineRs=d.baseline?.startingCapital!=null?mcFmtRs(d.baseline.startingCapital):'—';
-  const ctrlNote=d.controls?`Pos ₹${Math.round(d.controls.minPositionRs||0).toLocaleString('en-IN')}–₹${Math.round(d.controls.maxPositionRs||0).toLocaleString('en-IN')} · Trim budget ${d.controls.lossFundingPct!=null?d.controls.lossFundingPct+'%':'unset'}`:'';
-  const thCells=cols.map(c=>`<th class="${c.isLive?'mc-col-live':''}" style="width:${colW}">`
-    +`<div class="mc-mname">${escHtml(c.shortName||c.name||c.id)}<span class="mc-rank">#${c.rank||'—'}</span></div>`
-    +`<div class="mc-muted">${escHtml(c.name||'')}</div>`
-    +`<span class="mc-badge ${c.isLive?'mc-badge-live':'mc-badge-paper'}">${c.isLive?'🟢 LIVE':c.livePaused?'📄 PAPER (LIVE OFF)':'📄 PAPER'}</span>`
-    +`</th>`).join('');
-  const row=(label,fn,title='')=>`<tr${title?` title="${escHtml(title)}"`:''}><td>${escHtml(label)}</td>${cols.map(c=>`<td class="${c.isLive?'mc-col-live':''}">${fn(c)}</td>`).join('')}</tr>`;
-  const sep=label=>`<tr class="mc-sep"><td colspan="${cols.length+1}">${escHtml(label)}</td></tr>`;
-  const rowsHtml=[
-    row('Execution Mode',c=>c.isLive?'<span style="color:var(--green);font-weight:700">LIVE ACCOUNT</span>':c.livePaused?'<span style="color:var(--amber);font-weight:700">Paper (Live Auto OFF)</span>':'<span style="color:var(--t2)">Paper Account</span>','When Auto-Buy & Auto-Sell are ON, the selected Active Strategy mirrors real Kite execution; when either is OFF, all models run in Paper mode.'),
-    row('Signal Engine',c=>{const liveGo=c.isLive&&ALL.length?ALL.filter(isStockEligible).length:null;const base=c.signalStatus||(liveGo!=null?(liveGo>0?`${liveGo} ready`:'0 ready'):'—');const lbl=c.isLive&&liveGo!=null&&liveGo>0?`${base} · ${liveGo} funded`:base;const ok=Boolean(c.signalReady||(liveGo!=null&&liveGo>0));return `<span style="color:${ok?'var(--green)':'var(--t2)'}" title="${escHtml(c.signalStatus||'')}">${escHtml(lbl)}</span>`;},'Executable GO signals passing all hard filters, price-band, and liquidity/allocation caps.'),
-    sep('Capital & Return'),
-    row('Starting Capital',c=>mcFmtRs(c.startingCapital),'Equal capital baseline captured from live equity (cash + holdings) at start.'),
-    row('Current Equity',c=>{const sub=c.isLive&&c.brokerEquity!=null&&Math.abs(c.brokerEquity-c.equity)>=1?`<span class="mc-subline">Broker ${mcFmtRs(c.brokerEquity)}</span>`:'';return `<strong style="color:var(--t1)">${mcFmtRs(c.equity)}</strong>${sub}`;},'Equal-baseline equity (Starting Capital + Total Net P&L). For the LIVE model, raw Kite equity is shown below if capital was added/carried.'),
-    row('Free Cash',c=>{if(c.cash==null)return '—';const sub=c.isLive&&c.tradableCash!=null&&Math.abs(c.tradableCash-c.cash)>=1?`<span class="mc-subline">Broker ${mcFmtRs(c.tradableCash)}</span>`:'';return `${mcFmtRs(c.cash)}${sub}`;},'Conserved baseline cash (Current Equity − Deployed Capital) so every column adds up cleanly. Raw Kite tradable cash is shown below for LIVE.'),
-    row('Deployed Capital',c=>mcFmtRs(c.deployedValue)),
-    row('Total Net P&L',c=>`<strong style="color:${mcPnlColor(c.totalNet)}">${mcFmtRs(c.totalNet,true)} (${mcFmtPct(c.returnPct,true)})</strong>`,'Total mark-to-market change since comparison baseline after realized charges.'),
-    row('Return on Deployed',c=>{const dep=Number(c.deployedValue)||0,closedTurn=(Number(c.closedTrades)||0)*(Number(c.avgClosedTradeSize)||0),base=closedTurn+dep;if(!(base>0))return '<span class="mc-muted">—</span>';const pct=(Number(c.totalNet||0)/base)*100;const lbl=base>=1e5?`on ₹${(base/1e5).toFixed(2)}L deployed`:`on ${mcFmtRs(base)} deployed`;return `<strong style="color:${mcPnlColor(pct)}">${mcFmtPct(pct,true)}</strong><span class="mc-subline">${lbl}</span>`;},'Total Net P&L divided by cumulative capital deployed across all closed and open trades since baseline — prevents distortion when open positions shrink or switch between Paper and LIVE.'),
-    row("Today's P&L",c=>{if(c.todayNet==null)return '<span class="mc-muted">—</span>';const tn=Number(c.todayNet),tp=Number(c.todayReturnPct||0),tr=Number(c.todayRealizedNet||0);const tLabel=c.isLive&&c.todayPriorPaperTrades>0&&c.todayLiveTrades===0?`${c.todayPriorPaperTrades} prior paper · 0 live`:`${c.todayTrades} trade${c.todayTrades>1?'s':''}`;const sub=(c.todayTrades>0||Math.abs(tr)>=1)?`<span class="mc-subline">Realized ${mcFmtRs(tr,true)}${c.todayTrades?` · ${tLabel}`:''}</span>`:'';return `<strong style="color:${mcPnlColor(tn)}">${mcFmtRs(tn,true)} (${mcFmtPct(tp,true)})</strong>${sub}`;},"Net P&L since the previous session's observed close, or the comparison baseline if started later."),
-    row('Realized Net P&L',c=>{const sm=Number(c.switchMtmNet||0);const sub=Math.abs(sm)>=1?`<span class="mc-subline">Trades ${mcFmtRs(c.closedTradesNet,true)} · Switch MTM ${mcFmtRs(sm,true)}</span>`:'';return `<span style="color:${mcPnlColor(c.realizedNet)}">${mcFmtRs(c.realizedNet,true)}</span>${sub}`;},'Net realized P&L after charges (including any open-position mark-to-market booked on a strategy switch so Realized + Open = Total Net P&L).'),
-    row('Open P&L',c=>{const sub=c.isLive&&c.openPositions>0&&c.openGrossPnl!=null?`<span class="mc-subline">Gross ${mcFmtRs(c.openGrossPnl,true)} · Est. buy charges ${mcFmtRs(c.openBuyCharges)}</span>`:'';return `<span style="color:${mcPnlColor(c.openNet)}">${mcFmtRs(c.openNet,true)}</span>${sub}`;}),
-    sep('Trades & Risk'),
-    row('Open Positions',c=>String(c.openPositions||0)),
-    row('Avg Position Size',c=>{if(c.avgPositionSize==null)return '<span class="mc-muted">—</span>';const sub=c.avgOpenPosSize!=null&&c.avgClosedTradeSize!=null?`<span class="mc-subline">Closed avg ${mcFmtRs(c.avgClosedTradeSize)}</span>`:(c.avgOpenPosSize==null&&c.avgClosedTradeSize!=null?'<span class="mc-subline">from closed trades</span>':'');return `${mcFmtRs(c.avgPositionSize)}${sub}`;},'Average rupee size per open position (falls back to closed-trade average when flat).'),
-    row('Closed Trades',c=>`${c.closedTrades||0} <span class="mc-muted">(${c.wins||0}W / ${c.losses||0}L)</span>`),
-    row('Win Rate',c=>c.winRatePct!=null?`${Number(c.winRatePct).toFixed(1)}%`:'—'),
-    row('Profit Factor',c=>c.profitFactor==='INF'?'∞':(c.profitFactor!=null?Number(c.profitFactor).toFixed(2):'—')),
-    row('Expectancy / Trade',c=>c.expectancy!=null?`<span style="color:${mcPnlColor(c.expectancy)}">${mcFmtRs(c.expectancy,true)}</span>`:'—'),
-    row('Max Drawdown',c=>{const dd=Number(c.maxDrawdownPct||0);return `<span style="color:${dd>0?'var(--red)':'var(--t2)'}">${dd>0?'-'+dd.toFixed(2)+'%':'0.00%'}</span>`;}),
-    row('Total Charges',c=>mcFmtRs(c.totalCharges)),
-    row('Last Closed Trade',c=>c.lastTrade?`${escHtml(c.lastTrade.sym)} <span style="color:${mcPnlColor(c.lastTrade.net)}">${mcFmtRs(c.lastTrade.net,true)}</span>`:'<span class="mc-muted">—</span>'),
-  ].join('');
-
+  const ctrlNote=d.controls?`Pos ₹${Math.round(d.controls.minPositionRs||0).toLocaleString('en-IN')}–₹${Math.round(d.controls.maxPositionRs||0).toLocaleString('en-IN')}`:'';
   const allPositions=cols.flatMap(c=>(c.positions||[]).map(p=>({...p,modelName:c.shortName||c.id,isLive:c.isLive})));
-  const posRowsHtml=allPositions.length?allPositions.slice(0,30).map(p=>`<tr><td>${escHtml(p.modelName)}${p.isLive?' <span style="color:var(--green);font-size:10px">LIVE</span>':''}</td><td><b>${escHtml(p.sym)}</b></td><td>${p.qty}</td><td>₹${Number(p.avgCost||0).toFixed(2)}</td><td>₹${Number(p.mark||0).toFixed(2)}</td><td style="color:${mcPnlColor(p.openNet)}">${mcFmtRs(p.openNet,true)}</td><td>${p.stop>0?'₹'+Number(p.stop).toFixed(2):'—'}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No open positions across models</td></tr>`;
+  const allTrades=cols.flatMap(c=>(c.recentTrades||[]).map(t=>({...t,modelName:c.shortName||c.id,isLive:c.isLive}))).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,30);
 
-  const allTrades=cols.flatMap(c=>(c.recentTrades||[]).map(t=>({...t,modelName:c.shortName||c.id,isLive:c.isLive}))).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,25);
+  // Executive 4-Card KPI Strip (zero scroll-hunting)
+  const rgStr=dec?.ready?`${dec.short} · ${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?` (P${Math.round(dec.breadthPercentile)})`:''}`:'Pre-open';
+  const kpiStrip=`<div class="mc-kpi-strip">`
+    +`<div class="mc-kpi mc-kpi-live">`
+      +`<div class="mc-kpi-lbl"><span>🟢 LIVE Model &amp; Router</span><button class="btn" onclick="toggleAutoRegime()" style="padding:2px 8px;font-size:10.5px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause':'Enable'}</button></div>`
+      +`<div class="mc-kpi-val" style="color:var(--green)">${escHtml(liveCol?.shortName||liveCol?.id||'—')} <span class="mc-rank">#${liveCol?.rank||'—'}</span></div>`
+      +`<div class="mc-kpi-sub">${escHtml(rgStr)} · ${escHtml(liveCol?.signalStatus||'—')}</div>`
+    +`</div>`
+    +`<div class="mc-kpi">`
+      +`<div class="mc-kpi-lbl"><span>LIVE Account P&amp;L</span><span style="color:${mcPnlColor(liveCol?.todayNet)}">Today ${liveCol?.todayNet!=null?mcFmtRs(liveCol.todayNet,true):'—'}</span></div>`
+      +`<div class="mc-kpi-val" style="color:${mcPnlColor(liveCol?.totalNet)}">${mcFmtRs(liveCol?.totalNet,true)} <span style="font-size:12px">(${mcFmtPct(liveCol?.returnPct,true)})</span></div>`
+      +`<div class="mc-kpi-sub">Eq ${mcFmtRs(liveCol?.equity)} · Free ${mcFmtRs(liveCol?.tradableCash??liveCol?.cash)} · Dep ${mcFmtRs(liveCol?.deployedValue)}</div>`
+    +`</div>`
+    +`<div class="mc-kpi">`
+      +`<div class="mc-kpi-lbl"><span>Overall Leader (#1)</span><span class="mc-muted">${leaderCol?.isLive?'LIVE':'PAPER'}</span></div>`
+      +`<div class="mc-kpi-val" style="color:${mcPnlColor(leaderCol?.totalNet)}">${escHtml(leaderCol?.shortName||'—')} <span style="font-size:12px">${mcFmtRs(leaderCol?.totalNet,true)}</span></div>`
+      +`<div class="mc-kpi-sub">${mcFmtPct(leaderCol?.returnPct,true)} · ${leaderCol?.closedTrades||0} closed · MaxDD ${Number(leaderCol?.maxDrawdownPct||0).toFixed(2)}%</div>`
+    +`</div>`
+    +`<div class="mc-kpi">`
+      +`<div class="mc-kpi-lbl"><span>Desk Activity &amp; Seed</span><span class="mc-muted">${escHtml(mcFmtTime(d.asOf).slice(11,16))} IST</span></div>`
+      +`<div class="mc-kpi-val">${allPositions.length} open <span style="font-size:12px;color:var(--t2);font-weight:600">· ${allTrades.length} recent fills</span></div>`
+      +`<div class="mc-kpi-sub">Seed ${baselineRs}${ctrlNote?` · ${escHtml(ctrlNote)}`:''}</div>`
+    +`</div>`
+  +`</div>`;
+
+  // Clean Sub-Tab Bar + Actions
+  const tabBtn=(id,lbl)=>`<button class="mc-pill${_mcSubTab===id?' act':''}" onclick="setMcSubTab('${id}')">${lbl}</button>`;
+  const subBar=`<div class="mc-subtabs">`
+    +`<div class="mc-pill-row">`
+      +tabBtn('scorecard',`📊 Scorecard (${cols.length})`)
+      +tabBtn('router','🧭 7-Regime Router')
+      +tabBtn('activity',`📋 Positions &amp; Trades (${allPositions.length})`)
+      +tabBtn('all','📑 All')
+    +`</div>`
+    +`<div class="mc-actions">`
+      +`<span class="mc-muted" title="Started ${escHtml(mcFmtTime(d.startedAt))}">Fixed Roster Order · Non-Sortable</span>`
+      +`<button class="btn" onclick="loadModelComparison(true)" style="padding:5px 10px;font-size:12px">↻ Refresh</button>`
+      +`<button class="btn" onclick="resetModelComparison()" style="padding:5px 10px;font-size:12px;border-color:rgba(245,158,11,.35);color:var(--amber)">Reset Baseline</button>`
+    +`</div>`
+  +`</div>`;
+
+  // Horizontal 9-Row Fixed-Order Scorecard (all 9 models fit in 1 viewport, zero horizontal squinting!)
+  const scRows=cols.map(c=>{
+    const dep=Number(c.deployedValue)||0,closedTurn=(Number(c.closedTrades)||0)*(Number(c.avgClosedTradeSize)||0),base=closedTurn+dep;
+    const rodPct=base>0?(Number(c.totalNet||0)/base)*100:null;
+    const dd=Number(c.maxDrawdownPct||0);
+    const pfTxt=c.profitFactor==='INF'?'∞':(c.profitFactor!=null?Number(c.profitFactor).toFixed(2):'—');
+    const expTxt=c.expectancy!=null?mcFmtRs(c.expectancy,true):'—';
+    const wrTxt=c.winRatePct!=null?`${Number(c.winRatePct).toFixed(0)}%`:'—';
+    const lastTxt=c.lastTrade?`${escHtml(c.lastTrade.sym)} <span style="color:${mcPnlColor(c.lastTrade.net)}">${mcFmtRs(c.lastTrade.net,true)}</span>`:'<span class="mc-muted">—</span>';
+    const badge=c.isLive?'<span class="mc-badge mc-badge-live" style="margin:0 0 0 6px;padding:1px 6px;font-size:10px">🟢 LIVE</span>':'';
+    const brokerSub=c.isLive&&c.brokerEquity!=null&&Math.abs(c.brokerEquity-c.equity)>=1?`Broker ${mcFmtRs(c.brokerEquity)}`:`Free ${mcFmtRs(c.cash)} · Dep ${mcFmtRs(c.deployedValue)}`;
+    return `<tr class="${c.isLive?'mc-row-live':''}">`
+      +`<td><div style="display:flex;align-items:center;flex-wrap:wrap"><b>${escHtml(c.shortName||c.id)}</b><span class="mc-rank">#${c.rank||'—'}</span>${badge}</div><span class="mc-subline" title="${escHtml(c.name||'')}">${escHtml(c.signalStatus||'—')}</span></td>`
+      +`<td><strong style="color:${mcPnlColor(c.totalNet)}">${mcFmtRs(c.totalNet,true)}</strong><span class="mc-subline">${mcFmtPct(c.returnPct,true)}${rodPct!=null?` · RoD ${mcFmtPct(rodPct,true)}`:''}</span></td>`
+      +`<td>${c.todayNet!=null?`<strong style="color:${mcPnlColor(c.todayNet)}">${mcFmtRs(c.todayNet,true)}</strong><span class="mc-subline">${mcFmtPct(c.todayReturnPct,true)}${c.todayTrades?` · ${c.todayTrades}tr`:''}</span>`:'<span class="mc-muted">—</span>'}</td>`
+      +`<td><span style="color:${mcPnlColor(c.realizedNet)}">${mcFmtRs(c.realizedNet,true)}</span><span class="mc-subline">Open <span style="color:${mcPnlColor(c.openNet)}">${mcFmtRs(c.openNet,true)}</span></span></td>`
+      +`<td><b>${mcFmtRs(c.equity)}</b><span class="mc-subline">${brokerSub}</span></td>`
+      +`<td><b>${c.closedTrades||0}</b> <span class="mc-muted">(${c.wins||0}W/${c.losses||0}L)</span><span class="mc-subline">WR ${wrTxt} · ${c.openPositions||0} open</span></td>`
+      +`<td>PF <b>${pfTxt}</b> · ${expTxt}<span class="mc-subline" style="color:${dd>0?'var(--red)':'var(--t3)'}">MaxDD ${dd>0?'-'+dd.toFixed(2)+'%':'0.00%'}</span></td>`
+      +`<td>${mcFmtRs(c.totalCharges)}<span class="mc-subline">${lastTxt}</span></td>`
+    +`</tr>`;
+  }).join('');
+  const scorecardHtml=`<div class="mc-table-wrap"><table class="mc-scorecard"><thead><tr><th>Model</th><th>Total Net P&amp;L</th><th>Today's P&amp;L</th><th>Realized / Open</th><th>Equity &amp; Cash</th><th>Trades &amp; Win%</th><th>PF · Exp · MaxDD</th><th>Charges &amp; Last</th></tr></thead><tbody>${scRows}</tbody></table></div>`;
+
+  const posRowsHtml=allPositions.length?allPositions.slice(0,40).map(p=>`<tr><td>${escHtml(p.modelName)}${p.isLive?' <span style="color:var(--green);font-size:10px;font-weight:700">LIVE</span>':''}</td><td><b>${escHtml(p.sym)}</b></td><td>${p.qty}</td><td>₹${Number(p.avgCost||0).toFixed(2)}</td><td>₹${Number(p.mark||0).toFixed(2)}</td><td style="color:${mcPnlColor(p.openNet)}">${mcFmtRs(p.openNet,true)}</td><td>${p.stop>0?'₹'+Number(p.stop).toFixed(2):'—'}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No open positions across models</td></tr>`;
   const tradeRowsHtml=allTrades.length?allTrades.map(t=>`<tr><td>${escHtml(mcFmtTime(t.at).slice(11,16))}</td><td>${escHtml(t.modelName)}</td><td><b>${escHtml(t.sym)}</b></td><td>${t.qty}</td><td>₹${Number(t.buyPrice||0).toFixed(1)} → ₹${Number(t.sellPrice||0).toFixed(1)}</td><td style="color:${mcPnlColor(t.net)}">${mcFmtRs(t.net,true)}</td><td style="color:var(--t3)">${escHtml(t.reason||'—')}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No closed comparison trades yet</td></tr>`;
+  const activityHtml=`<div class="mc-subgrid" style="margin-top:${_mcSubTab==='all'?'14px':'0'}">`
+    +`<div class="mc-card"><h3><span>Open Positions</span><span class="mc-muted">${allPositions.length} total</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Model</th><th>Symbol</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Open P&amp;L</th><th>Stop</th></tr></thead><tbody>${posRowsHtml}</tbody></table></div></div>`
+    +`<div class="mc-card"><h3><span>Recent Closed Trades</span><span class="mc-muted">${allTrades.length} shown</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>IST</th><th>Model</th><th>Symbol</th><th>Qty</th><th>Entry → Exit</th><th>Net P&amp;L</th><th>Reason</th></tr></thead><tbody>${tradeRowsHtml}</tbody></table></div></div>`
+  +`</div>`;
+
+  const bodyHtml=_mcSubTab==='router'?renderRegimeTelemetryPanel(cols)
+    :_mcSubTab==='activity'?activityHtml
+    :_mcSubTab==='all'?(scorecardHtml+activityHtml+renderRegimeTelemetryPanel(cols))
+    :scorecardHtml;
 
   root.innerHTML=`<div class="mc-wrap">`
-    +`<div class="mc-hdr">`
-      +`<div>`
-        +`<div class="mc-title">⚖ Live vs Paper Model Comparison</div>`
-        +`<div class="mc-sub">Started <b>${escHtml(mcFmtTime(d.startedAt))}</b> (all fills &amp; marks tracked from baseline onward) · Seed capital <b>${baselineRs}</b> (live cash ${mcFmtRs(d.baseline?.cash)} + holdings ${mcFmtRs(d.baseline?.holdingsValue)}) · ${escHtml(ctrlNote)}</div>`
-        +(d.exitPolicyChange?.at?`<div class="mc-sub">Shared ATR exit policy from <b>${escHtml(mcFmtTime(d.exitPolicyChange.at))}</b>${d.exitPolicyChange.priorResultsPreserved?' · Earlier results retain their original exit rules; baseline preserved.':''} Paper exits use received live quotes and simulated fills.</div>`:'')
-        +(d.exchangeBandEnforcedAt&&d.startedAt<d.exchangeBandEnforcedAt?`<div class="mc-sub">Trades before ${escHtml(mcFmtTime(d.exchangeBandEnforcedAt))} used the earlier price-band checks.</div>`:'')
-      +`</div>`
-      +`<div class="mc-actions">`
-        +`<span class="mc-muted">Updated ${escHtml(mcFmtTime(d.asOf))}</span>`
-        +`<button class="btn" onclick="loadModelComparison(true)">↻ Refresh</button>`
-        +`<button class="btn" onclick="resetModelComparison()" style="border-color:rgba(245,158,11,.35);color:var(--amber)">Reset Baseline</button>`
-      +`</div>`
-    +`</div>`
+    +kpiStrip
+    +subBar
     +(d.error?`<div class="perf-pending" style="border-color:rgba(239,68,68,.35);color:var(--red)">${escHtml(d.error)}</div>`:'')
-    +`<div class="mc-table-wrap"><table class="mc-matrix"><thead><tr><th>Parameter</th>${thCells}</tr></thead><tbody>${rowsHtml}</tbody></table></div>`
-    +`<div class="mc-subgrid">`
-      +`<div class="mc-card"><h3><span>Open Positions</span><span class="mc-muted">${allPositions.length} total</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Model</th><th>Symbol</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Open P&amp;L</th><th>Stop</th></tr></thead><tbody>${posRowsHtml}</tbody></table></div></div>`
-      +`<div class="mc-card"><h3><span>Recent Closed Trades</span><span class="mc-muted">${allTrades.length} shown</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>IST</th><th>Model</th><th>Symbol</th><th>Qty</th><th>Entry → Exit</th><th>Net P&amp;L</th><th>Reason</th></tr></thead><tbody>${tradeRowsHtml}</tbody></table></div></div>`
-    +`</div>`
-    +renderRegimeTelemetryPanel(cols)
+    +bodyHtml
     +`</div>`;
 }
 function syncModelCompareTimer(active){
