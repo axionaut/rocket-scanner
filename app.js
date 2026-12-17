@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 10:55 IST'; // release build date (IST)
-const APP_VERSION=1959;
+const BUILD_TS='2026-12-17 11:39 IST'; // release build date (IST)
+const APP_VERSION=1960;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5550,7 +5550,13 @@ function getRowActionState(s){
       value={...value,state:'WAIT',reason:'This wave already has a confirmed fill'};
     }else if(!intent||Date.now()>=intent.expiresAt){
       const cash=getKiteAvailableCash(),min=Number(executionControls?.minPositionRs)||0;
-      value={...value,state:'WAIT',reason:cash!=null&&cash<min?'Available Kite cash is below the minimum position':'Signal GO — helper is sizing & reserving cash for the IOC buy (clears within seconds once funded)'};
+      const symKey=normSym(s.symbol), diag=AUTO_BUY_STATUS.lastAutoBuyDiag;
+      const diagSame=diag&&diag.model===model&&(Date.now()-(Number(diag.at)||0))<120000;
+      const planWhy=diagSame&&diag.planReasons&&diag.planReasons[symKey]?String(diag.planReasons[symKey]):'';
+      const pickWhy=diagSame&&Array.isArray(diag.perPick)?(diag.perPick.find(x=>normSym(x?.sym)===symKey)?.why||''):'';
+      const blkWhy=diagSame&&diag.blocked?`Auto-Buy paused (${diag.blocked})`:'';
+      const realWhy=planWhy||pickWhy||blkWhy||(cash!=null&&cash<min?`Free Kite cash ₹${Math.round(cash).toLocaleString('en-IN')} < Min ₹${Math.round(min).toLocaleString('en-IN')}`:'Awaiting next live Auto-Buy sizing cycle');
+      value={...value,state:'WAIT',reason:realWhy};
     }
   }
   ROW_ACTION_MEMO.set(s,{safety,heldQty,turnKey,a,b,c,d,e,score,px,pcKey,bandKey,bookRev,priceAt,priceSource,tickAt,universeRev,value});
@@ -8895,6 +8901,7 @@ async function loadAutoBuyStatus(){
     wave: j.wave,
     waveFilled: j.waveFilled === true,
     funded: new Map((Array.isArray(j.bridgeEntries)?j.bridgeEntries:[]).filter(r=>r.transactionType==='BUY'&&r.kind==='crossing'&&['queued','claimed','checking','submitting'].includes(r.status)).map(r=>[r.model+':'+r.sym,r])),
+    lastAutoBuyDiag: j.lastAutoBuyDiag || null,
     blockedWhy: (j.apiOrdersAllowed === false && !j.mode && j.why) ? String(j.why) : ''
   };
   if (AUTO_BUY_STATUS.enabled !== AUTO_BUY_ENABLED) {

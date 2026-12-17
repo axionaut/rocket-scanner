@@ -1,10 +1,11 @@
-# Active Task: Deployed v1959 / Operational
+# Active Task: Deployed v1960 / Operational
 
-Rocket Scanner v1959 deployed at 2026-12-17 10:55 IST. System operational and in sync with origin/master.
+Rocket Scanner v1960 deployed at 2026-12-17 11:39 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1960:** Meeting #70: Kill arbitrary maxOpenPos/capPerDay caps (cash+Min/Max govern), fix UI Auto-Buy diag banner, harden bridge model fallback
 - **v1959:** Meeting #69: P0 protection hotfix v1959 - use isUnconditionalSl in single-sell-gtt.cjs & profitShieldSell so EX2_SWING dip top-ups resize GTT cleanly
 - **v1958:** Meeting #67: Simplify post-arm ratchet to single zero-magic DYN_GAIN_RET formula (retiring 5 stacked legacy layers)
 - **v1957:** Meeting #66: P0 protection hotfix v1957 - fix Profit-Shield needsReconcile self-deadlock & fast GTT re-arm on terminal CANCELLED/REJECTED orders
