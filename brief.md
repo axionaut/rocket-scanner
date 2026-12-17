@@ -1,10 +1,11 @@
-# Active Task: Deployed v1967 / Operational
+# Active Task: Deployed v1968 / Operational
 
-Rocket Scanner v1967 deployed at 2026-12-17 13:00 IST. System operational and in sync with origin/master.
+Rocket Scanner v1968 deployed at 2026-12-17 13:31 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1968:** Wave A: Continuous Real-Time EWMA Router (live+suspendedPaper MTM, tau=5d decay, n/(n+20) BT shrinkage) + Symmetric 20-trade Dead-Model Eviction
 - **v1967:** Fix 7x9 Regime Matrix drawer collapsing on 5s poll (persist open state) & move above Open/Closed tables
 - **v1966:** Unified Compare + 7-Regime Router Dashboard (LIVE pinned Row 1, Current-Regime Router ordering, specialist crowns, 7-regime map strip, Open/Closed below)
 - **v1965:** Automatic Arena <-> Compare Replacement Engine (9-slot CompareRoster, EOD merit swap, Regime-Specialist Shield, Arena fill/promo fixes, watchdog cleanup)

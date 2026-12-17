@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 13:00 IST'; // release build date (IST)
-const APP_VERSION=1967;
+const BUILD_TS='2026-12-17 13:31 IST'; // release build date (IST)
+const APP_VERSION=1968;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17487,9 +17487,10 @@ function renderModelComparison(){
     const t7=curBucketRow?.models?.[id]||null;
     if(sc&&sc.scoreSource==='live'&&sc.liveDays>0){
       const val=sc.bayesianScore;
-      const tr=sc.entryTrades||t7?.trades||0;
+      const tr=sc.entryTrades||t7?.trades||0, op=sc.openMatched||0;
+      const cntTxt=tr&&op?`${tr}c+${op}o`:op?`${op} open`:`${tr}tr`;
       const sumNet=sc.sumNet!=null?sc.sumNet:t7?.sumNet;
-      return {val,unit:'%/d',src:'Live',primary:`${mcFmtPct(val,true)}/d`,sub:`Live · ${sc.liveDays}d (${tr}tr)${sumNet!=null?` · ${mcFmtRs(sumNet,true)}`:''}`,has:true};
+      return {val,unit:'%/d',src:'Live',primary:`${mcFmtPct(val,true)}/d`,sub:`Live EWMA · ${sc.liveDays}d (${cntTxt})${sumNet!=null?` · ${mcFmtRs(sumNet,true)}`:''}`,has:true};
     }
     if((sc&&sc.scoreSource==='bt')||(t7&&t7.btTrades>0&&t7.btProxy!=='live_only')){
       const val=sc?.bayesianScore??t7?.btEqRet;
