@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 09:37 IST'; // release build date (IST)
-const APP_VERSION=1955;
+const BUILD_TS='2026-12-17 09:55 IST'; // release build date (IST)
+const APP_VERSION=1956;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8866,7 +8866,7 @@ function profitLockFor(sym){
 function bracketLearningStatusText(){
   const b=PROFIT_LOCK_STATUS.bracket,l=b?.learning;
   if(!l||Date.now()-PROFIT_LOCK_STATUS.at>60000)return 'Regime Hard SL + Wide Runner · awaiting fresh helper status';
-  if(l.retired||l.disabled)return 'Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) · BE @ +₹200 · Step +0.25%'+(b.positionMonitor?.error?' | position sync retry pending':'');
+  if(l.retired||l.disabled)return 'Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) · BE @ ₹75–₹300 (0.29% floor) · Step +0.25%'+(b.positionMonitor?.error?' | position sync retry pending':'');
   const mode=l.adaptiveMode==='validated-live'?'validated and active':'collecting evidence';
   const loss=b.lossLearning,lossText=loss?' | Loss cutoff: '+(loss.mode==='blocked'?'paused':('−'+loss.cutoffPct+'%, '+(loss.mode==='validated-live'?'learned':'collecting')+' ('+Math.min(40,loss.ready||0)+'/40 decisions ready)')):'';
   return 'Adaptive distances: '+mode+' | '+Math.min(40,l.ready||0)+'/40 observations ready'+(l.busy?' | learning in progress':'')+(l.error?' | learning retry pending':'')+(b.positionMonitor?.error?' | position sync retry pending':'')+lossText;
@@ -9486,10 +9486,10 @@ function renderStats(){
     // Card 3: Active Exit Engine (shows live regime-specific Hard SL right now!)
     const activeSlPct = dec?.regime==='UP' ? '1.50' : dec?.regime==='DOWN' ? '2.50' : '1.75';
     const activeRegTag = dec?.ready ? dec.short : 'Default';
-    cards.push(`<div class="st" title="Regime-Adaptive Hard SL (locked at entry, upward-only): Broad Up -1.50%, Mixed/Chop -1.75%, Broad Down -2.50%. Locks fee-inclusive breakeven at +1.50% and trails 1.50% below peak once >= +2.00%. Earlier pre-cutover holdings retain legacy protection.">
+    cards.push(`<div class="st" title="Regime-Adaptive Hard SL (locked at entry, upward-only): Broad Up -1.50%, Mixed/Chop -1.75%, Broad Down -2.50%. Regime-scaled BE lock (₹75 Pure Bear → ₹300 Pure Bull, min 0.29% CNC+DP floor) + +0.25% step ratchet + 1.50% trail @ +2.00%.">
       <div class="st-l">Active Exit Rule</div>
       <div class="st-v" style="color:var(--cyan)">SL -${activeSlPct}% <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
-      <div class="st-d">BE @ +₹200 · Step +0.25% · Pyramid +₹25K (+₹40K calm PDR&lt;3%) · 15m/1m @ +5%/+10%</div></div>`);
+      <div class="st-d">BE @ ₹75–₹300 (0.29% floor) · Step +0.25% · Pyramid +₹25K · 15m/1m @ +5%/+10%</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
     const booked = PERF_LATEST_SUMMARY;
@@ -11433,7 +11433,7 @@ function _renderMethodologyInner(){
     <div class="m-grid">
       <div class="m-card"><h4>Entry &amp; Universe</h4><p><b>Markov · mRMR · Ensemble:</b> Green prior week + &ge;2 red days (&ge;3% drop), signed mRMR weights (<code>mrmr-prior-close-return-v2</code>), Top-5 strictly positive Ensemble scores, live session VWAP reclaim (no 5m SMC veto, no 14:30 cutoff). Hard gates: <b>NSE EQ &ge;20% / No Band</b>, saved REG1 surveillance rules, and live liquidity/impact cap.</p></div>
       <div class="m-card"><h4>Dynamic Sizing (EXP-030)</h4><p>${escHtml(sizingTxt)}. Winner Pyramiding adds 1× in <code>RUNNER_TRAIL</code> (&ge;+2%) with Base-Anchored stop protection and immediate GTT resize.</p></div>
-      <div class="m-card"><h4>Exits, Ratchet &amp; Profit-Shield</h4><p><b>Regime Hard SL:</b> Broad Up &minus;1.50% / Chop &minus;1.75% / Broad Down &minus;2.50%. <b>BE Lock</b> @ +0.30% with graduated +0.10% floor lift per +0.25% peak rise. <b>Runner Trail</b> 1.50% @ +2.00% (Stage-MTF tightens 1.00% @ +5%, 0.60% @ +10%) + <b>Sub-Peak Watermark Rebound Ratchet (EXP-038)</b> (+1 min tick from <code>BE_LOCK</code>). <b>GTT Cushion:</b> &ge; max(&minus;0.10%/&minus;0.25%/&minus;0.45%, 3 ticks), backed by <b>&minus;0.50% Profit-Shield</b> IOC.</p></div>
+      <div class="m-card"><h4>Exits, Ratchet &amp; Profit-Shield</h4><p><b>Regime Hard SL:</b> Broad Up &minus;1.50% / Chop &minus;1.75% / Broad Down &minus;2.50%. <b>Regime-Scaled BE Lock:</b> ₹75 (Pure Bear) → ₹300 (Pure Bull) with <b>0.29% CNC+DP floor</b> &amp; +0.25% step ratchet. <b>Runner Trail</b> 1.50% @ +2.00% (Stage-MTF 1.00% @ +5%, 0.60% @ +10%; EXP-100 5m climax 0.50%) + <b>Sub-Peak Rebound Ratchet (EXP-098)</b>. <b>GTT Cushion:</b> &ge; max(&minus;0.10%/&minus;0.25%/&minus;0.45%, 3 ticks), backed by <b>&minus;0.50% Profit-Shield</b> IOC.</p></div>
       <div class="m-card"><h4>Legacy Unwind (EXP-028)</h4><p>${escHtml(luTxt)}. Ranked by Capital Liberation Efficiency (<code>valueFreed / realizedLoss</code>), strictly zero net principal loss, never touches active Hard-SL runners.</p></div>
     </div>
   </section>`;
@@ -12046,7 +12046,7 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       stopPct: 0,
       viable: true,
       targetPolicy: 'rs-hardsl175-runner-v1',
-      targetSource: 'Wide Runner: locks fee-inclusive breakeven at +1.50% and trails 1.50% below peak once >= +2.00%.',
+      targetSource: 'Wide Runner: regime-scaled BE lock (₹75 Pure Bear → ₹300 Pure Bull, min 0.29% floor) + +0.25% step ratchet + 1.50% trail @ +2.00%.',
       stopSource: 'Unconditional Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) on new buys; earlier carried holdings retain legacy protection.',
       rewardRisk: null
     };
@@ -12059,7 +12059,7 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       stopPct: 0,
       viable: true,
       targetPolicy: 'rs-hardsl175-runner-v1',
-      targetSource: 'Regime Hard SL + Wide Runner: locks breakeven at +1.50% and trails 1.50% below peak once >= +2.00%.',
+      targetSource: 'Regime Hard SL + Wide Runner: regime-scaled BE lock (₹75 Pure Bear → ₹300 Pure Bull, min 0.29% floor) + +0.25% step ratchet + 1.50% trail @ +2.00%.',
       stopSource: 'Unconditional Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) on new buys; upward-only ratchet; earlier holdings retain legacy protection.',
       rewardRisk: null
     };
@@ -13053,7 +13053,7 @@ function dashboardMarketCards(){
     add(2,'NSE',`${go} GO`,(floorModel()==='AVWAP_CROSS'?'Hard filters + 1st 5m close > T-2 AVWAP + >=₹5Cr + Top-2 RVOL×Room (09:45 Down guard)':floorModel()==='TV_SCREENER'?'12/12 Buy + RelVol>=1.6 + >EMA20 + Day +0.75..5% + Top-3 RelVol':(floorModel()==='WAVE3_1M'||floorModel()==='WAVE3_1SLOT')?'Top-1 1m Base BO (>VWAP, +1..+5%, Top 30%, >=40% breadth, >=₹5Cr) · 09:35–14:00 · 5m cd'+(floorModel()==='WAVE3_1SLOT'?' · max 1 open slot':''):floorModel()==='CUM'?'Binary trigger rules satisfied':floorModel()==='MRMR'?'Top-5 Original mRMR >=75 + >VWAP + >=₹5Cr + 14:30 cutoff':'Top-five positive Ensemble shortlist with live VWAP confirmation')+' · SMC 5m layer');
     const tgt = RocketStrategy.CONFIG?.TARGET_PCT ?? 2.0;
     const sl = RocketStrategy.CONFIG?.STOP_LOSS_PCT || 0;
-    if(dep?.spec?.exit?.policy==='rs-hardsl175-runner-v1')add(3,'NSE','Regime Hard SL + Step Ratchet','SL: UP -1.5% / CHOP -1.75% / DOWN -2.5% · BE @ +₹200 · Step +0.25%');
+    if(dep?.spec?.exit?.policy==='rs-hardsl175-runner-v1')add(3,'NSE','Regime Hard SL + Step Ratchet','SL: UP -1.5% / CHOP -1.75% / DOWN -2.5% · BE @ ₹75–₹300 (0.29% floor) · Step +0.25%');
     else add(3,'NSE',signed(tgt),`Target ${signed(tgt)}${sl > 0 ? ` | SL -${sl.toFixed(1)}%` : ' | Ratcheting MLoT trail'}`);
   }
   if(m.us){

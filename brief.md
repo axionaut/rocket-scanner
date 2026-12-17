@@ -1,10 +1,11 @@
-# Active Task: Deployed v1955 / Operational
+# Active Task: Deployed v1956 / Operational
 
-Rocket Scanner v1955 deployed at 2026-12-17 09:37 IST. System operational and in sync with origin/master.
+Rocket Scanner v1956 deployed at 2026-12-17 09:55 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1956:** Meeting #65: Regime-scaled BE arming (Rs75-Rs300 w/ 0.29% CNC+DP floor), 7->3 slPctForRegime fix, 30m compact Arena console log & UI sync
 - **v1955:** Meeting #64 hotfix v1955: Stamp YYYY-MM-DD IST string for session in publishDirectMlModel (fix TICK_DAY Map bug)
 - **v1954:** Meeting #64: P0 hotfix v1954 - stamp session in publishDirectMlModel, fix DIRECT_ML_MODELS.includes, add 900s quoteTtl in bridge-entry.cjs
 - **v1953:** Meeting #61: Live router uses Live-first + Empirical-BT fallback (ACTIVE===WINNER===RAW LEADER) & 900s DIRECT_ML entryQuoteTtl
