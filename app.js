@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 13:34 IST'; // release build date (IST)
-const APP_VERSION=1970;
+const BUILD_TS='2026-12-17 14:23 IST'; // release build date (IST)
+const APP_VERSION=1971;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9507,10 +9507,12 @@ function renderStats(){
     const activeSlPct = bpRaw !== null ? (2.50 - 1.00 * (bpRaw / 100)).toFixed(2) : (baseRg==='UP' ? '1.50' : baseRg==='DOWN' ? '2.50' : '1.75');
     const activeBeRs = bpRaw !== null ? Math.round(75 + 225 * (bpRaw / 100)) : (baseRg==='UP' ? 300 : baseRg==='DOWN' ? 75 : 190);
     const activeRegTag = dec?.ready ? `${dec.short}${bpRaw !== null ? ` P${Math.round(bpRaw)}` : ''}` : 'Default';
-    cards.push(`<div class="st" title="Continuous Online Hard SL (locked at entry, upward-only): smoothly scales -2.50% (P0) to -1.50% (P100) by rolling-250d breadth percentile. Continuous BE arming (₹75 P0 → ₹300 P100, min 0.29% CNC+DP floor) + Dynamic Gain-Retention Ratchet (zero fixed steps).">
+    const kMult = bpRaw !== null ? (0.75 - 0.30 * (bpRaw / 100)).toFixed(2) : (baseRg==='UP' ? '0.45' : baseRg==='DOWN' ? '0.75' : '0.60');
+    const mMult = bpRaw !== null ? (0.15 + 0.30 * (bpRaw / 100)).toFixed(2) : (baseRg==='UP' ? '0.45' : baseRg==='DOWN' ? '0.15' : '0.30');
+    cards.push(`<div class="st" title="Wave 1C Stock + Regime Dynamic SL (locked at entry, upward-only): SL = clamp(${kMult}×σ_stock, 0.28%, 4.50%) using prior-day Wilder ATR14/C; BE arming = clamp(${mMult}×σ_stock, 0.29%, 3.50%) + Dynamic Gain-Retention Ratchet (zero fixed % or rupee bounds).">
       <div class="st-l">Active Exit Rule</div>
-      <div class="st-v" style="color:var(--cyan)">SL -${activeSlPct}% <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
-      <div class="st-d">BE @ ₹${activeBeRs} (0.29% floor) · Dynamic Gain-Retention Ratchet</div></div>`);
+      <div class="st-v" style="color:var(--cyan)">SL ${kMult}×σ <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
+      <div class="st-d">BE @ ${mMult}×σ (0.29% floor) · Per-Stock ATR × Regime</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
     const booked = PERF_LATEST_SUMMARY;
