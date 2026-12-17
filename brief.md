@@ -1,10 +1,11 @@
-# Active Task: Deployed v1964 / Operational
+# Active Task: Deployed v1965 / Operational
 
-Rocket Scanner v1964 deployed at 2026-12-17 12:27 IST. System operational and in sync with origin/master.
+Rocket Scanner v1965 deployed at 2026-12-17 12:29 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1965:** Automatic Arena <-> Compare Replacement Engine (9-slot CompareRoster, EOD merit swap, Regime-Specialist Shield, Arena fill/promo fixes, watchdog cleanup)
 - **v1964:** Compare Tab Executive Cockpit UI redesign (9-row fixed scorecard, 4-card KPI strip, sub-tabs) + Modular QA Squad P0/P1 fixes
 - **v1963:** Wave 1B Continuous Online Exits (CONT_PCTILE_SL_BE: smooth breadthPercentile SL -2.50%..-1.50% & BE Rs 75..300)
 - **v1962:** P0 Fix: Restore MVWAP_MOM_20D & ROCKET_DNA_218_V1 in Active Strategy dropdown, fix non-sortable Compare table, fix updateBrandModel(), fix MOM_ROT_15D LIVE->PAPER lots/mark/exitPolicy

@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 12:27 IST'; // release build date (IST)
-const APP_VERSION=1964;
+const BUILD_TS='2026-12-17 12:29 IST'; // release build date (IST)
+const APP_VERSION=1965;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17447,6 +17447,7 @@ function renderModelComparison(){
   }
   // Fixed roster order — NEVER re-sorts columns/rows on live ticks
   const order=(Array.isArray(d.modelOrder)&&d.modelOrder.length?d.modelOrder:SELECTABLE_MODELS).filter(id=>d.models[id]);
+  (function syncDynamicModelOptions(){const sel=document.getElementById('fModel');if(!sel)return;for(const id of order){if(!SELECTABLE_MODELS.includes(id))SELECTABLE_MODELS.push(id);if(![...sel.options].some(o=>o.value===id)){const opt=document.createElement('option');opt.value=id;opt.textContent=d.models[id]?.name||d.models[id]?.shortName||id;sel.appendChild(opt);}}})();
   const cols=order.map(id=>d.models[id]);
   const liveCol=cols.find(c=>c.isLive)||cols.find(c=>c.id===d.activeModel)||cols[0];
   const leaderCol=cols.slice().sort((a,b)=>(Number(a.rank)||999)-(Number(b.rank)||999))[0]||cols[0];
