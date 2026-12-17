@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 12:29 IST'; // release build date (IST)
-const APP_VERSION=1965;
+const BUILD_TS='2026-12-17 12:53 IST'; // release build date (IST)
+const APP_VERSION=1966;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17427,8 +17427,6 @@ function renderRegimeTelemetryPanel(cols){
     +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>NIFTY</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
     +`</div>`;
 }
-let _mcSubTab='scorecard';
-function setMcSubTab(tab){_mcSubTab=tab||'scorecard';renderModelComparison();}
 function renderModelComparison(){
   const root=document.getElementById('compareContent');
   if(!root)return;
@@ -17445,64 +17443,101 @@ function renderModelComparison(){
     root.innerHTML=`<div class="mc-wrap"><div class="mc-hdr"><div><div class="mc-title">⚖ Live vs Paper Model Comparison</div><div class="mc-sub">${escHtml(d.why||'Awaiting live Kite capital snapshot (cash + holdings) to initialize equal starting capital.')}</div></div><div class="mc-actions"><button class="btn" onclick="loadModelComparison(true)">↻ Check Again</button></div></div></div>`;
     return;
   }
-  // Fixed roster order — NEVER re-sorts columns/rows on live ticks
   const order=(Array.isArray(d.modelOrder)&&d.modelOrder.length?d.modelOrder:SELECTABLE_MODELS).filter(id=>d.models[id]);
   (function syncDynamicModelOptions(){const sel=document.getElementById('fModel');if(!sel)return;for(const id of order){if(!SELECTABLE_MODELS.includes(id))SELECTABLE_MODELS.push(id);if(![...sel.options].some(o=>o.value===id)){const opt=document.createElement('option');opt.value=id;opt.textContent=d.models[id]?.name||d.models[id]?.shortName||id;sel.appendChild(opt);}}})();
-  const cols=order.map(id=>d.models[id]);
-  const liveCol=cols.find(c=>c.isLive)||cols.find(c=>c.id===d.activeModel)||cols[0];
-  const leaderCol=cols.slice().sort((a,b)=>(Number(a.rank)||999)-(Number(b.rank)||999))[0]||cols[0];
+
   const rt=_mcState.regime;
   const rtr=rt?.router||AUTO_REGIME_STATE;
   if(rt?.router){AUTO_REGIME_STATE=rt.router;renderAutoRegimeBtn();}
   const rtrOn=Boolean(rtr?.enabled);
-  const dec=rtr?.lastDecision;
+  const dec=rtr?.lastDecision||null;
+  const tbl7=Array.isArray(dec?.regimeTable7)?dec.regimeTable7:[];
+  const scoreMap=new Map((Array.isArray(dec?.scores)?dec.scores:[]).map((s,idx)=>[s.id,{...s,rtrRank:idx+1}]));
+  const curBucketRow=tbl7.find(r=>r.id===(dec?.scoredBucket||dec?.regime))||tbl7.find(r=>r.id===dec?.regime)||null;
+  const shortOf=id=>(d.models[id]?.shortName||id);
+
+  // Build Specialist Crown map: which 7-regime buckets each model leads
+  const crownsByModel=new Map();
+  for(const row7 of tbl7){
+    if(!row7.leader)continue;
+    if(['BEAR_TO_BULL','BULL_TO_BEAR'].includes(row7.id)&&!(row7.days>0||row7.totalEntries>0))continue;
+    if(!crownsByModel.has(row7.leader))crownsByModel.set(row7.leader,[]);
+    crownsByModel.get(row7.leader).push(row7.short||row7.id);
+  }
+
+  // Logical, non-jumping row order:
+  // Row 1: Active LIVE model -> Row 2 (if paused/dwell): Router #1 -> Remaining: Current-Regime Router order (zero 5s MTM jumping!)
+  const liveId=(order.find(id=>d.models[id]?.isLive)||d.activeModel||order[0]);
+  const winnerId=(dec?.winner&&d.models[dec.winner])?dec.winner:null;
+  const orderedIds=[];
+  if(liveId&&d.models[liveId])orderedIds.push(liveId);
+  if(winnerId&&winnerId!==liveId)orderedIds.push(winnerId);
+  const restIds=order.filter(id=>!orderedIds.includes(id)).sort((a,b)=>{
+    const sa=scoreMap.get(a)?.rtrRank??999, sb=scoreMap.get(b)?.rtrRank??999;
+    if(sa!==sb)return sa-sb;
+    return String(shortOf(a)).localeCompare(String(shortOf(b)));
+  });
+  orderedIds.push(...restIds);
+  const cols=orderedIds.map(id=>d.models[id]);
+  const liveCol=d.models[liveId]||cols[0];
+
+  // Helper: format a model's exact performance in the current regime (fixing Live %/d vs BT %/tr units!)
+  const fmtCurRegimeCell=id=>{
+    const sc=scoreMap.get(id);
+    const t7=curBucketRow?.models?.[id]||null;
+    if(sc&&sc.scoreSource==='live'&&sc.liveDays>0){
+      const val=sc.bayesianScore;
+      const tr=sc.entryTrades||t7?.trades||0;
+      const sumNet=sc.sumNet!=null?sc.sumNet:t7?.sumNet;
+      return {val,unit:'%/d',src:'Live',primary:`${mcFmtPct(val,true)}/d`,sub:`Live · ${sc.liveDays}d (${tr}tr)${sumNet!=null?` · ${mcFmtRs(sumNet,true)}`:''}`,has:true};
+    }
+    if((sc&&sc.scoreSource==='bt')||(t7&&t7.btTrades>0&&t7.btProxy!=='live_only')){
+      const val=sc?.bayesianScore??t7?.btEqRet;
+      const tr=t7?.btTrades||0;
+      const tag=t7?.btProxy==='daily_proxy'?'BT~':'BT';
+      const sumNet=t7?.btSumNet;
+      return {val,unit:'%/tr',src:tag,primary:`${mcFmtPct(val,true)}/tr`,sub:`${tag}${tr?` · ${tr}tr`:''}${sumNet!=null?` · ${mcFmtRs(sumNet,true)}`:''}`,has:true};
+    }
+    return {val:null,unit:'',src:'none',primary:'—',sub:t7?.btProxy==='live_only'?'Live-only (0tr)':'No regime data',has:false};
+  };
+
+  // Top Router Decision Banner (plain-English "Why this model is LIVE right now")
+  const rgTitle=dec?.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?` · P${Math.round(dec.breadthPercentile)}`:''})`:'Pre-Open (awaiting 09:15)';
+  const tercStr=(dec?.breadthP33!=null&&dec?.breadthP67!=null)?`P33=${dec.breadthP33}% / P67=${dec.breadthP67}%`:'';
+  let whyStr='Awaiting live regime telemetry...';
+  if(dec&&winnerId){
+    const wInfo=fmtCurRegimeCell(winnerId);
+    const runners=(Array.isArray(dec.scores)?dec.scores:[]).filter(s=>s.id!==winnerId&&s.eligibleForLive&&s.scoreSource!=='none').slice(0,2);
+    const beatTxt=runners.length?`, beating ${runners.map(r=>`${shortOf(r.id)} ${fmtCurRegimeCell(r.id).primary}`).join(' & ')}`:'';
+    const matchNote=(liveId===winnerId)?'is LIVE':`is Router #1 (LIVE is ${shortOf(liveId)}${rtrOn?' — dwell':' — Router paused'})`;
+    whyStr=`<b style="color:var(--green)">${escHtml(shortOf(winnerId))}</b> ${escHtml(matchNote)} — #1 in <b>${escHtml(dec.short||dec.regime)}</b>: <b style="color:${mcPnlColor(wInfo.val)}">${escHtml(wInfo.primary)}</b> (${escHtml(wInfo.sub)})${escHtml(beatTxt)}`;
+  }
   const baselineRs=d.baseline?.startingCapital!=null?mcFmtRs(d.baseline.startingCapital):'—';
   const ctrlNote=d.controls?`Pos ₹${Math.round(d.controls.minPositionRs||0).toLocaleString('en-IN')}–₹${Math.round(d.controls.maxPositionRs||0).toLocaleString('en-IN')}`:'';
-  const allPositions=cols.flatMap(c=>(c.positions||[]).map(p=>({...p,modelName:c.shortName||c.id,isLive:c.isLive})));
-  const allTrades=cols.flatMap(c=>(c.recentTrades||[]).map(t=>({...t,modelName:c.shortName||c.id,isLive:c.isLive}))).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,30);
-
-  // Executive 4-Card KPI Strip (zero scroll-hunting)
-  const rgStr=dec?.ready?`${dec.short} · ${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?` (P${Math.round(dec.breadthPercentile)})`:''}`:'Pre-open';
-  const kpiStrip=`<div class="mc-kpi-strip">`
-    +`<div class="mc-kpi mc-kpi-live">`
-      +`<div class="mc-kpi-lbl"><span>🟢 LIVE Model &amp; Router</span><button class="btn" onclick="toggleAutoRegime()" style="padding:2px 8px;font-size:10.5px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause':'Enable'}</button></div>`
-      +`<div class="mc-kpi-val" style="color:var(--green)">${escHtml(liveCol?.shortName||liveCol?.id||'—')} <span class="mc-rank">#${liveCol?.rank||'—'}</span></div>`
-      +`<div class="mc-kpi-sub">${escHtml(rgStr)} · ${escHtml(liveCol?.signalStatus||'—')}</div>`
+  const bannerHtml=`<div class="mc-decision-banner">`
+    +`<div class="mc-dec-main">`
+      +`<div class="mc-dec-top">`
+        +`<span style="color:${rtrOn?'var(--green)':'var(--amber)'};font-weight:800">🤖 Router ${rtrOn?'ON':'PAUSED'}</span>`
+        +`<span>· Regime: <b>${escHtml(rgTitle)}</b></span>`
+        +(tercStr?`<span class="mc-muted">[${escHtml(tercStr)}]</span>`:'')
+        +`<span class="mc-muted">· Seed ${baselineRs}${ctrlNote?` · ${escHtml(ctrlNote)}`:''}</span>`
+      +`</div>`
+      +`<div class="mc-dec-why">${whyStr}</div>`
     +`</div>`
-    +`<div class="mc-kpi">`
-      +`<div class="mc-kpi-lbl"><span>LIVE Account P&amp;L</span><span style="color:${mcPnlColor(liveCol?.todayNet)}">Today ${liveCol?.todayNet!=null?mcFmtRs(liveCol.todayNet,true):'—'}</span></div>`
-      +`<div class="mc-kpi-val" style="color:${mcPnlColor(liveCol?.totalNet)}">${mcFmtRs(liveCol?.totalNet,true)} <span style="font-size:12px">(${mcFmtPct(liveCol?.returnPct,true)})</span></div>`
-      +`<div class="mc-kpi-sub">Eq ${mcFmtRs(liveCol?.equity)} · Free ${mcFmtRs(liveCol?.tradableCash??liveCol?.cash)} · Dep ${mcFmtRs(liveCol?.deployedValue)}</div>`
-    +`</div>`
-    +`<div class="mc-kpi">`
-      +`<div class="mc-kpi-lbl"><span>Overall Leader (#1)</span><span class="mc-muted">${leaderCol?.isLive?'LIVE':'PAPER'}</span></div>`
-      +`<div class="mc-kpi-val" style="color:${mcPnlColor(leaderCol?.totalNet)}">${escHtml(leaderCol?.shortName||'—')} <span style="font-size:12px">${mcFmtRs(leaderCol?.totalNet,true)}</span></div>`
-      +`<div class="mc-kpi-sub">${mcFmtPct(leaderCol?.returnPct,true)} · ${leaderCol?.closedTrades||0} closed · MaxDD ${Number(leaderCol?.maxDrawdownPct||0).toFixed(2)}%</div>`
-    +`</div>`
-    +`<div class="mc-kpi">`
-      +`<div class="mc-kpi-lbl"><span>Desk Activity &amp; Seed</span><span class="mc-muted">${escHtml(mcFmtTime(d.asOf).slice(11,16))} IST</span></div>`
-      +`<div class="mc-kpi-val">${allPositions.length} open <span style="font-size:12px;color:var(--t2);font-weight:600">· ${allTrades.length} recent fills</span></div>`
-      +`<div class="mc-kpi-sub">Seed ${baselineRs}${ctrlNote?` · ${escHtml(ctrlNote)}`:''}</div>`
+    +`<div class="mc-dec-right">`
+      +`<div class="mc-dec-stat">`
+        +`<span style="font-size:10px;color:var(--t3)">LIVE (${escHtml(liveCol?.shortName||'')})</span>`
+        +`<span style="font-size:13.5px;font-weight:800;color:${mcPnlColor(liveCol?.totalNet)}">${mcFmtRs(liveCol?.totalNet,true)} <span style="font-size:11px;color:${mcPnlColor(liveCol?.todayNet)}">(Today ${liveCol?.todayNet!=null?mcFmtRs(liveCol.todayNet,true):'—'})</span></span>`
+        +`<span style="font-size:10.5px;color:var(--t3)">Free ${mcFmtRs(liveCol?.tradableCash??liveCol?.cash)} · Dep ${mcFmtRs(liveCol?.deployedValue)}</span>`
+      +`</div>`
+      +`<button class="btn" onclick="toggleAutoRegime()" style="padding:5px 10px;font-size:11.5px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
+      +`<button class="btn" onclick="loadModelComparison(true)" style="padding:5px 9px;font-size:11.5px">↻ Refresh</button>`
+      +`<button class="btn" onclick="resetModelComparison()" style="padding:5px 9px;font-size:11.5px;border-color:rgba(245,158,11,.35);color:var(--amber)">Reset</button>`
     +`</div>`
   +`</div>`;
 
-  // Clean Sub-Tab Bar + Actions
-  const tabBtn=(id,lbl)=>`<button class="mc-pill${_mcSubTab===id?' act':''}" onclick="setMcSubTab('${id}')">${lbl}</button>`;
-  const subBar=`<div class="mc-subtabs">`
-    +`<div class="mc-pill-row">`
-      +tabBtn('scorecard',`📊 Scorecard (${cols.length})`)
-      +tabBtn('router','🧭 7-Regime Router')
-      +tabBtn('activity',`📋 Positions &amp; Trades (${allPositions.length})`)
-      +tabBtn('all','📑 All')
-    +`</div>`
-    +`<div class="mc-actions">`
-      +`<span class="mc-muted" title="Started ${escHtml(mcFmtTime(d.startedAt))}">Fixed Roster Order · Non-Sortable</span>`
-      +`<button class="btn" onclick="loadModelComparison(true)" style="padding:5px 10px;font-size:12px">↻ Refresh</button>`
-      +`<button class="btn" onclick="resetModelComparison()" style="padding:5px 10px;font-size:12px;border-color:rgba(245,158,11,.35);color:var(--amber)">Reset Baseline</button>`
-    +`</div>`
-  +`</div>`;
-
-  // Horizontal 9-Row Fixed-Order Scorecard (all 9 models fit in 1 viewport, zero horizontal squinting!)
+  // ONE Unified Integrated Model Table (Model & Regime Role | Current Regime Perf | Total Net | Today | Realized/Open | Equity & Cash | Trades & Win% | PF/Exp/DD)
+  const curRgColTitle=dec?.short?`Current: ${dec.short}`:'Current Regime';
   const scRows=cols.map(c=>{
     const dep=Number(c.deployedValue)||0,closedTurn=(Number(c.closedTrades)||0)*(Number(c.avgClosedTradeSize)||0),base=closedTurn+dep;
     const rodPct=base>0?(Number(c.totalNet||0)/base)*100:null;
@@ -17510,39 +17545,59 @@ function renderModelComparison(){
     const pfTxt=c.profitFactor==='INF'?'∞':(c.profitFactor!=null?Number(c.profitFactor).toFixed(2):'—');
     const expTxt=c.expectancy!=null?mcFmtRs(c.expectancy,true):'—';
     const wrTxt=c.winRatePct!=null?`${Number(c.winRatePct).toFixed(0)}%`:'—';
-    const lastTxt=c.lastTrade?`${escHtml(c.lastTrade.sym)} <span style="color:${mcPnlColor(c.lastTrade.net)}">${mcFmtRs(c.lastTrade.net,true)}</span>`:'<span class="mc-muted">—</span>';
-    const badge=c.isLive?'<span class="mc-badge mc-badge-live" style="margin:0 0 0 6px;padding:1px 6px;font-size:10px">🟢 LIVE</span>':'';
+    const isWin=winnerId===c.id;
+    const badgeLive=c.isLive?'<span class="mc-badge mc-badge-live" style="margin:0 0 0 5px;padding:1px 6px;font-size:10px">🟢 LIVE</span>':'';
+    const badgeRtr=isWin?'<span class="mc-rank" style="background:rgba(34,197,94,.16);color:var(--green);margin-left:5px">🧭 #1</span>':'';
+    const crowns=(crownsByModel.get(c.id)||[]).map(rg=>`<span class="mc-crown" title="#1 Leader in ${escHtml(rg)}">👑 ${escHtml(rg)}</span>`).join('');
+    const rgInfo=fmtCurRegimeCell(c.id);
     const brokerSub=c.isLive&&c.brokerEquity!=null&&Math.abs(c.brokerEquity-c.equity)>=1?`Broker ${mcFmtRs(c.brokerEquity)}`:`Free ${mcFmtRs(c.cash)} · Dep ${mcFmtRs(c.deployedValue)}`;
     return `<tr class="${c.isLive?'mc-row-live':''}">`
-      +`<td><div style="display:flex;align-items:center;flex-wrap:wrap"><b>${escHtml(c.shortName||c.id)}</b><span class="mc-rank">#${c.rank||'—'}</span>${badge}</div><span class="mc-subline" title="${escHtml(c.name||'')}">${escHtml(c.signalStatus||'—')}</span></td>`
+      +`<td><div style="display:flex;align-items:center;flex-wrap:wrap"><b>${escHtml(c.shortName||c.id)}</b><span class="mc-rank" title="Overall Net P&L Rank">#${c.rank||'—'}</span>${badgeLive}${badgeRtr}</div>${crowns?`<div style="display:flex;flex-wrap:wrap;margin-top:2px">${crowns}</div>`:''}<span class="mc-subline" title="${escHtml(c.name||'')}">${escHtml(c.signalStatus||'—')}</span></td>`
+      +`<td class="mc-rg-col${isWin?' mc-rg-win':''}"><strong style="color:${rgInfo.has?mcPnlColor(rgInfo.val):'var(--t3)'}">${escHtml(rgInfo.primary)}</strong><span class="mc-subline">${escHtml(rgInfo.sub)}</span></td>`
       +`<td><strong style="color:${mcPnlColor(c.totalNet)}">${mcFmtRs(c.totalNet,true)}</strong><span class="mc-subline">${mcFmtPct(c.returnPct,true)}${rodPct!=null?` · RoD ${mcFmtPct(rodPct,true)}`:''}</span></td>`
       +`<td>${c.todayNet!=null?`<strong style="color:${mcPnlColor(c.todayNet)}">${mcFmtRs(c.todayNet,true)}</strong><span class="mc-subline">${mcFmtPct(c.todayReturnPct,true)}${c.todayTrades?` · ${c.todayTrades}tr`:''}</span>`:'<span class="mc-muted">—</span>'}</td>`
-      +`<td><span style="color:${mcPnlColor(c.realizedNet)}">${mcFmtRs(c.realizedNet,true)}</span><span class="mc-subline">Open <span style="color:${mcPnlColor(c.openNet)}">${mcFmtRs(c.openNet,true)}</span></span></td>`
+      +`<td title="Total Charges: ${mcFmtRs(c.totalCharges)}"><span style="color:${mcPnlColor(c.realizedNet)}">${mcFmtRs(c.realizedNet,true)}</span><span class="mc-subline">Open <span style="color:${mcPnlColor(c.openNet)}">${mcFmtRs(c.openNet,true)}</span></span></td>`
       +`<td><b>${mcFmtRs(c.equity)}</b><span class="mc-subline">${brokerSub}</span></td>`
       +`<td><b>${c.closedTrades||0}</b> <span class="mc-muted">(${c.wins||0}W/${c.losses||0}L)</span><span class="mc-subline">WR ${wrTxt} · ${c.openPositions||0} open</span></td>`
       +`<td>PF <b>${pfTxt}</b> · ${expTxt}<span class="mc-subline" style="color:${dd>0?'var(--red)':'var(--t3)'}">MaxDD ${dd>0?'-'+dd.toFixed(2)+'%':'0.00%'}</span></td>`
-      +`<td>${mcFmtRs(c.totalCharges)}<span class="mc-subline">${lastTxt}</span></td>`
     +`</tr>`;
   }).join('');
-  const scorecardHtml=`<div class="mc-table-wrap"><table class="mc-scorecard"><thead><tr><th>Model</th><th>Total Net P&amp;L</th><th>Today's P&amp;L</th><th>Realized / Open</th><th>Equity &amp; Cash</th><th>Trades &amp; Win%</th><th>PF · Exp · MaxDD</th><th>Charges &amp; Last</th></tr></thead><tbody>${scRows}</tbody></table></div>`;
+  const mainTableHtml=`<div class="mc-table-wrap"><table class="mc-scorecard"><thead><tr><th>Model &amp; Regime Role</th><th class="mc-rg-col">${escHtml(curRgColTitle)}</th><th>Total Net P&amp;L</th><th>Today's P&amp;L</th><th>Realized / Open</th><th>Equity &amp; Cash</th><th>Trades &amp; Win%</th><th>PF · Exp · MaxDD</th></tr></thead><tbody>${scRows}</tbody></table></div>`;
 
+  // Compact 7-Regime Map Strip right beneath the main table
+  const visibleRegimes=tbl7.filter(r=>r.days>0||r.totalEntries>0||!['BEAR_TO_BULL','BULL_TO_BEAR'].includes(r.id));
+  const regimeStripHtml=visibleRegimes.length?`<div class="mc-regime-strip">`+visibleRegimes.map(r=>{
+    const isNow=dec?.regime===r.id;
+    const ldr=r.leader;
+    const lm=ldr?r.models?.[ldr]:null;
+    const scTxt=lm?(lm.days>0?`${mcFmtPct(lm.eqRet,true)}/d · Live (${lm.trades}tr)`:(lm.btTrades>0?`${mcFmtPct(lm.btEqRet,true)}/tr · BT (${lm.btTrades}tr)`:'—')):'—';
+    return `<div class="mc-rg-tile${isNow?' mc-rg-tile-now':''}" title="${escHtml(r.label)} · ${r.days}d · ${r.totalEntries} live entries">`
+      +`<div class="mc-rg-tname">${escHtml(r.short)}${isNow?' <span style="color:var(--green)">● NOW</span>':''}</div>`
+      +`<div class="mc-rg-tleader">${ldr?escHtml(shortOf(ldr)):'<span class="mc-muted">—</span>'}</div>`
+      +`<div class="mc-rg-tscore">${escHtml(scTxt)}</div>`
+    +`</div>`;
+  }).join('')+`</div>`:'';
+
+  // Collapsible drawer for full 7x9 matrix & recent checkpoints (keeps main view clean!)
+  const fullMatrixDrawer=`<details class="mc-details"><summary>▸ Full 7×9 Regime Attribution Matrix &amp; Session Checkpoints</summary>${renderRegimeTelemetryPanel(cols)}</details>`;
+
+  // Open Positions & Recent Closed Trades always cleanly below
+  const allPositions=cols.flatMap(c=>(c.positions||[]).map(p=>({...p,modelName:c.shortName||c.id,isLive:c.isLive})));
+  const allTrades=cols.flatMap(c=>(c.recentTrades||[]).map(t=>({...t,modelName:c.shortName||c.id,isLive:c.isLive}))).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,30);
   const posRowsHtml=allPositions.length?allPositions.slice(0,40).map(p=>`<tr><td>${escHtml(p.modelName)}${p.isLive?' <span style="color:var(--green);font-size:10px;font-weight:700">LIVE</span>':''}</td><td><b>${escHtml(p.sym)}</b></td><td>${p.qty}</td><td>₹${Number(p.avgCost||0).toFixed(2)}</td><td>₹${Number(p.mark||0).toFixed(2)}</td><td style="color:${mcPnlColor(p.openNet)}">${mcFmtRs(p.openNet,true)}</td><td>${p.stop>0?'₹'+Number(p.stop).toFixed(2):'—'}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No open positions across models</td></tr>`;
   const tradeRowsHtml=allTrades.length?allTrades.map(t=>`<tr><td>${escHtml(mcFmtTime(t.at).slice(11,16))}</td><td>${escHtml(t.modelName)}</td><td><b>${escHtml(t.sym)}</b></td><td>${t.qty}</td><td>₹${Number(t.buyPrice||0).toFixed(1)} → ₹${Number(t.sellPrice||0).toFixed(1)}</td><td style="color:${mcPnlColor(t.net)}">${mcFmtRs(t.net,true)}</td><td style="color:var(--t3)">${escHtml(t.reason||'—')}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No closed comparison trades yet</td></tr>`;
-  const activityHtml=`<div class="mc-subgrid" style="margin-top:${_mcSubTab==='all'?'14px':'0'}">`
+  const activityHtml=`<div class="mc-subgrid" style="margin-top:14px">`
     +`<div class="mc-card"><h3><span>Open Positions</span><span class="mc-muted">${allPositions.length} total</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Model</th><th>Symbol</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Open P&amp;L</th><th>Stop</th></tr></thead><tbody>${posRowsHtml}</tbody></table></div></div>`
     +`<div class="mc-card"><h3><span>Recent Closed Trades</span><span class="mc-muted">${allTrades.length} shown</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>IST</th><th>Model</th><th>Symbol</th><th>Qty</th><th>Entry → Exit</th><th>Net P&amp;L</th><th>Reason</th></tr></thead><tbody>${tradeRowsHtml}</tbody></table></div></div>`
   +`</div>`;
 
-  const bodyHtml=_mcSubTab==='router'?renderRegimeTelemetryPanel(cols)
-    :_mcSubTab==='activity'?activityHtml
-    :_mcSubTab==='all'?(scorecardHtml+activityHtml+renderRegimeTelemetryPanel(cols))
-    :scorecardHtml;
-
   root.innerHTML=`<div class="mc-wrap">`
-    +kpiStrip
-    +subBar
+    +bannerHtml
     +(d.error?`<div class="perf-pending" style="border-color:rgba(239,68,68,.35);color:var(--red)">${escHtml(d.error)}</div>`:'')
-    +bodyHtml
+    +mainTableHtml
+    +regimeStripHtml
+    +activityHtml
+    +fullMatrixDrawer
     +`</div>`;
 }
 function syncModelCompareTimer(active){

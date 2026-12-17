@@ -1,10 +1,11 @@
-# Active Task: Deployed v1965 / Operational
+# Active Task: Deployed v1966 / Operational
 
-Rocket Scanner v1965 deployed at 2026-12-17 12:29 IST. System operational and in sync with origin/master.
+Rocket Scanner v1966 deployed at 2026-12-17 12:53 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1966:** Unified Compare + 7-Regime Router Dashboard (LIVE pinned Row 1, Current-Regime Router ordering, specialist crowns, 7-regime map strip, Open/Closed below)
 - **v1965:** Automatic Arena <-> Compare Replacement Engine (9-slot CompareRoster, EOD merit swap, Regime-Specialist Shield, Arena fill/promo fixes, watchdog cleanup)
 - **v1964:** Compare Tab Executive Cockpit UI redesign (9-row fixed scorecard, 4-card KPI strip, sub-tabs) + Modular QA Squad P0/P1 fixes
 - **v1963:** Wave 1B Continuous Online Exits (CONT_PCTILE_SL_BE: smooth breadthPercentile SL -2.50%..-1.50% & BE Rs 75..300)
