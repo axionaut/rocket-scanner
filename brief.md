@@ -1,10 +1,11 @@
-# Active Task: Deployed v1961 / Operational
+# Active Task: Deployed v1962 / Operational
 
-Rocket Scanner v1961 deployed at 2026-12-17 11:49 IST. System operational and in sync with origin/master.
+Rocket Scanner v1962 deployed at 2026-12-17 12:12 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1962:** P0 Fix: Restore MVWAP_MOM_20D & ROCKET_DNA_218_V1 in Active Strategy dropdown, fix non-sortable Compare table, fix updateBrandModel(), fix MOM_ROT_15D LIVE->PAPER lots/mark/exitPolicy
 - **v1961:** Wave 1 Continuous Online Relative Regimes (rolling 250d P33/P67 terciles + dynamic hysteresis + daily EOD auto-sync)
 - **v1960:** Meeting #70: Kill arbitrary maxOpenPos/capPerDay caps (cash+Min/Max govern), fix UI Auto-Buy diag banner, harden bridge model fallback
 - **v1959:** Meeting #69: P0 protection hotfix v1959 - use isUnconditionalSl in single-sell-gtt.cjs & profitShieldSell so EX2_SWING dip top-ups resize GTT cleanly

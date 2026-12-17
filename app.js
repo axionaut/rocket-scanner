@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 11:49 IST'; // release build date (IST)
-const APP_VERSION=1961;
+const BUILD_TS='2026-12-17 12:12 IST'; // release build date (IST)
+const APP_VERSION=1962;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -118,7 +118,7 @@ function isCsvLikeFile(file){
 
 function updateModeUI(){
   const brand=document.querySelector('.brand-tag');
-  if(brand){const v=document.getElementById('fModel')?.value;brand.textContent=(v==='MARKOV_3PCT'?'Markov · mRMR · Ensemble':v==='MRMR'?'Original mRMR':v==='AVWAP_CROSS'?'VWAP / T-2 AVWAP Cross (5m)':v==='TV_SCREENER'?'MTF Ratings Screener (1m/5m/15m/1D)':v==='WAVE3_1M'?'Continuous Tight Base BO':v==='WAVE3_1SLOT'?'Continuous Tight Base BO 1-Slot':v==='CUM'?'Cumulative Change':v==='PATH'?v:'Ensemble')+' Engine';}
+  if(brand){const v=document.getElementById('fModel')?.value||savedModelChoice?.()||SELECTABLE_MODELS?.[0]||'';brand.textContent=(typeof btstModelName==='function'&&v)?btstModelName(v):((v||'Ensemble')+' Engine');}
   document.querySelectorAll('.currency-lbl').forEach(el=>{el.textContent='₹';});
 }
 let ALL=[],FILT=[],PG=1,PGSZ=20,SCOL='score',SDIR=-1,SORT_EXPLICIT=false;
@@ -5197,7 +5197,7 @@ function syncSelectedModelFromHelper(){
     rememberModelChoice(model);
     RocketStrategy?.applySelectedModel(model);
     const brandTag=document.querySelector('.brand-tag');
-    if(brandTag)brandTag.textContent=model==='AVWAP_CROSS'?'5m close > T-2 AVWAP · >=₹5Cr · Top-2 RVOL×Room':model==='TV_SCREENER'?'12 Buy · RelVol>=1.6 · >EMA20 · +0.75..5% · Top-3':model==='WAVE3_1M'?'Continuous Base BO · 09:35–14:00 · +1..5% · Breadth>=40%':model==='WAVE3_1SLOT'?'Continuous Base BO 1-Slot · 09:35–14:00 · Max 1 Open':model==='MARKOV_3PCT'?'Markov / mRMR / Ensemble (Option A)':model==='MRMR'?'Original mRMR · Top-5 >=75 · >VWAP · 14:30 Cutoff':'CUM - VWAP Trend & Breadth';
+    if(brandTag)brandTag.textContent=(typeof btstModelName==='function')?btstModelName(model):model;
     if(changedModel)initScoreFloorUI(true);
     refreshBtstModelView();
     _strategySyncSignature=model;
@@ -5210,7 +5210,7 @@ function initModelUI(){
     if(_modelSeeded) return;
     _modelSeeded=true;
     const el=document.getElementById('fModel');
-    if(el) el.value=savedModelChoice()||'MRMR';
+    if(el) el.value=savedModelChoice()||SELECTABLE_MODELS[0];
     initScoreFloorUI(true);   // the floor box follows the model just restored
     syncSelectedModelFromHelper();
     if (!window._selectedModelPollActive) {
@@ -5228,7 +5228,7 @@ function initModelUI(){
 async function onModelChange(){
   const el=document.getElementById('fModel'),m=el?.value;
   if(!SELECTABLE_MODELS.includes(m)||_modelSwitchPending)return;
-  const previous=savedModelChoice()||'MRMR';
+  const previous=savedModelChoice()||SELECTABLE_MODELS[0];
   el.value=previous;el.disabled=true;_modelChoiceEpoch++;_modelSwitchPending=true;
   try{
     let data;
@@ -17264,7 +17264,7 @@ async function loadAutoRegimeStatus(){
       try{renderStats();}catch(_){}
       if(j.enabled&&j.activeModel){
         const sel=document.getElementById('fModel');
-        if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateBrandModel();}
+        if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateModeUI();}
       }
     }
   }catch(_){}
@@ -17280,7 +17280,7 @@ async function toggleAutoRegime(){
     renderAutoRegimeBtn();
     if(j.enabled&&j.activeModel){
       const sel=document.getElementById('fModel');
-      if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateBrandModel();}
+      if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateModeUI();}
     }
     if(document.getElementById('tab4')?.classList.contains('act'))loadModelComparison(true);
     showToast(`Auto-Regime Router ${j.enabled?'ENABLED':'PAUSED'}${j.lastDecision?.winner?' · Call: '+btstModelName(j.lastDecision.winner):''}`,3500);
@@ -17442,7 +17442,7 @@ function renderModelComparison(){
     return;
   }
   const order=(Array.isArray(d.modelOrder)&&d.modelOrder.length?d.modelOrder:SELECTABLE_MODELS).filter(id=>d.models[id]);
-  const cols=order.map(id=>d.models[id]).sort((a,b)=>(Number(a.rank)||999)-(Number(b.rank)||999)||(Number(b.totalNet)||0)-(Number(a.totalNet)||0));
+  const cols=order.map(id=>d.models[id]);
   const colW=cols.length?`${(82/cols.length).toFixed(2)}%`:'auto';
   const baselineRs=d.baseline?.startingCapital!=null?mcFmtRs(d.baseline.startingCapital):'—';
   const ctrlNote=d.controls?`Pos ₹${Math.round(d.controls.minPositionRs||0).toLocaleString('en-IN')}–₹${Math.round(d.controls.maxPositionRs||0).toLocaleString('en-IN')} · Trim budget ${d.controls.lossFundingPct!=null?d.controls.lossFundingPct+'%':'unset'}`:'';
@@ -17536,7 +17536,7 @@ function updateTabCounts(){
   if(c4){
     const models=Object.values(_mcState.data?.models||{});
     const best=models.length?models.slice().sort((a,b)=>(b.totalNet||0)-(a.totalNet||0))[0]:null;
-    c4.textContent=best?`(${mcFmtPct(best.returnPct,true)})`:'(6)';
+    c4.textContent=best?`(${mcFmtPct(best.returnPct,true)})`:'(' + SELECTABLE_MODELS.length + ')';
   }
 }
 
