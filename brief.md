@@ -1,10 +1,11 @@
-# Active Task: Deployed v1966 / Operational
+# Active Task: Deployed v1967 / Operational
 
-Rocket Scanner v1966 deployed at 2026-12-17 12:53 IST. System operational and in sync with origin/master.
+Rocket Scanner v1967 deployed at 2026-12-17 13:00 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1967:** Fix 7x9 Regime Matrix drawer collapsing on 5s poll (persist open state) & move above Open/Closed tables
 - **v1966:** Unified Compare + 7-Regime Router Dashboard (LIVE pinned Row 1, Current-Regime Router ordering, specialist crowns, 7-regime map strip, Open/Closed below)
 - **v1965:** Automatic Arena <-> Compare Replacement Engine (9-slot CompareRoster, EOD merit swap, Regime-Specialist Shield, Arena fill/promo fixes, watchdog cleanup)
 - **v1964:** Compare Tab Executive Cockpit UI redesign (9-row fixed scorecard, 4-card KPI strip, sub-tabs) + Modular QA Squad P0/P1 fixes

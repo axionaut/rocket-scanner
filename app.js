@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 12:53 IST'; // release build date (IST)
-const APP_VERSION=1966;
+const BUILD_TS='2026-12-17 13:00 IST'; // release build date (IST)
+const APP_VERSION=1967;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17579,7 +17579,7 @@ function renderModelComparison(){
   }).join('')+`</div>`:'';
 
   // Collapsible drawer for full 7x9 matrix & recent checkpoints (keeps main view clean!)
-  const fullMatrixDrawer=`<details class="mc-details"><summary>▸ Full 7×9 Regime Attribution Matrix &amp; Session Checkpoints</summary>${renderRegimeTelemetryPanel(cols)}</details>`;
+  const fullMatrixDrawer=`<details class="mc-details"${window._mcMatrixOpen?' open':''} ontoggle="window._mcMatrixOpen=this.open"><summary>Full 7×9 Regime Attribution Matrix &amp; Session Checkpoints</summary>${renderRegimeTelemetryPanel(cols)}</details>`;
 
   // Open Positions & Recent Closed Trades always cleanly below
   const allPositions=cols.flatMap(c=>(c.positions||[]).map(p=>({...p,modelName:c.shortName||c.id,isLive:c.isLive})));
@@ -17596,8 +17596,8 @@ function renderModelComparison(){
     +(d.error?`<div class="perf-pending" style="border-color:rgba(239,68,68,.35);color:var(--red)">${escHtml(d.error)}</div>`:'')
     +mainTableHtml
     +regimeStripHtml
-    +activityHtml
     +fullMatrixDrawer
+    +activityHtml
     +`</div>`;
 }
 function syncModelCompareTimer(active){
