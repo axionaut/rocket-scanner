@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-17 14:38 IST'; // release build date (IST)
-const APP_VERSION=1974;
+const BUILD_TS='2026-12-17 14:47 IST'; // release build date (IST)
+const APP_VERSION=1975;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17585,9 +17585,9 @@ function renderModelComparison(){
   const fullMatrixDrawer=`<details class="mc-details"${window._mcMatrixOpen?' open':''} ontoggle="window._mcMatrixOpen=this.open"><summary>Full 7×9 Regime Attribution Matrix &amp; Session Checkpoints</summary>${renderRegimeTelemetryPanel(cols)}</details>`;
 
   // Open Positions & Recent Closed Trades always cleanly below
-  const allPositions=cols.flatMap(c=>(c.positions||[]).map(p=>({...p,modelName:c.shortName||c.id,isLive:c.isLive})));
+  const allPositions=cols.flatMap(c=>(c.positions||[]).map(p=>({...p,modelName:c.shortName||c.id,isLivePos:Boolean(c.isLive&&!c.showingParkedPaper&&!p.isPaper),isParkedPaper:Boolean(c.isLive&&(c.showingParkedPaper||p.isPaper))})));
   const allTrades=cols.flatMap(c=>(c.recentTrades||[]).map(t=>({...t,modelName:c.shortName||c.id,isLive:c.isLive}))).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,30);
-  const posRowsHtml=allPositions.length?allPositions.slice(0,40).map(p=>`<tr><td>${escHtml(p.modelName)}${p.isLive?' <span style="color:var(--green);font-size:10px;font-weight:700">LIVE</span>':''}</td><td><b>${escHtml(p.sym)}</b></td><td>${p.qty}</td><td>₹${Number(p.avgCost||0).toFixed(2)}</td><td>₹${Number(p.mark||0).toFixed(2)}</td><td style="color:${mcPnlColor(p.openNet)}">${mcFmtRs(p.openNet,true)}</td><td>${p.stop>0?'₹'+Number(p.stop).toFixed(2):'—'}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No open positions across models</td></tr>`;
+  const posRowsHtml=allPositions.length?allPositions.slice(0,40).map(p=>`<tr><td>${escHtml(p.modelName)}${p.isLivePos?' <span style="color:var(--green);font-size:10px;font-weight:700">LIVE</span>':(p.isParkedPaper?' <span style="color:var(--t3);font-size:10px;font-weight:600" title="Parked paper position while active LIVE model awaits real broker fills">PAPER</span>':'')}</td><td><b>${escHtml(p.sym)}</b></td><td>${p.qty}</td><td>₹${Number(p.avgCost||0).toFixed(2)}</td><td>₹${Number(p.mark||0).toFixed(2)}</td><td style="color:${mcPnlColor(p.openNet)}">${mcFmtRs(p.openNet,true)}</td><td>${p.stop>0?'₹'+Number(p.stop).toFixed(2):'—'}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No open positions across models</td></tr>`;
   const tradeRowsHtml=allTrades.length?allTrades.map(t=>`<tr><td>${escHtml(mcFmtTime(t.at).slice(11,16))}</td><td>${escHtml(t.modelName)}</td><td><b>${escHtml(t.sym)}</b></td><td>${t.qty}</td><td>₹${Number(t.buyPrice||0).toFixed(1)} → ₹${Number(t.sellPrice||0).toFixed(1)}</td><td style="color:${mcPnlColor(t.net)}">${mcFmtRs(t.net,true)}</td><td style="color:var(--t3)">${escHtml(t.reason||'—')}</td></tr>`).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No closed comparison trades yet</td></tr>`;
   const activityHtml=`<div class="mc-subgrid" style="margin-top:14px">`
     +`<div class="mc-card"><h3><span>Open Positions</span><span class="mc-muted">${allPositions.length} total</span></h3><div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Model</th><th>Symbol</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Open P&amp;L</th><th>Stop</th></tr></thead><tbody>${posRowsHtml}</tbody></table></div></div>`

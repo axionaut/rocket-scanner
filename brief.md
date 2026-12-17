@@ -1,10 +1,11 @@
-# Active Task: Deployed v1974 / Operational
+# Active Task: Deployed v1975 / Operational
 
-Rocket Scanner v1974 deployed at 2026-12-17 14:38 IST. System operational and in sync with origin/master.
+Rocket Scanner v1975 deployed at 2026-12-17 14:47 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1975:** Compare Open Positions: badge parked paper rows PAPER instead of green LIVE; preserve broker tradableCash on showParkedCont
 - **v1974:** Restore Founder BE+75..300 rule, arm EX2_SWING BE+DYN_GAIN_RET ratchet on Kite GTT, add 1m bar peak backfill on restart, fix Compare LIVE zeroing
 - **v1973:** Wire CompareRoster directly into Compare table (BOOK_MICRO_V1 removed, VOL_SQUEEZE_BREAK_20D live in Compare)
 - **v1972:** Real-time CompareRoster eviction/replacement (remove 15:30 EOD lock, 60s continuous check w/ 10m cooldown) + true v1961 regime re-stamp
