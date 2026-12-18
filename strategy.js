@@ -61,8 +61,9 @@
     // Dynamic market-sensing override: active live ticks stream continuous trading regardless of static calendars
     if(isMarketLiveOverride('nse', at)){
       const weekday=new Date(c.day+'T12:00:00Z').getUTCDay();
-      // Pre-open auction protection on standard weekdays: regular trading begins at 09:15
-      if(weekday>=1&&weekday<=5&&c.minute>=540&&c.minute<555)return false;
+      const sp=NSE_SESSION_RULES.special?.[c.day];
+      // Pre-open (09:00-09:14) & post-close (>=15:30) auction protection on standard non-special weekdays
+      if(!sp&&weekday>=1&&weekday<=5&&(c.minute<555||c.minute>=930))return false;
       return true;
     }
     const s=nseSession(c.day,holidays,symbol);
