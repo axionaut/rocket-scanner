@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-18 12:28 IST'; // release build date (IST)
-const APP_VERSION=1984;
+const BUILD_TS='2026-12-18 12:38 IST'; // release build date (IST)
+const APP_VERSION=1985;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17413,7 +17413,7 @@ function renderRegimeTelemetryPanel(cols){
   const fbLbl=dec?.routingFallbackLevel?` · ${dec.routingFallbackLevel}`:'';
   const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
     +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 7-Regime Real-Time Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
-    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?`, P${Math.round(dec.breadthPercentile)}`:''}${dec.breadthP33!=null&&dec.breadthP67!=null?`, P33/P67 ${dec.breadthP33}/${dec.breadthP67}%`:''}${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · P33/P67 ${p33}/${p67}%)`:`Pre-open (awaiting 09:15 · P33/P67 ${p33}/${p67}%)`))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Entry-Regime ${mcFmtPct(winScore,true)}/d · ${winDays}d${escHtml(fbLbl)})</span>`:'')
+    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?`, P${Math.round(dec.breadthPercentile)}`:''}${dec.breadthP33!=null&&dec.breadthP67!=null?`, P33/P67 ${dec.breadthP33}/${dec.breadthP67}%`:''}${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · P33/P67 ${p33}/${p67}%)`:`Pre-open (awaiting 09:15 · P33/P67 ${p33}/${p67}%)`))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Entry-Regime ${mcFmtPct(winScore,true)}/tr · ${winDays}d${escHtml(fbLbl)})</span>`:'')
     +`</div>`
     +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
     +`</div>`;
@@ -17505,7 +17505,7 @@ function renderModelComparison(){
       const tr=sc.entryTrades||t7?.trades||0, op=sc.openMatched||0;
       const cntTxt=tr&&op?`${tr}c+${op}o`:op?`${op} open`:`${tr}tr`;
       const sumNet=sc.sumNet!=null?sc.sumNet:t7?.sumNet;
-      return {val,unit:'%/d',src:'Live',primary:`${mcFmtPct(val,true)}/d`,sub:`Live EWMA · ${sc.liveDays}d (${cntTxt})${sumNet!=null?` · ${mcFmtRs(sumNet,true)}`:''}`,has:true};
+      return {val,unit:'%/tr',src:'Live',primary:`${mcFmtPct(val,true)}/tr`,sub:`Live decayed avg/trade · ${sc.liveDays}d (${cntTxt})${sumNet!=null?` · ${mcFmtRs(sumNet,true)}`:''}`,has:true};
     }
     if((sc&&sc.scoreSource==='bt')||(t7&&t7.btTrades>0&&t7.btProxy!=='live_only')){
       const val=sc?.bayesianScore??t7?.btEqRet;

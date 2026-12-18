@@ -1,10 +1,11 @@
-# Active Task: Deployed v1984 / Operational
+# Active Task: Deployed v1985 / Operational
 
-Rocket Scanner v1984 deployed at 2026-12-18 12:28 IST. System operational and in sync with origin/master.
+Rocket Scanner v1985 deployed at 2026-12-18 12:38 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1985:** Meeting #89: Selector ranks by decayed average net profit per trade in current regime (QA signed off)
 - **v1984:** Meeting #88: Continuous paper ledger - LIVE to PAPER switch keeps parked paper book (QA signed off)
 - **v1983:** Meeting #86: Universal Profit-Funded Partial SL (Live + Compare + Arena), Live PUOS Auto-Buy Wiring & Loss trim budget % UI sync (rs-qa-purple signed off)
 - **v1982:** Meeting #84: Fix 100%+ CPU & 20s event-loop freeze — skip retired GBT/MRMR scans in Compare step(), isolate GBT from ATR_EXIT_LOADER, debounce 5m publish & hoist hot-path lookups
