@@ -1,10 +1,11 @@
-# Active Task: Deployed v1981 / Operational
+# Active Task: Deployed v1982 / Operational
 
-Rocket Scanner v1981 deployed at 2026-12-18 09:32 IST. System operational and in sync with origin/master.
+Rocket Scanner v1982 deployed at 2026-12-18 09:33 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1982:** Meeting #84: Fix 100%+ CPU & 20s event-loop freeze — skip retired GBT/MRMR scans in Compare step(), isolate GBT from ATR_EXIT_LOADER, debounce 5m publish & hoist hot-path lookups
 - **v1981:** Meeting #84 P0 Event-Loop Freeze Fix: active-roster gating, GBT FiveLoader isolation & debounced ATR_EXIT_LOADER publish (QA + Purple Team signed off)
 - **v1980:** Meeting #83: Fix remSlots CPU spin-loop freeze, per-model step isolation, O(1) isArenaModel hot-path & 09:00 IST pre-open continuousSession guard
 - **v1979:** Meeting #82 Wave 2 ARM3_REGIME_ECDF Dynamic Sizer (+37.3% Base/+98.5% Stress), 17-Symbol Split-Seam Repair & Guardrail #8 Hot-Reload BT Priors (QA + Purple Team signed off)
