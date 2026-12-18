@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-18 09:33 IST'; // release build date (IST)
-const APP_VERSION=1982;
+const BUILD_TS='2026-12-18 10:38 IST'; // release build date (IST)
+const APP_VERSION=1983;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9529,7 +9529,7 @@ function renderStats(){
     const bookedSub = booked
       ? `${grossStr}${grossStr&&costStr?' · ':''}${costStr}${net5Str}`
       : `No closed trades yet${net5Str}`;
-    const bookedTitle = 'Realized net P&L from executed trades.' + (bSum ? `\nWins ${fmtSignedINR(bSum.wins)} · Losses ${fmtSignedINR(-bSum.losses)} · Legacy trim budget (${bSum.sharePct}%): ${fmtINR(bSum.avail)} left` : '');
+    const bookedTitle = 'Realized net P&L from executed trades.' + (bSum ? `\nWins ${fmtSignedINR(bSum.wins)} · Losses ${fmtSignedINR(-bSum.losses)} · Loss trim budget (${bSum.sharePct}%): ${fmtINR(bSum.avail)} left` : '');
     cards.push(`<div class="st" title="${escHtml(bookedTitle)}">
       <div class="st-l">${bookedLabel}</div>
       <div class="st-v" style="color:${bookedClr}">${bookedVal}</div>
