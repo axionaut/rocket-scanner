@@ -1,10 +1,11 @@
-# Active Task: Deployed v1985 / Operational
+# Active Task: Deployed v1986 / Operational
 
-Rocket Scanner v1985 deployed at 2026-12-18 12:38 IST. System operational and in sync with origin/master.
+Rocket Scanner v1986 deployed at 2026-12-18 12:45 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1986:** Meeting #90: Arena/Compare promotion and eviction rank on average net per closed trade (QA signed off)
 - **v1985:** Meeting #89: Selector ranks by decayed average net profit per trade in current regime (QA signed off)
 - **v1984:** Meeting #88: Continuous paper ledger - LIVE to PAPER switch keeps parked paper book (QA signed off)
 - **v1983:** Meeting #86: Universal Profit-Funded Partial SL (Live + Compare + Arena), Live PUOS Auto-Buy Wiring & Loss trim budget % UI sync (rs-qa-purple signed off)
