@@ -6,6 +6,7 @@
 !.gitignore
 !index.html
 !app.js
+!cockpit.js
 !strategy.js
 !finance.js
 !styles.css

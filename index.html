@@ -1,17 +1,369 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NSE Rocket Scanner</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script id="googleGisScript" src="https://accounts.google.com/gsi/client" async defer></script>
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rocket Scanner</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script id="googleGisScript" src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="styles.css">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & DM Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"DM Mono"', 'monospace']
+          },
+          colors: {
+            obs: {
+              bg: '#07090e',
+              card: '#0c1018',
+              hover: '#121926',
+              raised: '#161f30',
+              border: '#1a2233',
+              borderHi: '#2a3752',
+              fire: '#f97316',
+              fireRed: '#ef4444',
+              t1: '#f1f5f9',
+              t2: '#94a3b8',
+              t3: '#64748b'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
 
+    body {
+      background-color: #07090e;
+      color: #f1f5f9;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #07090e;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1a2233;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #2a3752;
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.92); }
+    }
+    .pulse-soft {
+      animation: pulseSoft 1.8s ease-in-out infinite;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-in {
+      animation: modalIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+
+  <style>
+    /* cockpit additions (not in the Founder file): keep legacy table/panel styling inside the Tailwind shell */
+    #rankOpenPositions, #rankLatestSession, #methSettings, #ckStatus { color: #f1f5f9; }
+    #rankOpenPositions > div, #rankLatestSession > div { border-radius: 0.75rem; }
+    #legacyRoot { display: none; }
+  </style>
 </head>
-<body>
+<body class="min-h-screen w-full bg-obs-bg text-obs-t1 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- ==================== 100% FLUID TOP HEADER BAR ==================== -->
+  <header class="sticky top-0 z-40 w-full border-b border-obs-border bg-[#07090e]/95 backdrop-blur-md">
+    <div class="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Left: Branding + 3 Main Tabs ONLY -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500/25 via-red-500/20 to-amber-500/15 border border-orange-500/40 flex items-center justify-center text-sm shadow-inner">
+            🚀
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-sm sm:text-[15px] text-obs-t1">Rocket Scanner</span>
+            <span id="ckVer" class="font-mono text-[11px] font-medium px-2 py-0.5 rounded-md bg-orange-500/15 text-orange-300 border border-orange-500/35"></span>
+            <span class="hidden md:inline font-mono text-[10px] text-obs-t3 tracking-wide uppercase">Trading Engine</span>
+          </div>
+        </div>
+
+        <div class="hidden sm:block h-5 w-px bg-obs-border"></div>
+
+        <!-- Tabs: Rankings | Arena | Performance -->
+        <nav class="flex items-center bg-obs-card p-1 rounded-xl border border-obs-border" aria-label="Primary Tabs">
+          <button
+            id="tabBtnGrid"
+            onclick="switchTab('grid')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer bg-obs-raised text-obs-t1 border border-obs-borderHi shadow-sm"
+          >
+            <span>📋</span>
+            <span>Rankings</span>
+            <span id="navColCount" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300 border border-orange-500/30">8</span>
+          </button>
+          <button
+            id="tabBtnArena"
+            onclick="switchTab('arena')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
+          >
+            <span>🏟️</span>
+            <span>Arena</span>
+            <span id="navArenaCount" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-obs-bg text-obs-t2 border border-obs-border">14</span>
+          </button>
+          <button
+            id="tabBtnMeth"
+            onclick="switchTab('meth')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
+          >
+            <span>🔬</span>
+            <span>Methodology</span>
+            <span id="navMethCount" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-obs-bg text-obs-t2 border border-obs-border">12</span>
+          </button>
+          <button
+            id="tabBtnPerf"
+            onclick="switchTab('perf')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
+          >
+            <span>📈</span>
+            <span>Performance</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Right: ONLY Auto-Buy, Auto-Sell, and Goal button -->
+      <div class="flex items-center gap-2">
+        <button
+          id="btnGoal"
+          onclick="openGoalModal()"
+          class="px-3 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-orange-500/10 border-orange-500/35 text-orange-300 hover:bg-orange-500/20"
+          title="Daily Income Goal"
+        >
+          <span>🎯</span>
+          <span>₹12K/d</span>
+        </button>
+
+        <button
+          id="btnAutoBuy"
+          onclick="toggleAutoBuy()"
+          class="px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+        >
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-soft"></span>
+          <span>Auto-Buy:</span>
+          <span id="lblAutoBuy">ON</span>
+        </button>
+
+        <button
+          id="btnAutoSell"
+          onclick="toggleAutoSell()"
+          class="px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+        >
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span>Auto-Sell:</span>
+          <span id="lblAutoSell">ON</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 7-Regime Pill Selector Strip -->
+    <div class="w-full px-4 pb-2.5">
+      <div id="regimeStrip" class="flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+    </div>
+  </header>
+
+  <!-- Engine status (moved from the old Rankings tab): status bar, intraday bar, no-data banner, file loader -->
+  <div id="ckStatus" class="w-full px-4 pt-2"></div>
+  <div id="ckLoader" class="w-full flex justify-center"></div>
+
+  <!-- ==================== TAB 1: FULL-WIDTH 8-MODEL RANKINGS GRID ==================== -->
+  <main id="viewGrid" class="w-full px-4 py-3.5 space-y-3">
+    <!-- Minimal Telemetry & Search Strip -->
+    <div class="w-full flex flex-wrap items-center justify-between gap-2.5 bg-obs-card border border-obs-border rounded-xl px-3.5 py-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Filter symbol or sector..."
+          oninput="CK.search()"
+          class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg px-3 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-52 sm:w-64 transition"
+        />
+        <span class="hidden md:inline-flex items-center gap-1.5 font-mono text-[11px] text-obs-t3 pl-2">
+          <span class="inline-block w-2 h-2 rounded-sm bg-emerald-400"></span>&ge;60%
+          <span class="inline-block w-2 h-2 rounded-sm bg-amber-400 ml-1.5"></span>35–59%
+          <span class="inline-block w-2 h-2 rounded-sm bg-slate-600 ml-1.5"></span>&lt;35%
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+        <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
+          Regime: <strong id="lblActiveRegime" class="text-obs-t1">PURE_BEAR</strong>
+        </span>
+        <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
+          Active Grid: <strong id="lblActiveGrid" class="text-obs-t1">8 Models</strong>
+        </span>
+        <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
+          Feed: <strong id="lblFeed" class="text-obs-t3">connecting…</strong>
+        </span>
+        <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
+          Weight Sum: <strong id="lblWeightSum" class="text-orange-300">100.0%</strong>
+        </span>
+      </div>
+    </div>
+
+    <!-- Full-Width Stocks × 8 Winning Models Matrix (NO Status Column) -->
+    <div class="w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl">
+      <div class="w-full overflow-x-auto">
+        <table id="rankTable" class="w-full border-collapse text-left">
+          <thead id="gridThead" class="bg-[#090d14] border-b border-obs-border text-[11px] text-obs-t2 select-none"></thead>
+          <tbody id="gridTbody" class="divide-y divide-obs-border/70 text-xs"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="gridPager" class="w-full"></div>
+
+    <!-- Placeholder: Open Positions Table (wired by coding agent from #rankOpenPositions) -->
+    <section id="rankOpenPositions" class="w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl">
+    </section>
+
+    <!-- Placeholder: Latest Session Table (wired by coding agent from #rankLatestSession) -->
+    <section id="rankLatestSession" class="w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl">
+    </section>
+
+    <div id="rankUsPositions" class="w-full"></div>
+  </main>
+
+  <!-- ==================== TAB 2: CLEAN 14-MODEL ARENA (NO SWAP CARD) ==================== -->
+  <main id="viewArena" class="hidden w-full px-4 py-3.5 space-y-4">
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <!-- 1. Active Grid Models (8) -->
+      <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+        <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex items-center justify-between gap-2">
+          <h2 class="text-xs sm:text-sm font-bold text-obs-t1 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Active Grid Models (<span id="lblGridCount">8</span>)
+          </h2>
+          <span class="font-mono text-[10px] text-obs-t3">Shadow-Live · Rolling 25-tr MTM Velocity · Zero resets · <span id="lblActiveTableRegime">PURE_BEAR</span></span>
+        </div>
+        <div class="w-full overflow-x-auto">
+          <table class="w-full border-collapse text-left">
+            <thead class="bg-[#080b12] border-b border-obs-border text-[10px] font-mono uppercase text-obs-t2">
+              <tr>
+                <th class="px-3 py-2.5">Model</th>
+                <th class="px-2 py-2.5 text-right">Wt %</th>
+                <th class="px-2 py-2.5 text-right">Tr</th>
+                <th class="px-2 py-2.5 text-right">Vel (₹/₹L/h)</th>
+                <th class="px-2 py-2.5 text-right">Net MTM</th>
+                <th class="px-2 py-2.5 text-right">₹/Tr</th>
+                <th class="px-2 py-2.5 text-right">PF</th>
+                <th class="px-2 py-2.5 text-right">DD%</th>
+                <th class="px-3 py-2.5 text-right">State</th>
+              </tr>
+            </thead>
+            <tbody id="arenaActiveBody" class="divide-y divide-obs-border/70 text-[11px] font-mono"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 2. Shadow Arena Challengers (6) -->
+      <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+        <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex items-center justify-between gap-2">
+          <h2 class="text-xs sm:text-sm font-bold text-obs-t1 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-orange-400"></span>
+            Shadow Arena Challengers (<span id="lblShadowCount">6</span>)
+          </h2>
+          <span class="font-mono text-[10px] text-obs-t3">Shadow-Live · Beats weakest 25+ tr grid model on MTM Velocity &rarr; graduates</span>
+        </div>
+        <div class="w-full overflow-x-auto">
+          <table class="w-full border-collapse text-left">
+            <thead class="bg-[#080b12] border-b border-obs-border text-[10px] font-mono uppercase text-obs-t2">
+              <tr>
+                <th class="px-3 py-2.5">Model</th>
+                <th class="px-2 py-2.5 text-right">Tr</th>
+                <th class="px-2 py-2.5 text-right">Vel (₹/₹L/h)</th>
+                <th class="px-2 py-2.5 text-right">Net MTM</th>
+                <th class="px-2 py-2.5 text-right">₹/Tr</th>
+                <th class="px-2 py-2.5 text-right">PF</th>
+                <th class="px-2 py-2.5 text-right">DD%</th>
+                <th class="px-3 py-2.5 text-right">State</th>
+              </tr>
+            </thead>
+            <tbody id="arenaShadowBody" class="divide-y divide-obs-border/70 text-[11px] font-mono"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ==================== TAB 3: METHODOLOGY — ACTIVE REG1 & UNIVERSAL HARD FILTERS (12) ==================== -->
+  <main id="viewMeth" class="hidden w-full px-4 py-3.5 space-y-4">
+    <div id="ckMethContent" class="space-y-4"></div>
+    <section id="methSettings" class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+      <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border">
+        <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2"><span>⚙️</span><span>Execution Controls &amp; Settings</span></h2>
+        <p class="text-[11px] font-mono text-obs-t3 mt-0.5">Moved from the old header &middot; same inputs, same saved state</p>
+      </div>
+      <div id="methSettingsBody" class="p-4 space-y-3"></div>
+    </section>
+    <details id="methLegacyDetails" class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+      <summary class="px-4 py-3 bg-[#090d14] text-sm font-bold text-obs-t1 cursor-pointer">Engine methodology detail (model, indicators, evidence)</summary>
+      <div id="methLegacyHost" class="p-4"></div>
+    </details>
+  </main>
+
+  <!-- ==================== TAB 4: LIVE-STYLE PERFORMANCE ANALYTICS ==================== -->
+  <main id="viewPerf" class="hidden w-full px-4 py-3.5 space-y-4">
+    <div id="ckPerfContent" class="space-y-4"></div>
+    <details id="perfLegacyDetails" class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+      <summary class="px-4 py-3 bg-[#090d14] text-sm font-bold text-obs-t1 cursor-pointer">Detailed performance (stocks, custom date range, US)</summary>
+      <div id="perfLegacyHost" class="p-4"></div>
+    </details>
+  </main>
+
+  <!-- ==================== STRIPPED-DOWN 4-BLOCK CENTERED TRADER MODAL ==================== -->
+  <div
+    id="stockModal"
+    onclick="CK.onBackdropClick(event)"
+    class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div
+      id="modalCard"
+      class="modal-in bg-obs-card border border-obs-borderHi rounded-2xl shadow-[0_24px_70px_rgba(0,0,0,0.85)] w-full max-w-[560px] max-h-[90vh] overflow-y-auto"
+    ></div>
+  </div>
+
+  <!-- Toast Notification (No alert/confirm) -->
+  <div id="toastWrap" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-obs-raised border border-orange-500/40 text-obs-t1 text-xs font-mono shadow-2xl flex items-center gap-2"></div>
+
+  <!-- ==================== LEGACY ENGINE DOM (hidden; app.js still reads and writes these ids) ==================== -->
+  <div id="legacyRoot" style="display:none" aria-hidden="true">
 <div class="app">
 <div class="hdr">
  <div class="brand">
@@ -24,11 +376,12 @@
    <div class="tab act" data-tab="0" onclick="switchTab(0)">📋 Rankings <span id="tabCount0" style="font-size:12px;opacity:.7"></span></div>
    <div class="tab" data-tab="1" onclick="switchTab(1)">🔬 Methodology <span id="tabCount1" style="font-size:12px;opacity:.7"></span></div>
    <div class="tab" data-tab="2" onclick="switchTab(2)">📈 Performance</div>
-   <div class="tab" data-tab="4" onclick="switchTab(4)">⚖ Compare <span id="tabCount4" style="font-size:12px;opacity:.7"></span></div>
+   <div class="tab" data-tab="5" onclick="switchTab(5)">🧮 Combined <span id="tabCount5" style="font-size:12px;opacity:.7"></span></div>
+<div class="tab" data-tab="4" onclick="switchTab(4)">⚖ Compare <span id="tabCount4" style="font-size:12px;opacity:.7"></span></div>
   </div>
   <input type="file" id="brainIn" accept=".json" style="display:none" onchange="importBrain(event)">
   <button class="go-top" id="goTop" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="Go to top" aria-label="Go to top">▲</button>
-  <div style="position:relative;display:flex;align-items:center">
+  <div id="hdrMenuWrap" style="position:relative;display:flex;align-items:center">
     <button class="btn" id="menuBtn" onclick="toggleHeaderMenu()" title="Brain backup, restore and reset" style="font-size:16px;padding:8px 12px">☰</button>
     <div id="headerMenu" style="display:none;position:absolute;top:100%;left:0;margin-top:8px;background:var(--bg-raised);border:1px solid var(--border-hi);border-radius:10px;padding:8px;z-index:1000;box-shadow:0 8px 32px rgba(0,0,0,.35);min-width:190px">
 
@@ -69,7 +422,7 @@
   <button class="ctrls-toggle" id="ctrlsToggle" onclick="toggleFilters()">⚙ Filters <span id="ctrlsArrow">▼</span></button>
    <div class="ctrls" id="ctrlsPanel">
     <div class="fg" style="flex:1;min-width:160px;max-width:260px"><span class="fg-lbl" style="color:var(--blue)">Search</span><input type="text" id="fSearch" placeholder="Search symbol, sector..." style="width:100%;padding:8px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:13.5px;outline:none;transition:border .2s" onfocus="this.style.borderColor='var(--blue)'" onblur="this.style.borderColor='var(--border)'" oninput="scheduleApplyFilters()"></div>
-    <div class="fg"><span class="fg-lbl" style="color:var(--green)">Active Strategy</span><div style="display:flex;gap:6px;align-items:center"><select id="fModel" onchange="onModelChange()" style="padding:8px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:13.5px;max-width:260px;text-overflow:ellipsis" title="One selected strategy applies to NSE and US using each market data and session."><option value="ROCKET_2STAGE_RB35">Rocket 2-Stage v1 (VaR RB3.5 Max3L)</option><option value="ROCKET_2STAGE_RB55">Rocket 2-Stage v1 (VaR RB5.5 Max3L)</option><option value="MARKOV_3PCT">Markov · mRMR · Ensemble (Option A)</option><option value="VOL_SQUEEZE_BREAK_20D">Vol-Squeeze 10D Break (20D High)</option><option value="MOM_ROT_15D">Mom-Rot 15D v1 (Skip3 20/60 K=5)</option><option value="SEC_ROT_LEADER">Sector-Rot Leader Pullback v1</option><option value="UPTREND_DIP_EMA10">Uptrend EMA10 Dip v1 (Stage-2 Pullback)</option><option value="ROCKET_DNA_218_V1">Rocket DNA 218-Ind v1 (1Y Top-20 Day-1)</option><option value="MVWAP_MOM_20D">MVWAP Continuous 20D v1 (Welford-EWMA)</option></select><button id="autoRegimeBtn" class="btn" onclick="toggleAutoRegime()" style="padding:8px 10px;font-size:12px;font-weight:700;border-radius:8px;white-space:nowrap" title="Auto-Regime Router (Real-Time Entry-Regime #1 Winner): routes new entries in real time to the #1 Entry-Regime P&amp;L model across all 9 Compare strategies">🤖 Auto-Regime: ...</button></div></div>
+    <div class="fg"><span class="fg-lbl" style="color:var(--green)">Active Strategy</span><div style="display:flex;gap:6px;align-items:center"><select id="fModel" onchange="onModelChange()" style="padding:8px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:13.5px;max-width:260px;text-overflow:ellipsis" title="One selected strategy applies to NSE and US using each market data and session."><option value="ROCKET_2STAGE_RB35">Rocket 2-Stage v1 (VaR RB3.5 Max3L)</option><option value="ROCKET_2STAGE_RB55">Rocket 2-Stage v1 (VaR RB5.5 Max3L)</option><option value="MARKOV_3PCT">Markov · mRMR · Ensemble (Option A)</option><option value="VOL_SQUEEZE_BREAK_20D">Vol-Squeeze 10D Break (20D High)</option><option value="MOM_ROT_15D">Mom-Rot 15D v1 (Skip3 20/60 K=5)</option><option value="SEC_ROT_LEADER">Sector-Rot Leader Pullback v1</option><option value="UPTREND_DIP_EMA10">Uptrend EMA10 Dip v1 (Stage-2 Pullback)</option><option value="ROCKET_DNA_218_V1">Rocket DNA 218-Ind v1 (1Y Top-20 Day-1)</option><option value="MVWAP_MOM_20D">MVWAP Continuous 20D v1 (Welford-EWMA)</option><option value="MOM_ROT_K3_FAST">Mom-Rot K=3 Fast (Skip3 20/60, EMA15)</option></select><button id="autoRegimeBtn" class="btn" onclick="toggleAutoRegime()" style="padding:8px 10px;font-size:12px;font-weight:700;border-radius:8px;white-space:nowrap" title="Auto-Regime Router (Real-Time Entry-Regime #1 Winner): routes new entries in real time to the #1 Entry-Regime P&amp;L model across all 9 Compare strategies">🤖 Auto-Regime: ...</button></div></div>
     <div class="fg"><span class="fg-lbl">Market</span><select id="fMarket" onchange="onMarketViewChange()" style="padding:8px 8px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:13.5px" title="Markets shown. US rows are tinted violet."><option value="all">All</option><option value="nse">NSE</option><option value="us">US</option></select></div>
     <div class="fg"><span class="fg-lbl" style="color:var(--amber)">Capital ₹</span><input type="number" id="fCapital" placeholder="Auto" min="0" step="1000" style="width:108px;padding:8px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-family:'DM Mono',monospace;font-size:13.5px;outline:none;transition:border .2s" onfocus="this.style.borderColor='var(--amber)'" onblur="this.style.borderColor='var(--border)'" oninput="onTradeInputChange()" title="Free Kite cash / capital pool. Empty uses live Kite cash; type to override."></div>
     <div class="fg"><span class="fg-lbl">Position ₹ (Min – Max)</span><div style="display:flex;gap:4px;align-items:center"><input type="number" id="fMinPosition" min="0" step="1000" placeholder="25000" oninput="executionControlDirty.add('minPositionRs')" onchange="saveExecutionControl('minPositionRs',this)" onkeydown="if(event.key==='Enter')this.blur()" style="width:82px;padding:8px 7px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-family:'DM Mono',monospace;font-size:13px" title="Minimum cash budget per normal allocation, including buy fees."><span style="color:var(--t3);font-size:12px">–</span><input type="number" id="fMaxPosition" min="1000" step="1000" placeholder="50000" oninput="executionControlDirty.add('maxPositionRs')" onchange="saveExecutionControl('maxPositionRs',this)" onkeydown="if(event.key==='Enter')this.blur()" style="width:86px;padding:8px 7px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-family:'DM Mono',monospace;font-size:13px" title="Maximum all-in position budget (existing holding + new buy + fees)."></div></div>
@@ -101,20 +454,19 @@
   </div>
   <div class="pgn" id="pgn"></div>
   <div class="fixed-hscroll" id="fixedHScroll"><div class="fixed-hscroll-inner" id="fixedHScrollInner"></div></div>
-  <div id="rankOpenPositions"></div>
-  <div id="rankUsPositions"></div>
-  <div id="rankLatestSession"></div>
- </div>
+       </div>
  <div class="tp" id="tab1"><div class="meth" id="methContent"></div></div>
  <div class="tp" id="tab2"><div class="meth" id="perfContent"></div></div>
  <div class="tp" id="tab4"><div class="meth" id="compareContent"></div></div>
+ <div class="tp" id="tab5"><div class="meth"><div id="cmbHeader"></div><div id="cmbWeights"></div><div id="cmbTableHost"></div><div id="cmbPanels"></div></div></div>
 </div><!-- /dash -->
 </div><!-- /app -->
+  </div>
 
-<dialog id="radarDetail"><div class="rr-modalhead"><h2 id="radarDetailTitle"></h2><button class="rr-close" onclick="closeRadarDetail()">Close</button></div><div class="rr-modalbody" id="radarDetailBody"></div></dialog>
+  <dialog id="radarDetail"><div class="rr-modalhead"><h2 id="radarDetailTitle"></h2><button class="rr-close" onclick="closeRadarDetail()">Close</button></div><div class="rr-modalbody" id="radarDetailBody"></div></dialog>
 <dialog id="goalModal" onclick="if(event.target===this)closeGoalModal()"><div class="rr-modalhead"><h2 id="goalModalTitle">🎯 Daily Income Goal (Google Sheet)</h2><button class="rr-close" onclick="closeGoalModal()">Close</button></div><div class="rr-modalbody" id="goalModalBody"></div></dialog>
 
-<!-- Cache-proof app loader. Load strategy engine then app.js. -->
+  <!-- Cache-proof app loader. Load strategy engine then app.js. -->
 <script>
 (function () {
   // Kite Publisher redirects Finish to the registered scanner URL. A B-button order opens in a
@@ -134,7 +486,8 @@
     document.head.appendChild(s);
   };
   var bootApp = function(cb) {
-    loadScript('app.js?cb=' + cb, 'appScript');
+    // cockpit.js (cockpit UI) must run after app.js has defined the engine globals it adapts.
+    loadScript('app.js?cb=' + cb, 'appScript', function() { loadScript('cockpit.js?cb=' + cb, 'cockpitScript'); });
   };
   var loadStrategy = function(attempt) {
     var cb = attempt === 0 ? baseKey : (baseKey + 'r' + attempt);
@@ -155,6 +508,5 @@
   loadStrategy(0);
 })();
 </script>
-
 </body>
 </html>

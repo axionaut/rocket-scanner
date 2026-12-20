@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-18 12:49 IST'; // release build date (IST)
-const APP_VERSION=1987;
+const BUILD_TS='2026-12-20 10:32 IST'; // release build date (IST)
+const APP_VERSION=1988;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4993,6 +4993,7 @@ function startPageLiveStream(){
         try{renderAutoRegimeBtn();}catch(_){}
         try{renderStats();}catch(_){}
       }
+      if(data.cockpit&&window.CockpitLive){try{window.CockpitLive.accept(data.cockpit);}catch(_){}}
       if(event.type==='replay')return;
       if(event.type==='changed'){
         if(data.versions?.portfolio){_helperPortfolioRev=Number(data.versions.portfolio);_seenPortfolioRev=_helperPortfolioRev;}

@@ -1,0 +1,1199 @@
+/* Rocket Scanner cockpit UI.
+ * Loaded by index.html AFTER app.js. The Founder's render functions and templates
+ * (company/ui-redesign/Rocket_Scanner.founder.html) live inside the IIFE below with the text kept as close as
+ * possible; every deviation is marked with a "// DEV:" comment. All engine globals (switchTab, showToast,
+ * toggleAutoBuy ...) belong to app.js and are only called/wrapped here, never replaced with different logic.
+ * This file never places orders, changes exits or touches the selector.
+ */
+(function () {
+  'use strict';
+  if (window.CK) return; // single instance: never bind the listeners twice
+
+  const STUB = /[?&]cockstub=1\b/.test(location.search); // DEV: test-only switch, feeds a contract-shaped stub instead of /api/cockpit
+  const HELPER = (typeof KITE_HELPER !== 'undefined') ? KITE_HELPER : '';
+  const $ = id => document.getElementById(id);
+  const fin = v => typeof v === 'number' && Number.isFinite(v);
+  const EM = '&mdash;';
+  const sw = v => (fin(v) ? (v > 0 ? '+' : '') + v.toFixed(1) : '—'); // signed one-decimal (negatives keep their minus)
+  const fx = (v, d) => (fin(v) ? v.toFixed(d) : '—'); // DEV: null-safe toFixed (em dash where the backend returns null)
+  const inr = v => (fin(v) ? v.toLocaleString('en-IN') : '—');
+
+  // -------------------------------------------------------------------------
+  // 1. CORE DATA (live): 7 regimes, grid + arena models, stocks, filters. Arrays are mutated in place.
+  // -------------------------------------------------------------------------
+  // DEV: REGIMES carry live breadth (null until the feed lands) instead of mock numbers.
+  const REGIMES = [
+    { id: 'PURE_BULL',       label: 'PURE BULL',       breadthPct: null, dot: 'bg-emerald-400', live: false },
+    { id: 'NEUTRAL_TO_BULL', label: 'NEUTRAL → BULL',  breadthPct: null, dot: 'bg-emerald-300', live: false },
+    { id: 'BULL_TO_NEUTRAL', label: 'BULL → NEUTRAL',  breadthPct: null, dot: 'bg-amber-300',   live: false },
+    { id: 'PURE_NEUTRAL',    label: 'PURE NEUTRAL',    breadthPct: null, dot: 'bg-slate-400',   live: false },
+    { id: 'BEAR_TO_NEUTRAL', label: 'BEAR → NEUTRAL',  breadthPct: null, dot: 'bg-amber-400',   live: false },
+    { id: 'NEUTRAL_TO_BEAR', label: 'NEUTRAL → BEAR',  breadthPct: null, dot: 'bg-orange-400',  live: false },
+    { id: 'PURE_BEAR',       label: 'PURE BEAR',       breadthPct: null, dot: 'bg-red-400',     live: false }
+  ];
+  const ACTIVE_IDS = [];
+  const SHADOW_IDS = [];
+  const MODELS = {};
+  const STOCKS = [];
+  const FALLBACK_COLORS = ['#22c55e', '#38bdf8', '#a78bfa', '#f59e0b', '#ec4899', '#14b8a6', '#f97316', '#eab308', '#06b6d4', '#10b981', '#fb7185', '#818cf8', '#fbbf24', '#94a3b8'];
+
+  const state = {
+    activeTab: 'grid',
+    activeRegimeId: 'PURE_NEUTRAL',
+    liveRegimeId: null,
+    sortCol: 'COMBINED',
+    sortDir: 'desc',
+    modalSymbol: null,
+    filterSearch: '',
+    filters: [],
+    feedAt: 0, feedAgeSec: null, feedErr: null, feedWarnings: [], weightSum: null, weightNet: null,
+    page: { limit: 50, offset: 0, total: null, server: false }, pinHeld: false, heldOnly: false
+  };
+
+  function modelFrom(g, i, isGrid) {
+    return {
+      id: g.id, name: g.name || g.id, color: g.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length],
+      trades: fin(g.trades) ? g.trades : null,
+      velocity: fin(g.velocity) ? g.velocity : null,
+      netPnlRs: fin(g.netMtm) ? g.netMtm : null,
+      globalPerTradeRs: fin(g.perTradeRs) ? g.perTradeRs : null,
+      pf: fin(g.pf) ? g.pf : null,
+      maxDdPct: fin(g.ddPct) ? g.ddPct : null,
+      state: g.state === 'READY' ? 'READY' : (g.state === 'IMMUNE' ? 'IMMUNE' : null),
+      weightPct: isGrid && fin(g.weightPct) ? g.weightPct : 0
+    };
+  }
+
+  function applyPayload(p) {
+    if (!p || typeof p !== 'object') return;
+    if (p.executionMode === 'combined' || p.executionMode === 'single') { state.executionMode = p.executionMode; renderExecModeBar(); }
+    if (Array.isArray(p.regimes)) {
+      for (const r of REGIMES) {
+        const src = p.regimes.find(x => x && x.id === r.id);
+        r.breadthPct = src && fin(src.breadthPct) ? src.breadthPct : null;
+        r.live = !!(src && src.live);
+      }
+    }
+    const live = p.activeRegimeId || (REGIMES.find(r => r.live) || {}).id || null;
+    if (live) {
+      state.liveRegimeId = live;
+      for (const r of REGIMES) r.live = r.id === live;
+      state.activeRegimeId = live; // per-regime weights are only published for the live regime
+    }
+    if (Array.isArray(p.gridModels)) {
+      ACTIVE_IDS.length = 0;
+      p.gridModels.forEach((g, i) => { if (g && g.id) { MODELS[g.id] = modelFrom(g, i, true); ACTIVE_IDS.push(g.id); } });
+    }
+    if (Array.isArray(p.arenaModels)) {
+      SHADOW_IDS.length = 0;
+      p.arenaModels.forEach((g, i) => { if (g && g.id) { MODELS[g.id] = modelFrom(g, i + ACTIVE_IDS.length, false); SHADOW_IDS.push(g.id); } });
+    }
+    if (Array.isArray(p.stocks)) {
+      STOCKS.length = 0;
+      for (const s of p.stocks) if (s && s.symbol) STOCKS.push(s);
+    }
+    if (fin(p.total)) { state.page.server = true; state.page.total = p.total; } else { state.page.server = false; }
+    state.weightSum = fin(p.weightSum) ? p.weightSum : null; // |w| sum
+    state.weightNet = fin(p.weightNet) ? p.weightNet : null; // signed sum; null on the old contract
+    state.feedWarnings = Array.isArray(p.warnings) ? p.warnings : [];
+    state.feedAgeSec = fin(p.ageSec) ? p.ageSec : null;
+    state.feedAt = Date.now();
+    state.feedErr = null;
+  }
+
+  function getWeightedActiveModels() {
+    // DEV: weights come from the backend (live regime); the mock sin() regime shift is removed.
+    return ACTIVE_IDS.map(id => MODELS[id]).filter(Boolean)
+      .map(m => ({ ...m }))
+      .sort((a, b) => Math.abs(b.weightPct) - Math.abs(a.weightPct)); // signed weights: ordered by magnitude
+  }
+
+  function getScoredStocks() {
+    const activeModels = getWeightedActiveModels();
+    return STOCKS.map(st => {
+      const votes = activeModels.map(m => ({
+        id: m.id,
+        name: m.name,
+        color: m.color,
+        weightPct: m.weightPct,
+        score: fin(st.scores && st.scores[m.id]) ? Math.round(st.scores[m.id]) : null // DEV: null stays null (rendered as em dash); scores rounded to whole %
+      }));
+      // DEV: backend publishes combined = sum(weight/100 x score); fall back to the same formula when absent
+      const combinedScore = fin(st.combined) ? st.combined : votes.reduce((s, v) => s + (v.score || 0) * (v.weightPct / 100), 0);
+      const totalTicketRs = fin(st.ticketRs) ? Math.round(st.ticketRs) : (fin(st.qty) && fin(st.ltp) ? Math.round(st.qty * st.ltp) : null);
+      return {
+        ...st,
+        sector: st.sector || '',
+        votes,
+        combinedScore,
+        totalTicketRs,
+        slPx: fin(st.slPx) ? st.slPx : null,
+        slPctDisplay: fin(st.slPct) ? st.slPct.toFixed(2) : null,
+        armPx: fin(st.armPx) ? st.armPx : null
+      };
+    });
+  }
+
+  function getFilteredRows() {
+    const input = document.getElementById('searchInput');
+    const q = (input ? input.value : '').trim().toLowerCase();
+    const rows = getScoredStocks().filter(r =>
+      state.page.server || !q || r.symbol.toLowerCase().includes(q) || r.sector.toLowerCase().includes(q)
+    );
+    const dir = state.sortDir === 'asc' ? 1 : -1;
+    const held = x => (state.pinHeld && x.held ? 1 : 0);
+    const base = rows.filter(x => !state.heldOnly || x.held);
+    return base.sort((a, b) => {
+      if (held(a) !== held(b)) return held(b) - held(a); // pinned held stocks first within the page
+      if (state.sortCol === 'COMBINED') return (a.combinedScore - b.combinedScore) * dir;
+      if (state.sortCol === 'LTP') return ((a.ltp || 0) - (b.ltp || 0)) * dir;
+      if (state.sortCol === 'DAY') return ((a.dayPct || 0) - (b.dayPct || 0)) * dir;
+      const va = (a.votes.find(v => v.id === state.sortCol) || {}).score || 0;
+      const vb = (b.votes.find(v => v.id === state.sortCol) || {}).score || 0;
+      return (va - vb) * dir;
+    });
+  }
+
+  function renderZTButtons(symbol) {
+    const zUrl = `https://kite.zerodha.com/markets/ext/chart/ciq/NSE/${encodeURIComponent(symbol)}`;
+    const tUrl = `https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(symbol)}`;
+    return `
+        <span class="inline-flex items-center gap-1 ml-1.5" onclick="event.stopPropagation()">
+          <a href="${zUrl}" target="_blank" rel="noopener noreferrer" title="Open ${symbol} in Zerodha Kite"
+             class="w-4 h-4 rounded text-[9px] font-mono font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 hover:bg-orange-500/35 inline-flex items-center justify-center">Z</a>
+          <a href="${tUrl}" target="_blank" rel="noopener noreferrer" title="Open ${symbol} in TradingView"
+             class="w-4 h-4 rounded text-[9px] font-mono font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500/35 inline-flex items-center justify-center">T</a>
+        </span>
+      `;
+  }
+
+  // -------------------------------------------------------------------------
+  // 7A. RENDER: 7-REGIME STRIP, RANKINGS GRID & ARENA
+  // -------------------------------------------------------------------------
+  function renderRegimeStrip() {
+    const strip = document.getElementById('regimeStrip');
+    if (!strip) return;
+    strip.innerHTML = REGIMES.map(r => {
+      const isActive = r.id === state.activeRegimeId;
+      return `
+          <button
+            onclick="CK.selectRegime('${r.id}')"
+            class="px-3 py-1.5 rounded-lg border text-[11px] font-mono font-medium transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+              isActive
+                ? 'bg-obs-raised border-orange-400/60 text-obs-t1 shadow-sm'
+                : 'bg-obs-card border-obs-border text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi'
+            }"
+          >
+            <span class="w-1.5 h-1.5 rounded-full ${r.dot} ${r.live ? 'pulse-soft' : ''}"></span>
+            <span>${r.label}</span>
+            <span class="text-[10px] ${isActive ? 'text-orange-300' : 'text-obs-t3'}">${fin(r.breadthPct) ? r.breadthPct + '%' : '—'}</span>
+            ${r.live ? '<span class="text-[9px] px-1 py-0.2 rounded bg-red-500/20 text-red-300 border border-red-500/30">LIVE</span>' : ''}
+          </button>
+        `;
+    }).join('');
+
+    const lblReg = document.getElementById('lblActiveRegime');
+    if (lblReg) lblReg.textContent = state.activeRegimeId;
+    const lblArenaReg = document.getElementById('lblActiveTableRegime');
+    if (lblArenaReg) lblArenaReg.textContent = state.activeRegimeId;
+  }
+
+  // DEV: dynamic counts (Founder fixed them at 8 / 6 / 14 / 12)
+  function renderCounts() {
+    const nGrid = ACTIVE_IDS.length, nShadow = SHADOW_IDS.length;
+    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+    set('navColCount', String(STOCKS.length));
+    set('navArenaCount', String(nGrid + nShadow));
+    set('lblGridCount', String(nGrid));
+    set('lblShadowCount', String(nShadow));
+    set('lblActiveGrid', `${nGrid} Models`);
+    try { state.filters = liveFilters(); } catch (_) { /* engine rules not loaded yet */ }
+    set('navMethCount', String(state.filters.filter(f => f.enabled).length));
+  }
+
+  function renderFeed() {
+    const el = $('lblFeed');
+    if (!el) return;
+    if (state.feedErr) { el.textContent = 'unavailable'; el.className = 'text-red-300'; el.title = String(state.feedErr); return; }
+    if (!state.feedAt) { el.textContent = 'connecting…'; el.className = 'text-obs-t3'; return; }
+    const age = Math.round((Date.now() - state.feedAt) / 1000) + (fin(state.feedAgeSec) ? state.feedAgeSec : 0);
+    const stale = age > 90;
+    el.textContent = (STUB ? 'STUB ' : '') + (stale ? `stale ${age}s` : `live ${age}s`);
+    el.className = stale ? 'text-amber-300' : 'text-emerald-300';
+    el.title = state.feedWarnings.length ? state.feedWarnings.join(' | ') : '';
+  }
+
+  function renderGrid() {
+    const activeModels = getWeightedActiveModels();
+    const allRows = getFilteredRows();
+    const rows = pageSlice(allRows);
+
+    // DEV: backend-published weight sum when present, else the sum of the weights shown
+    const wtSum = fin(state.weightSum) ? state.weightSum : activeModels.reduce((s, m) => s + Math.abs(m.weightPct), 0);
+    const wtNet = fin(state.weightNet) ? state.weightNet : (activeModels.some(m => m.weightPct < 0) ? activeModels.reduce((s, m) => s + m.weightPct, 0) : null);
+    const wtEl = document.getElementById('lblWeightSum');
+    if (wtEl) wtEl.textContent = wtNet == null ? `${wtSum.toFixed(1)}%` : `${wtSum.toFixed(1)}% |w| · net ${wtNet >= 0 ? '+' : ''}${wtNet.toFixed(1)}%`;
+
+    const arrow = col => state.sortCol === col ? (state.sortDir === 'desc' ? ' ▼' : ' ▲') : '';
+
+    const thead = document.getElementById('gridThead');
+    if (thead) {
+      thead.innerHTML = `
+          <tr>
+            <th class="px-3.5 py-2.5 sticky left-0 bg-[#090d14] z-10 min-w-[200px] border-r border-obs-border/50">Symbol</th>
+            <th onclick="CK.toggleSort('LTP')" class="px-2.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 whitespace-nowrap">LTP${arrow('LTP')}</th>
+            <th onclick="CK.toggleSort('DAY')" class="px-2.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 whitespace-nowrap border-r border-obs-border/50">Day %${arrow('DAY')}</th>
+            ${activeModels.map(m => `
+              <th onclick="CK.toggleSort('${m.id}')" class="px-2 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 min-w-[104px]">
+                <div class="flex items-center justify-end gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
+                  <span class="truncate text-[10px]">${m.name}${arrow(m.id)}</span>
+                </div>
+                <div class="text-[9px] text-obs-t3 font-normal mt-0.5"><span class="${m.weightPct < 0 ? 'text-red-400' : ''}">${sw(m.weightPct)}% wt</span>${m.weightPct < 0 ? ' <span class="text-[8px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}</div>
+              </th>
+            `).join('')}
+            <th onclick="CK.toggleSort('COMBINED')" class="px-3.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 text-orange-300 bg-[#0a0f18] border-l border-obs-border/70 min-w-[112px]">
+              COMBINED${arrow('COMBINED')}
+            </th>
+          </tr>
+        `;
+    }
+
+    const tbody = document.getElementById('gridTbody');
+    if (!tbody) return;
+    if (!rows.length) {
+      // DEV: distinguishes "feed down" from "filter matched nothing"
+      const msg = (!STOCKS.length && state.feedErr) ? 'Cockpit feed unavailable — retrying.' : (!STOCKS.length && !state.feedAt ? 'Waiting for cockpit feed…' : 'No stocks match filter.');
+      tbody.innerHTML = `<tr><td colspan="${activeModels.length + 4}" class="px-4 py-8 text-center font-mono text-obs-t3">${msg}</td></tr>`;
+      renderPager(allRows.length);
+      return;
+    }
+
+    const htmls = rows.map(row => {
+      const neg = row.combinedScore < 0;
+      const combCls = neg ? 'text-red-400' : row.combinedScore >= 60 ? 'text-emerald-300' : row.combinedScore >= 35 ? 'text-amber-300' : 'text-obs-t3';
+      const combBar = neg ? 'bg-red-500' : row.combinedScore >= 60 ? 'bg-emerald-400' : row.combinedScore >= 35 ? 'bg-amber-400' : 'bg-slate-600';
+      return `
+          <tr onclick="CK.openModal('${row.symbol}')" class="group bg-obs-card hover:bg-obs-hover transition cursor-pointer">
+            <td class="px-3.5 py-2.5 sticky left-0 bg-obs-card group-hover:bg-obs-hover z-10 border-r border-obs-border/50">
+              <div class="flex items-center">
+                <span class="font-mono font-bold text-obs-t1">${row.symbol}</span>
+                ${renderZTButtons(row.symbol)}
+              </div>
+              <div class="text-[10px] text-obs-t3 truncate max-w-[190px]">${row.sector}</div>
+            </td>
+            <td class="px-2.5 py-2.5 text-right font-mono text-obs-t1 whitespace-nowrap">${fin(row.ltp) ? '₹' + row.ltp.toFixed(2) : '—'}</td>
+            <td class="px-2.5 py-2.5 text-right font-mono whitespace-nowrap border-r border-obs-border/50 ${(row.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(row.dayPct) ? (row.dayPct >= 0 ? '+' : '') + row.dayPct.toFixed(2) + '%' : '—'}</td>
+            ${row.votes.map(v => {
+              const sc = v.score || 0; // DEV: null score renders as em dash with an empty (slate) bar
+              const barCls = sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
+              const txtCls = sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
+              return `
+                <td class="px-2 py-2.5 text-right font-mono">
+                  <div class="text-[11px] font-medium ${txtCls}">${v.score == null ? '—' : v.score + '%'}</div>
+                  <div class="w-full h-1 bg-obs-bg rounded-full overflow-hidden mt-1">
+                    <div class="h-full ${barCls} rounded-full" style="width:${sc}%"></div>
+                  </div>
+                </td>
+              `;
+            }).join('')}
+            <td class="px-3.5 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522] border-l border-obs-border/70">
+              <div class="text-sm font-bold ${combCls}">${sw(row.combinedScore)}%</div>
+              <div class="w-full h-1.5 bg-obs-bg rounded-full overflow-hidden mt-1">
+                <div class="h-full ${combBar} rounded-full" style="width:${Math.min(100, Math.abs(row.combinedScore))}%"></div>
+              </div>
+            </td>
+          </tr>
+        `;
+    });
+    patchRows(tbody, rows.map(x => x.symbol), htmls);
+    renderPager(allRows.length);
+  }
+
+  // pagination + keyed row patching (rows whose HTML is unchanged keep their DOM node)
+  function pageSlice(all) {
+    const pg = state.page;
+    if (pg.server) return all; // server already returned exactly this page
+    pg.total = all.length;
+    if (pg.offset >= all.length) pg.offset = Math.max(0, Math.floor((all.length - 1) / pg.limit) * pg.limit);
+    return all.slice(pg.offset, pg.offset + pg.limit);
+  }
+  function hashStr(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h); }
+  function patchRows(tbody, syms, htmls) {
+    const old = new Map();
+    Array.from(tbody.children).forEach(tr => { if (tr.dataset && tr.dataset.sym) old.set(tr.dataset.sym, tr); });
+    const frag = document.createDocumentFragment();
+    htmls.forEach((html, i) => {
+      const h = hashStr(html), sym = syms[i], prev = old.get(sym);
+      if (prev && prev.dataset.h === h) { frag.appendChild(prev); return; }
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html.trim().replace('<tr ', `<tr data-sym="${sym}" data-h="${h}" `);
+      frag.appendChild(tpl.content.firstElementChild);
+    });
+    tbody.replaceChildren(frag);
+  }
+  function pageTotal() { return fin(state.page.total) ? state.page.total : STOCKS.length; }
+  function renderPager(shown) {
+    const el = $('gridPager');
+    if (!el) return;
+    const pg = state.page, total = pageTotal(), n = pg.server ? STOCKS.length : Math.min(pg.limit, Math.max(0, total - pg.offset));
+    const a = total ? pg.offset + 1 : 0, b = pg.offset + n;
+    const pages = Math.max(1, Math.ceil(total / pg.limit)), cur = Math.floor(pg.offset / pg.limit) + 1;
+    const btn = 'px-2.5 py-1 rounded-lg border border-obs-borderHi bg-obs-raised text-obs-t1 text-xs font-mono cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+    el.innerHTML = `
+      <div class="w-full flex flex-wrap items-center justify-between gap-2.5 bg-obs-card border border-obs-border rounded-xl px-3.5 py-2 font-mono text-[11px] text-obs-t2">
+        <span>Showing <strong class="text-obs-t1">${a}-${b}</strong> of <strong class="text-obs-t1">${total}</strong></span>
+        <span class="flex flex-wrap items-center gap-2">
+          <label class="inline-flex items-center gap-1"><input type="checkbox" ${state.pinHeld ? 'checked' : ''} onchange="CK.setPinHeld(this.checked)"> Pin held</label>
+          <label class="inline-flex items-center gap-1"><input type="checkbox" ${state.heldOnly ? 'checked' : ''} onchange="CK.setHeldOnly(this.checked)"> Held only</label>
+          <label class="inline-flex items-center gap-1">Rows
+            <select onchange="CK.setPageSize(this.value)" class="bg-obs-bg border border-obs-borderHi rounded-lg px-1.5 py-1 text-obs-t1">
+              ${[25, 50, 100, 200].map(s => `<option value="${s}" ${s === pg.limit ? 'selected' : ''}>${s}</option>`).join('')}
+            </select></label>
+          <button class="${btn}" onclick="CK.gotoPage(-1)" ${pg.offset <= 0 ? 'disabled' : ''}>&larr; Prev</button>
+          <span>Page ${cur} / ${pages}</span>
+          <button class="${btn}" onclick="CK.gotoPage(1)" ${pg.offset + pg.limit >= total ? 'disabled' : ''}>Next &rarr;</button>
+        </span>
+      </div>`;
+  }
+  function gotoPage(d) {
+    const pg = state.page, total = pageTotal();
+    pg.offset = Math.max(0, Math.min(Math.max(0, total - 1), pg.offset + d * pg.limit));
+    pg.offset -= pg.offset % pg.limit;
+    if (pg.server) fetchCockpit(); else renderGrid();
+  }
+  function pagingChanged() { state.page.offset = 0; if (state.page.server || !state.feedAt) fetchCockpit(); else { fetchCockpit(); renderGrid(); } }
+  function setPageSize(v) { state.page.limit = Number(v) || 50; pagingChanged(); }
+  function setPinHeld(on) { state.pinHeld = !!on; pagingChanged(); }
+  function setHeldOnly(on) { state.heldOnly = !!on; pagingChanged(); }
+
+  // DEV helpers for null-safe signed cells (Founder inlined number formatting)
+  const sgn = (v, txt) => (fin(v) ? (v >= 0 ? '+' : '') + txt : '—');
+  const posCls = v => (fin(v) ? (v >= 0 ? 'text-emerald-400' : 'text-red-400') : 'text-obs-t3');
+
+  function renderArena() {
+    const activeModels = getWeightedActiveModels();
+    const activeBody = document.getElementById('arenaActiveBody');
+    if (activeBody) {
+      activeBody.innerHTML = activeModels.map(m => {
+        const vel = m.velocity;
+        const ready = m.state === 'READY';
+        return `
+            <tr class="bg-obs-card hover:bg-obs-hover transition">
+              <td class="px-3 py-2.5 text-obs-t1 font-medium flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
+                <span>${m.name}</span>
+              </td>
+              <td class="px-2 py-2.5 text-right ${m.weightPct < 0 ? 'text-red-400' : 'text-orange-300'}">${sw(m.weightPct)}%${m.weightPct < 0 ? ' <span class="text-[8px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}</td>
+              <td class="px-2 py-2.5 text-right text-obs-t2">${m.trades == null ? '—' : m.trades}</td>
+              <td class="px-2 py-2.5 text-right ${posCls(vel)}">${sgn(vel, '₹' + fx(vel, 1))}</td>
+              <td class="px-2 py-2.5 text-right ${posCls(m.netPnlRs)}">${sgn(m.netPnlRs, '₹' + inr(m.netPnlRs))}</td>
+              <td class="px-2 py-2.5 text-right ${posCls(m.globalPerTradeRs)}">${sgn(m.globalPerTradeRs, '₹' + inr(m.globalPerTradeRs))}</td>
+              <td class="px-2 py-2.5 text-right text-obs-t1">${fx(m.pf, 2)}</td>
+              <td class="px-2 py-2.5 text-right text-obs-t2">${fin(m.maxDdPct) ? m.maxDdPct.toFixed(1) + '%' : '—'}</td>
+              <td class="px-3 py-2.5 text-right">
+                ${m.state ? `<span class="text-[10px] px-1.5 py-0.5 rounded border ${ready ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${ready ? 'READY' : 'IMMUNE'}</span>` : '—'}
+              </td>
+            </tr>
+          `;
+      }).join('');
+    }
+
+    const shadowBody = document.getElementById('arenaShadowBody');
+    if (shadowBody) {
+      shadowBody.innerHTML = SHADOW_IDS.map(id => {
+        const m = MODELS[id];
+        const vel = m.velocity;
+        const ready = m.state === 'READY';
+        return `
+            <tr class="bg-obs-card hover:bg-obs-hover transition">
+              <td class="px-3 py-2.5 text-obs-t1 font-medium flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
+                <span>${m.name}</span>
+              </td>
+              <td class="px-2 py-2.5 text-right text-obs-t2">${m.trades == null ? '—' : m.trades}</td>
+              <td class="px-2 py-2.5 text-right ${posCls(vel)}">${sgn(vel, '₹' + fx(vel, 1))}</td>
+              <td class="px-2 py-2.5 text-right ${posCls(m.netPnlRs)}">${sgn(m.netPnlRs, '₹' + inr(m.netPnlRs))}</td>
+              <td class="px-2 py-2.5 text-right ${posCls(m.globalPerTradeRs)}">${sgn(m.globalPerTradeRs, '₹' + inr(m.globalPerTradeRs))}</td>
+              <td class="px-2 py-2.5 text-right text-obs-t1">${fx(m.pf, 2)}</td>
+              <td class="px-2 py-2.5 text-right text-obs-t2">${fin(m.maxDdPct) ? m.maxDdPct.toFixed(1) + '%' : '—'}</td>
+              <td class="px-3 py-2.5 text-right">
+                ${m.state ? `<span class="text-[10px] px-1.5 py-0.5 rounded border ${ready ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' : 'bg-obs-raised text-obs-t3 border-obs-borderHi'}">${ready ? 'READY' : 'IMMUNE'}</span>` : '—'}
+              </td>
+            </tr>
+          `;
+      }).join('');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 7B. RENDER: TAB 3 — METHODOLOGY: ACTIVE REG1 & UNIVERSAL HARD FILTERS (live saved state)
+  // -------------------------------------------------------------------------
+  // DEV: rows are built from the live saved state instead of the mock DEFAULT_FILTERS list.
+  //  REG1: getSurvRules() = configured hard filters (enabled); other REG1 file columns are listed OFF.
+  //  Universal: only rules the engine really enforces (EQ series, price band >= 20% - AGENTS.md 27 Nov / 7 Dec 2026)
+  //  plus the saved Day % band; these cannot be toggled here (locked).
+  function liveFilters() {
+    const rows = [];
+    let cfg = [];
+    try { cfg = getSurvRules(); } catch (_) { cfg = []; }
+    const cfgKeys = new Set(cfg.map(r => r.key));
+    let hits = {};
+    try { hits = (typeof SURV_RULE_HITS !== 'undefined' && SURV_RULE_HITS) || {}; } catch (_) { hits = {}; }
+    let op = null;
+    try { op = typeof currentFilterOpportunity === 'function' ? currentFilterOpportunity() : null; } catch (_) { op = null; }
+    cfg.forEach(r => {
+      const b = op && op.byRule && op.byRule[r.key];
+      rows.push({
+        id: 'reg1:' + r.key, key: r.key, column: r.column, group: 'REG1', name: r.label || r.column, enabled: true, locked: false,
+        desc: `Hard filter on REG1 column "${r.column}" · ${Number(hits[r.key] || 0).toLocaleString('en-IN')} flagged today`,
+        onlyNet: b && b.soleSamples ? b.soleNet : null
+      });
+    });
+    let fileRules = [];
+    try { fileRules = (typeof SURV_FILE_RULES !== 'undefined' && SURV_FILE_RULES) || []; } catch (_) { fileRules = []; }
+    fileRules.filter(r => !cfgKeys.has(r.key)).forEach(r => {
+      rows.push({ id: 'reg1:' + r.key, key: r.key, column: r.column, group: 'REG1', name: r.label || r.column, enabled: false, locked: false,
+        desc: 'REG1 file column · not configured as a hard filter', onlyNet: null });
+    });
+    rows.push({ id: 'u:eq', group: 'Universal', name: 'EQ Series Only (No BE/BZ/SM)', desc: 'Native entries restricted to EQ-series equities (engine policy, not toggleable here)', enabled: true, locked: true, onlyNet: null });
+    rows.push({ id: 'u:band', group: 'Universal', name: 'Price Band >= 20% or No Band', desc: 'Dated NSE price-band report must show a band of 20% or higher, or an explicit No Band (engine policy, not toggleable here)', enabled: true, locked: true, onlyNet: null });
+    let dMin = null, dMax = null;
+    try { dMin = executionControls && executionControls.dayChangeMinPct; dMax = executionControls && executionControls.dayChangeMaxPct; } catch (_) { /* controls not loaded */ }
+    const band = dMin != null || dMax != null;
+    rows.push({ id: 'u:day', group: 'Universal', name: 'Day % Band', locked: true, enabled: band,
+      desc: band ? `Day change outside ${dMin != null ? dMin + '%' : 'no min'} to ${dMax != null ? dMax + '%' : 'no max'} is blocked (edit under Execution Controls below)` : 'Not set (edit under Execution Controls below)', onlyNet: null });
+    return rows;
+  }
+
+  function toggleFilterRule(id) {
+    const f = state.filters.find(x => x.id === id);
+    if (!f || f.locked) return;
+    // DEV: toggling writes the live saved REG1 rules through the engine's own add/remove functions (same as the old Add/Remove buttons).
+    const done = () => { try { renderMethodology(); } catch (_) { /* ignore */ } };
+    try {
+      const p = f.enabled ? window.removeSurvRule(f.key) : window.addSurvRule(f.column);
+      Promise.resolve(p).catch(e => window.showToast('Filter change failed: ' + (e && e.message || e), 5000, true)).finally(done);
+    } catch (e) { window.showToast('Filter change failed: ' + (e && e.message || e), 5000, true); }
+  }
+
+  function setFilterSearch(val) {
+    state.filterSearch = val;
+    renderMethodology();
+    // DEV: renderMethodology replaces the input node; restore focus/caret so typing is not interrupted
+    const inp = document.querySelector('#ckMethContent input[type="text"]');
+    if (inp) { inp.focus(); try { inp.setSelectionRange(val.length, val.length); } catch (_) { /* ignore */ } }
+  }
+
+  function renderMethodology() {
+    state.filters = liveFilters(); // DEV: live state, not a local mock copy
+    const q = (state.filterSearch || '').trim().toLowerCase();
+    const activeCount = state.filters.filter(f => f.enabled).length;
+    const reg1Count = state.filters.filter(f => f.group === 'REG1' && f.enabled).length;
+    const uhfCount = state.filters.filter(f => f.group === 'Universal' && f.enabled).length;
+    const rows = state.filters.filter(f => !q || f.name.toLowerCase().includes(q) || f.desc.toLowerCase().includes(q) || f.group.toLowerCase().includes(q));
+    const navBadge = document.getElementById('navMethCount');
+    if (navBadge) navBadge.textContent = String(activeCount);
+    const host = document.getElementById('ckMethContent'); // DEV: id renamed (app.js owns #methContent)
+    if (!host) return;
+    const money = v => (fin(v) ? (typeof fmtSignedINR === 'function' ? fmtSignedINR(v) : (v >= 0 ? '+' : '') + '₹' + inr(v)) : '&mdash;');
+
+    host.innerHTML = `
+        <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+          <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2">
+                <span>🛡️</span>
+                <span>Active REG1 &amp; Universal Hard Filters (${activeCount})</span>
+              </h2>
+              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">Toggle rules directly &middot; ${reg1Count} REG1 active &middot; ${uhfCount} Universal active</p>
+            </div>
+            <input
+              type="text"
+              value="${(state.filterSearch || '').replace(/"/g, '&quot;')}"
+              placeholder="Search filter rule..."
+              oninput="CK.setFilterSearch(this.value)"
+              class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg px-3 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-56 transition"
+            />
+          </div>
+          <div class="w-full overflow-x-auto">
+            <table class="w-full border-collapse text-left">
+              <thead class="bg-[#080b12] border-b border-obs-border text-[10px] font-mono uppercase text-obs-t2">
+                <tr>
+                  <th class="px-3 py-2.5 w-16 text-center">Active</th>
+                  <th class="px-3 py-2.5 w-28">Group</th>
+                  <th class="px-3 py-2.5 min-w-[260px]">Rule Name</th>
+                  <th class="px-3 py-2.5 min-w-[300px]">Description</th>
+                  <th class="px-3 py-2.5 text-right w-28">Only-This Net</th>
+                  <th class="px-3 py-2.5 text-right w-28">Verdict</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-obs-border/70 text-[11px] font-mono">
+                ${rows.map(f => `
+                  <tr class="bg-obs-card hover:bg-obs-hover transition ${f.enabled ? '' : 'opacity-55'}">
+                    <td class="px-3 py-2.5 text-center">
+                      <button
+                        onclick="CK.toggleFilterRule('${f.id}')"
+                        ${f.locked ? 'disabled' : ''}
+                        class="w-9 h-5 rounded-full border transition-all relative ${f.locked ? 'cursor-not-allowed' : 'cursor-pointer'} ${f.enabled ? 'bg-emerald-500/30 border-emerald-400' : 'bg-obs-bg border-obs-borderHi'}"
+                        title="${f.locked ? 'Enforced by the engine or set under Execution Controls; not toggleable here' : 'Toggle ' + f.name}"
+                      >
+                        <span class="block w-3.5 h-3.5 rounded-full bg-white transition-transform ${f.enabled ? 'translate-x-4' : 'translate-x-0.5'}"></span>
+                      </button>
+                    </td>
+                    <td class="px-3 py-2.5">
+                      <span class="text-[10px] px-1.5 py-0.5 rounded border ${f.group === 'REG1' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'}">${f.group}</span>
+                    </td>
+                    <td class="px-3 py-2.5 text-obs-t1 font-medium">${f.name}</td>
+                    <td class="px-3 py-2.5 text-obs-t2 font-sans text-xs">${f.desc}</td>
+                    <td class="px-3 py-2.5 text-right text-obs-t3">${money(f.onlyNet)}</td>
+                    <td class="px-3 py-2.5 text-right">
+                      <span class="text-[10px] px-1.5 py-0.5 rounded border ${f.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-obs-raised text-obs-t3 border-obs-borderHi'}">${f.enabled ? 'ON' : 'OFF'}</span>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+  }
+
+  // -------------------------------------------------------------------------
+  // 7C. RENDER: TAB 4 — PERFORMANCE (period pills + 10 KPI cards + monthly breakdown), bound to the live tradebook builders
+  // -------------------------------------------------------------------------
+  function setPerfPeriod(periodKey) {
+    // DEV: pills are keyed by the engine's PERF_PRESETS keys (mtd, 30d ...) rather than by label
+    PERF_PERIOD_FILTER = periodKey;
+    if (typeof PERF_DIRTY !== 'undefined') PERF_DIRTY = false;
+    window.renderPerformance(); // engine render keeps the hidden/detail view in sync; wrapper re-renders this tab
+  }
+
+  function kpiCard(label, value, cls, sub) {
+    // DEV: the Founder repeats this card markup literally ten times; one helper emits the identical markup.
+    return `
+          <div class="bg-obs-card border border-obs-border rounded-xl p-4">
+            <div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${label}</div>
+            <div class="text-2xl font-mono font-bold ${cls} mt-1.5">${value}</div>
+            <div class="text-[11px] text-obs-t3 mt-1">${sub}</div>
+          </div>`;
+  }
+
+  function renderPerformance() {
+    const host = document.getElementById('ckPerfContent'); // DEV: id renamed (app.js owns #perfContent)
+    if (!host) return;
+    const tb = (typeof TRADEBOOK_STATS !== 'undefined') ? TRADEBOOK_STATS : null;
+    if (!tb || !(tb.tripsData || []).length) {
+      host.innerHTML = `<div class="bg-obs-card border border-obs-border rounded-xl p-8 text-center text-obs-t2 text-xs font-mono">${tb ? 'Re-upload TRADEBOOK.csv to rebuild trip data.' : 'Syncing Tradebook… waiting for the local helper to deliver TRADEBOOK.csv.'}</div>`;
+      return;
+    }
+    const today = getSessionDate();
+    const cutoff = perfPresetStart(PERF_PERIOD_FILTER, today);
+    const perfTrips = selectPerformanceTrips(tb.tripsData || [], PERF_PERIOD_FILTER, cutoff, PERF_FROM, PERF_TO);
+    const p = computePerfStats(perfTrips);
+    const entries = performanceEntrySummary(perfTrips);
+    const dates = perfTrips.map(r => r.sellDate).filter(Boolean).sort();
+    const periodLabel = PERF_PERIOD_FILTER === 'custom' ? `Realised exits ${PERF_FROM || 'start'} to ${PERF_TO || 'today'}` : cutoff ? `Realised exits since ${cutoff}` : 'All recorded history';
+    const settledNet = perfTrips.reduce((n, r) => n + (Number(r.netPnl) || 0), 0);
+    const charges = perfTrips.reduce((n, r) => n + (Number(r.charges) || 0), 0);
+    const dpTotal = perfTrips.reduce((n, r) => n + (Number(r.dpCharge) || 0), 0);
+    const money = v => (v == null ? '—' : fmtSignedINR(v));
+    const pnlCls = v => (v == null || v === 0 ? 'text-obs-t1' : v > 0 ? 'text-emerald-400' : 'text-red-400');
+    const range = PERF_PERIOD_FILTER === 'custom'
+      ? `${perfFmtDate(PERF_FROM) || 'start'} – ${perfFmtDate(PERF_TO || today)}`
+      : (cutoff ? `${perfFmtDate(cutoff)} – ${perfFmtDate(today)}` : 'Full Tradebook');
+    const subtitle = `${periodLabel} · tradebook exits through ${dates.at(-1) || '—'} · ${p.roundTrips} realised FIFO lots.`;
+
+    const monthMap = {};
+    perfTrips.forEach(r => {
+      const ym = r.sellDate.substring(0, 7);
+      if (!monthMap[ym]) monthMap[ym] = { month: ym, pnl: 0, trades: 0, _dates: new Set(), _min: r.sellDate, _max: r.sellDate };
+      const m = monthMap[ym];
+      m.pnl += r.netPnl; m.trades += 1; m._dates.add(r.sellDate);
+      if (r.sellDate < m._min) m._min = r.sellDate;
+      if (r.sellDate > m._max) m._max = r.sellDate;
+    });
+    const monthRows = Object.values(monthMap).sort((a, b) => (a.month < b.month ? 1 : -1)).map(m => {
+      const calDays = Math.round((new Date(m._max) - new Date(m._min)) / 86400000) + 1;
+      return { month: m.month, pnl: m.pnl, trades: m.trades, days: m._dates.size, avgDay: m._dates.size ? Math.round(m.pnl / m._dates.size) : 0, calDays, avgCalDay: calDays > 0 ? Math.round(m.pnl / calDays) : 0 };
+    });
+    const tot = {
+      pnl: monthRows.reduce((s, r) => s + r.pnl, 0), trades: monthRows.reduce((s, r) => s + r.trades, 0),
+      days: monthRows.reduce((s, r) => s + r.days, 0), calDays: monthRows.reduce((s, r) => s + r.calDays, 0)
+    };
+    tot.avgDay = tot.days ? Math.round(tot.pnl / tot.days) : 0;
+    tot.avgCalDay = tot.calDays ? Math.round(tot.pnl / tot.calDays) : 0;
+    const mrow = (label, r, cls) => `
+                <tr class="${cls}">
+                  <td class="px-4 py-2.5 ${label === 'TOTAL' ? 'text-obs-t1' : 'text-obs-t1 font-medium'}">${label}</td>
+                  <td class="px-3 py-2.5 text-right ${pnlCls(r.pnl)}">${money(r.pnl)}</td>
+                  <td class="px-3 py-2.5 text-right text-obs-t1">${r.trades}</td>
+                  <td class="px-3 py-2.5 text-right text-obs-t1">${r.days}</td>
+                  <td class="px-3 py-2.5 text-right ${pnlCls(r.avgDay)}">${money(r.avgDay)}</td>
+                  <td class="px-3 py-2.5 text-right text-obs-t1">${r.calDays}</td>
+                  <td class="px-4 py-2.5 text-right ${pnlCls(r.avgCalDay)}">${money(r.avgCalDay)}</td>
+                </tr>`;
+
+    host.innerHTML = `
+        <!-- Period Selector Row -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-obs-t3 mr-1">Period</span>
+            ${PERF_PRESETS.map(([key, label]) => {
+              const act = key === PERF_PERIOD_FILTER;
+              return `
+                <button
+                  onclick="CK.setPerfPeriod('${key}')"
+                  class="px-3 py-1 rounded-full text-xs font-medium border transition-all cursor-pointer ${
+                    act
+                      ? 'bg-amber-500/15 border-amber-400/70 text-amber-300'
+                      : 'bg-obs-card border-obs-border text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi'
+                  }"
+                >${label}</button>
+              `;
+            }).join('')}
+            <span class="px-3 py-1 rounded-full text-xs font-mono bg-obs-card border border-obs-borderHi text-obs-t1 inline-flex items-center gap-1.5">
+              <span>📅</span>
+              <span>${range}</span>
+            </span>
+          </div>
+          <div class="text-[11px] text-obs-t2 leading-relaxed">
+            <div>${subtitle}</div>
+            <div class="text-obs-t3">Account trades in this period; recommendation attribution is recorded separately. Open positions are excluded.</div>
+          </div>
+        </div>
+
+        <!-- 10-Card KPI Grid (5 × 2) Matching Live Performance Layout -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          ${kpiCard('Net Realised', money(settledNet), pnlCls(settledNet), 'Tradebook &middot; after charges, excl. DP (Zerodha basis)')}
+          ${kpiCard('Trading Costs', fmtINR(charges), 'text-obs-t1', `Estimated, on realised fills &middot; DP ${fmtINR(dpTotal)} billed separately`)}
+          ${kpiCard('Realised Exits', entries.count, 'text-obs-t1', 'Grouped by sell order &middot; includes partial trims')}
+          ${kpiCard('Win Rate', entries.winRate == null ? '—' : entries.winRate.toFixed(1) + '%', 'text-obs-t1', `${entries.wins} wins &middot; ${entries.losses} losses &middot; ${entries.flat} flat; after charges`)}
+          ${kpiCard('Avg Net / Exit', money(entries.expectancy), pnlCls(entries.expectancy), 'All realised exits in period')}
+
+          ${kpiCard('Average Winner', money(entries.avgWin), 'text-emerald-400', 'Net profit per winning exit')}
+          ${kpiCard('Average Loser', money(entries.avgLoss), 'text-red-400', 'Net loss per losing exit (incl. trims)')}
+          ${kpiCard('Profit Factor', entries.profitFactor == null ? (entries.noLosses ? 'No losses' : '—') : entries.profitFactor.toFixed(2), 'text-obs-t1', 'Net winning P&amp;L &divide; absolute net losing P&amp;L')}
+          ${kpiCard('Realised Drawdown', perfTrips.length ? money(-p.maxDrawdown) : '—', p.maxDrawdown ? 'text-red-400' : 'text-obs-t1', 'Daily realised P&amp;L only; excludes open losses')}
+          ${kpiCard('Profitable Exit Days', p.totalTradingDays ? p.pctProfitableDays + '%' : '—', 'text-obs-t1', `${p.profitableDays} of ${p.totalTradingDays} days with realised exits`)}
+        </div>
+
+        <!-- Monthly Breakdown Table -->
+        <section class="w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl">
+          <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border">
+            <h2 class="text-[11px] font-mono uppercase tracking-wider text-obs-t2 font-semibold">Monthly Breakdown</h2>
+          </div>
+          <div class="w-full overflow-x-auto">
+            <table class="w-full border-collapse text-left">
+              <thead class="bg-[#080b12] border-b border-obs-border text-[11px] font-mono text-obs-t2">
+                <tr>
+                  <th class="px-4 py-2.5">Month ▼</th>
+                  <th class="px-3 py-2.5 text-right">Net P&amp;L</th>
+                  <th class="px-3 py-2.5 text-right">FIFO lots</th>
+                  <th class="px-3 py-2.5 text-right">Exit days</th>
+                  <th class="px-3 py-2.5 text-right">Avg/Exit Day</th>
+                  <th class="px-3 py-2.5 text-right">Cal Days</th>
+                  <th class="px-4 py-2.5 text-right">Avg/Cal Day</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-obs-border/70 text-xs font-mono">
+                ${monthRows.map(r => mrow(r.month, r, 'bg-obs-card hover:bg-obs-hover transition')).join('')}
+                ${monthRows.length ? mrow('TOTAL', tot, 'bg-[#090d14] font-bold') : '<tr><td colspan="7" class="px-4 py-6 text-center text-obs-t3">No realised exits in this period.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. TRADER MODAL (live per-stock data)
+  // -------------------------------------------------------------------------
+  function openModal(symbol) {
+    state.modalSymbol = symbol;
+    renderModal();
+    document.getElementById('stockModal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal() {
+    state.modalSymbol = null;
+    document.getElementById('stockModal').classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  function onBackdropClick(e) {
+    if (e.target.id === 'stockModal') closeModal();
+  }
+
+  function stepModal(delta) {
+    if (!state.modalSymbol) return;
+    const visible = getFilteredRows();
+    if (visible.length === 0) return;
+    const idx = visible.findIndex(r => r.symbol === state.modalSymbol);
+    const next = (idx + delta + visible.length) % visible.length;
+    state.modalSymbol = visible[next].symbol;
+    renderModal();
+  }
+
+  function renderModal() {
+    const card = document.getElementById('modalCard');
+    const all = getScoredStocks();
+    const visible = getFilteredRows();
+    const row = all.find(r => r.symbol === state.modalSymbol);
+    if (!row) return;
+
+    const idx = visible.findIndex(r => r.symbol === row.symbol);
+    const posTxt = idx >= 0 ? `${idx + 1}/${visible.length}` : '1/1';
+    const isStrong = row.combinedScore >= 60;
+    const combNeg = row.combinedScore < 0;
+    const firingCount = row.votes.filter(v => (v.score || 0) >= 60).length;
+    const nModels = row.votes.length; // DEV: dynamic model count instead of the literal 8
+
+    card.innerHTML = `
+        <!-- BLOCK 1: Header (Symbol + Z/T, LTP, Day %, Combined Score) -->
+        <div class="px-5 py-4 bg-[#090d14] border-b border-obs-border flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-1">
+              <span class="font-mono font-bold text-xl text-obs-t1">${row.symbol}</span>
+              ${renderZTButtons(row.symbol)}
+            </div>
+            <div class="flex items-center gap-3 font-mono text-xs mt-1">
+              <span class="text-obs-t1">${fin(row.ltp) ? '₹' + row.ltp.toFixed(2) : '—'}</span>
+              <span class="${(row.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(row.dayPct) ? (row.dayPct >= 0 ? '+' : '') + row.dayPct.toFixed(2) + '%' : '—'}</span>
+              <span class="text-obs-t3">&middot;</span>
+              <span class="text-obs-t2">Combined <strong class="${combNeg ? 'text-red-400' : isStrong ? 'text-emerald-300' : row.combinedScore >= 35 ? 'text-amber-300' : 'text-obs-t1'}">${sw(row.combinedScore)}%</strong></span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 font-mono text-xs">
+            <span class="text-[11px] text-obs-t3 mr-1">${posTxt}</span>
+            <button onclick="CK.stepModal(-1)" title="Prev (←)" class="w-7 h-7 rounded-lg bg-obs-raised hover:bg-obs-hover border border-obs-borderHi text-obs-t1 flex items-center justify-center cursor-pointer">&larr;</button>
+            <button onclick="CK.stepModal(1)" title="Next (→)" class="w-7 h-7 rounded-lg bg-obs-raised hover:bg-obs-hover border border-obs-borderHi text-obs-t1 flex items-center justify-center cursor-pointer">&rarr;</button>
+            <button onclick="CK.closeModal()" title="Close (Esc)" class="ml-1 w-7 h-7 rounded-lg bg-obs-raised hover:bg-red-500/20 border border-obs-borderHi text-obs-t2 hover:text-red-300 flex items-center justify-center cursor-pointer">&times;</button>
+          </div>
+        </div>
+
+        <div class="p-5 space-y-5">
+          <!-- BLOCK 2: Execution Levels (CNC) -->
+          <div>
+            <div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 mb-2">Execution Levels (CNC)</div>
+            <div class="grid grid-cols-3 gap-2.5 font-mono">
+              <div class="bg-obs-bg border border-obs-border rounded-xl p-3">
+                <div class="text-[10px] text-obs-t3">Qty &amp; Ticket</div>
+                <div class="text-sm font-medium text-obs-t1 mt-1">${fin(row.qty) ? row.qty + ' sh' : '—'}</div>
+                <div class="text-[11px] text-cyan-300 mt-0.5">${row.totalTicketRs == null ? '—' : '₹' + row.totalTicketRs.toLocaleString('en-IN')}</div>
+              </div>
+              <div class="bg-obs-bg border border-obs-border rounded-xl p-3">
+                <div class="text-[10px] text-obs-t3">Wave 1C Stop</div>
+                <div class="text-sm font-medium text-red-400 mt-1">${row.slPx == null ? '—' : '₹' + row.slPx.toFixed(2)}</div>
+                <div class="text-[11px] text-obs-t2 mt-0.5">${row.slPctDisplay == null ? '—' : '-' + row.slPctDisplay + '% risk'}</div>
+              </div>
+              <div class="bg-obs-bg border border-obs-border rounded-xl p-3">
+                <div class="text-[10px] text-obs-t3">BE Arm Trigger</div>
+                <div class="text-sm font-medium text-amber-300 mt-1">${row.armPx == null ? '—' : '₹' + row.armPx.toFixed(2)}</div>
+                <div class="text-[11px] text-obs-t2 mt-0.5">${fin(row.armBonusRs) ? 'BE + ₹' + row.armBonusRs : '—'}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- BLOCK 3: Model Votes Mini-Bars -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${nModels}-Model Votes (${state.activeRegimeId})</span>
+              <span class="text-[10px] font-mono text-obs-t3">${firingCount}/${nModels} &ge; 60%</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 bg-obs-bg border border-obs-border rounded-xl p-3.5">
+              ${row.votes.map(v => {
+                const sc = v.score || 0;
+                const barCls = sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
+                const tagCls = sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
+                return `
+                  <div class="space-y-1 font-mono text-[11px]">
+                    <div class="flex items-center justify-between">
+                      <span class="text-obs-t1 flex items-center gap-1.5 truncate">
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${v.color}"></span>
+                        ${v.name}
+                      </span>
+                      <span class="flex items-center gap-1.5 shrink-0">
+                        <span class="text-[9px] ${v.weightPct < 0 ? 'text-red-400' : 'text-obs-t3'}">${sw(v.weightPct)}%</span>
+                        <span class="text-[9px] ${v.weightPct < 0 ? 'text-red-400' : 'text-obs-t3'}" title="contribution = weight/100 x score">${v.score == null ? '' : '(' + sw(v.weightPct * v.score / 100) + ')'}</span>
+                        <span class="font-medium w-8 text-right ${tagCls}">${v.score == null ? '—' : v.score + '%'}</span>
+                      </span>
+                    </div>
+                    <div class="w-full h-1.5 bg-obs-card rounded-full overflow-hidden">
+                      <div class="h-full ${barCls} rounded-full" style="width:${sc}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- BLOCK 4: Actions -->
+          <div class="pt-1 flex flex-wrap items-center justify-between gap-3">
+            <p class="text-xs text-obs-t2 font-mono">
+              ${isStrong ? `${firingCount}/${nModels} active models above rolling fee-adjusted hurdle.` : `Combined score below rolling regime buy hurdle.`}
+            </p>
+            <div class="flex items-center gap-2 shrink-0">
+              <!-- DEV: Watch / Queue buttons are not wired to any order or alert path; disabled with an explanation (no order path invented) -->
+              <button
+                disabled
+                title="Not wired in this build"
+                class="px-4 py-2 rounded-xl text-xs font-semibold bg-obs-raised border border-obs-borderHi text-obs-t3 opacity-50 cursor-not-allowed"
+              >
+                Set Watch Alert
+              </button>
+              <button
+                disabled
+                title="Not wired: orders are placed only by the existing Auto-Buy path"
+                class="px-4 py-2 rounded-xl text-xs font-bold bg-obs-raised border border-obs-borderHi text-obs-t3 opacity-50 cursor-not-allowed"
+              >
+                Queue IOC Buy (not wired)
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. UI CONTROLS & KEYBOARD SHORTCUTS
+  // -------------------------------------------------------------------------
+  function switchTab(tab) {
+    state.activeTab = tab;
+    const isGrid = tab === 'grid';
+    const isArena = tab === 'arena';
+    const isMeth = tab === 'meth';
+    const isPerf = tab === 'perf';
+    document.getElementById('viewGrid').classList.toggle('hidden', !isGrid);
+    document.getElementById('viewArena').classList.toggle('hidden', !isArena);
+    document.getElementById('viewMeth').classList.toggle('hidden', !isMeth);
+    document.getElementById('viewPerf').classList.toggle('hidden', !isPerf);
+
+    const activeCls = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer bg-obs-raised text-obs-t1 border border-obs-borderHi shadow-sm';
+    const idleCls = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent';
+
+    document.getElementById('tabBtnGrid').className = isGrid ? activeCls : idleCls;
+    document.getElementById('tabBtnArena').className = isArena ? activeCls : idleCls;
+    document.getElementById('tabBtnMeth').className = isMeth ? activeCls : idleCls;
+    document.getElementById('tabBtnPerf').className = isPerf ? activeCls : idleCls;
+
+    renderAll();
+    if (isGrid || isArena) fetchCockpit();
+  }
+
+  function selectRegime(id) {
+    // DEV: the backend publishes weights/scores only for the live regime; selecting another pill must not relabel live data.
+    if (state.liveRegimeId && id !== state.liveRegimeId) {
+      window.showToast(`Weights and scores are published for the live regime (${state.liveRegimeId}) only.`, 3500);
+      return;
+    }
+    state.activeRegimeId = id;
+    if (state.sortCol !== 'COMBINED' && state.sortCol !== 'LTP' && state.sortCol !== 'DAY') {
+      state.sortCol = 'COMBINED';
+    }
+    renderAll();
+  }
+
+  function toggleSort(col) {
+    if (state.sortCol === col) {
+      state.sortDir = state.sortDir === 'desc' ? 'asc' : 'desc';
+    } else {
+      state.sortCol = col;
+      state.sortDir = 'desc';
+    }
+    state.page.offset = 0;
+    renderGrid();
+    if (state.page.server) fetchCockpit(); // sorting spans all pages: the server sorts
+  }
+
+  // DEV: toggleAutoBuy / toggleAutoSell / showToast are NOT redefined: the markup calls the live engine functions
+  // (backend POSTs). Header state is mirrored from the engine's own render functions below.
+
+  window.addEventListener('keydown', e => {
+    if (!state.modalSymbol) return;
+    e.stopImmediatePropagation(); // one handler per key press (no second listener may advance the modal again)
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeModal();
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      stepModal(1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      stepModal(-1);
+    }
+  });
+
+  function renderAll() {
+    // DEV: only the visible view is rendered (Founder rendered all four every time); Methodology/Performance do real work.
+    renderRegimeStrip();
+    renderCounts();
+    renderFeed();
+    if (state.activeTab === 'grid') renderGrid();
+    if (state.activeTab === 'arena') renderArena();
+    if (state.activeTab === 'meth') renderMethodology();
+    if (state.activeTab === 'perf') renderPerformance();
+    if (state.modalSymbol) renderModal();
+  }
+
+  // -------------------------------------------------------------------------
+  // 10. LIVE ADAPTER (not in the Founder file): feed, header mirrors, legacy-DOM mounting, tab bridge
+  // -------------------------------------------------------------------------
+  function stubPayload(qp) {
+    qp = qp || {};
+    const ids = ['MOM_ROT_15D', 'CALMAR_TREND_20D', 'UPTREND_DIP_EMA10', 'VOL_SQUEEZE', 'MVWAP_MOM_20D', 'RSI3_SNAP', 'ROCKET_DNA_218_V1'];
+    const grid = ids.slice(0, 5).map((id, i) => ({ id, name: id, color: FALLBACK_COLORS[i], weightPct: 20, trades: 30 + i, velocity: (i - 2) * 3.1, netMtm: (i - 1) * 12000, perTradeRs: (i - 1) * 400, pf: 0.9 + i * 0.1, ddPct: 10 + i, state: i % 2 ? 'READY' : 'IMMUNE' }));
+    const arena = ids.slice(5).map((id, i) => ({ id, name: id, color: FALLBACK_COLORS[7 + i], trades: 12 + i, velocity: null, netMtm: 1500 * i, perTradeRs: null, pf: null, ddPct: 8, state: 'IMMUNE' }));
+    const names = Array.from({ length: 320 }, (_, i) => 'STUB' + String(i + 1).padStart(3, '0'));
+    let stocks = names.map((symbol, k) => {
+      const scores = {}; grid.forEach((g, i) => { scores[g.id] = (k * 17 + i * 23) % 100; });
+      const combined = grid.reduce((s, g) => s + scores[g.id] * g.weightPct / 100, 0);
+      return { symbol, sector: 'Stub sector', ltp: 100 + k * 250.5, dayPct: k - 1.2, qty: k ? 10 * k : null, ticketRs: k ? 10 * k * (100 + k * 250.5) : null, slPx: k > 1 ? 95 + k : null, slPct: k > 1 ? 1.5 : null, armPx: null, armBonusRs: null, scores, combined, held: k % 37 === 0 };
+    });
+    if (qp.q) stocks = stocks.filter(s => (s.symbol + ' ' + s.sector).toLowerCase().includes(String(qp.q).toLowerCase()));
+    if (qp.held) stocks = stocks.filter(s => s.held);
+    const keyOf = s => qp.sort === 'ltp' ? s.ltp : qp.sort === 'day' ? s.dayPct : (qp.sort && qp.sort !== 'combined') ? (s.scores[qp.sort] || 0) : s.combined;
+    const dirm = qp.dir === 'asc' ? 1 : -1;
+    stocks.sort((a, b) => ((qp.pinHeld ? (b.held - a.held) : 0) || (keyOf(a) - keyOf(b)) * dirm));
+    const total = stocks.length, off = Number(qp.offset) || 0, lim = Number(qp.limit) || 50;
+    stocks = stocks.slice(off, off + lim);
+    return { ok: true, asOf: new Date().toISOString(), ageSec: 2, regimes: REGIMES.map((r, i) => ({ id: r.id, label: r.label, breadthPct: 20 + i * 10, live: r.id === 'PURE_NEUTRAL' })), activeRegimeId: 'PURE_NEUTRAL', gridModels: grid, arenaModels: arena, stocks, total, weightSum: 100, warnings: ['stub data'] };
+  }
+
+  let fetchBusy = false, fetchAgain = false;
+  function cockpitQuery() {
+    const pg = state.page, q = ($('searchInput') ? $('searchInput').value : '').trim();
+    const sortKey = state.sortCol === 'COMBINED' ? 'combined' : state.sortCol === 'LTP' ? 'ltp' : state.sortCol === 'DAY' ? 'day' : state.sortCol;
+    const p = { limit: pg.limit, offset: pg.offset, q, sort: sortKey, dir: state.sortDir };
+    if (state.pinHeld) p.pinHeld = 1;
+    if (state.heldOnly) p.held = 1;
+    return p;
+  }
+  async function fetchCockpit() {
+    if (fetchBusy) { fetchAgain = true; return; }
+    fetchBusy = true;
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 6000);
+    try {
+      let j;
+      const qp = cockpitQuery();
+      if (STUB) j = stubPayload(qp);
+      else {
+        const r = await fetch(HELPER + '/api/cockpit?' + new URLSearchParams(qp).toString(), { signal: ctl.signal, cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        j = await r.json();
+        if (!j || j.ok === false) throw new Error((j && (j.why || j.error)) || 'cockpit feed refused');
+      }
+      applyPayload(j);
+    } catch (e) {
+      state.feedErr = e && e.name === 'AbortError' ? 'timeout' : (e && e.message || String(e));
+    } finally {
+      clearTimeout(t);
+      fetchBusy = false;
+      renderAll();
+      if (fetchAgain) { fetchAgain = false; fetchCockpit(); }
+    }
+  }
+
+  // SSE hook (app.js receive(): data.cockpit -> CockpitLive.accept)
+  window.CockpitLive = {
+    accept(p) { applyPayload(p); renderAll(); }
+  };
+
+  // --- header mirrors (Auto-Buy / Auto-Sell / Goal / version) ---
+  const BTN_ON = 'px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25';
+  const BTN_OFF_BUY = 'px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-obs-raised border-obs-borderHi text-obs-t2 hover:text-obs-t1';
+  const BTN_OFF_SELL = 'px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-red-500/15 border-red-500/40 text-red-300 hover:bg-red-500/25';
+  function syncHeader() {
+    try {
+      if (typeof APP_VERSION !== 'undefined') {
+        const vtxt = 'v' + APP_VERSION;
+        if ($('ckVer') && $('ckVer').textContent !== vtxt) $('ckVer').textContent = vtxt;
+        const ttl = 'Rocket Scanner ' + vtxt;
+        if (document.title !== ttl) document.title = ttl;
+      }
+      const buySpan = $('autoBuyStatus'), sellSpan = $('autoSellStatus');
+      if (buySpan && $('lblAutoBuy')) {
+        const on = buySpan.textContent.trim() === 'ON';
+        $('lblAutoBuy').textContent = buySpan.textContent.trim() || '—';
+        $('btnAutoBuy').className = on ? BTN_ON : BTN_OFF_BUY;
+        $('btnAutoBuy').title = ($('autoBuyBtn') && $('autoBuyBtn').title) || '';
+      }
+      if (sellSpan && $('lblAutoSell')) {
+        const on = sellSpan.textContent.trim() === 'ON';
+        $('lblAutoSell').textContent = sellSpan.textContent.trim() || '—';
+        $('btnAutoSell').className = on ? BTN_ON : BTN_OFF_SELL;
+        $('btnAutoSell').title = ($('autoSellBtn') && $('autoSellBtn').title) || '';
+      }
+      const g = $('goalBtn');
+      if (g && $('btnGoal')) {
+        const txt = g.textContent.replace('🎯', '').trim();
+        const lbl = $('btnGoal').lastElementChild;
+        if (txt && lbl && lbl.textContent !== txt) lbl.textContent = txt;
+        $('btnGoal').title = g.title || 'Daily Income Goal';
+      }
+      const v = $('verLabel');
+      if ($('ckVer') && v && v.textContent.trim()) $('ckVer').title = 'Engine build ' + v.textContent.trim() + ($('appUpdateVal') && $('appUpdateVal').textContent ? ' · ' + $('appUpdateVal').textContent.trim() : '');
+    } catch (_) { /* mirror only */ }
+  }
+
+  function wrapGlobal(name, after) {
+    const orig = window[name];
+    if (typeof orig !== 'function' || orig.__cockpitWrapped) return;
+    const w = function () {
+      const r = orig.apply(this, arguments);
+      try { after(); } catch (e) { console.warn('cockpit ' + name + ' hook failed', e); }
+      return r;
+    };
+    w.__cockpitWrapped = true;
+    window[name] = w;
+  }
+
+  // --- live switchTab understands the Founder tab ids; numeric ids from engine callers are mapped ---
+  const legacySwitchTab = window.switchTab;
+  const NUM_TO_ID = { 0: 'grid', 1: 'meth', 2: 'perf', 4: 'grid', 5: 'grid' };
+  const ID_TO_NUM = { grid: 0, arena: 0, meth: 1, perf: 2 };
+  window.switchTab = function (t) {
+    const id = typeof t === 'string' ? (ID_TO_NUM[t] != null ? t : 'grid') : (NUM_TO_ID[t] || 'grid');
+    try { legacySwitchTab(ID_TO_NUM[id]); } catch (e) { console.warn('legacy switchTab failed', e); } // keeps engine dirty-rebuild logic and hidden tab state
+    switchTab(id);
+  };
+
+  // --- mount legacy engine DOM into the cockpit (DOM moves keep ids, handlers and saved state) ---
+  function mountLegacy() {
+    const st = $('ckStatus');
+    if (st) ['statusBar', 'intradayBar', 'noDataBanner'].forEach(id => { const e = $(id); if (e) st.appendChild(e); });
+    const ld = $('ckLoader'), ldSt = $('ldSt');
+    if (ld && ldSt) ld.appendChild(ldSt);
+
+    const body = $('methSettingsBody');
+    if (body) {
+      const modeRow = document.createElement('div');
+      modeRow.id = 'ckExecModeBar';
+      modeRow.className = 'mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-obs-border bg-obs-bg/70 px-3 py-2 text-[12px]';
+      body.appendChild(modeRow);
+      renderExecModeBar();
+      const ctrls = $('ctrlsPanel'), adv = $('ctrlsAdvanced');
+      const fs = $('fSearch'); if (fs && fs.closest('.fg')) fs.closest('.fg').style.display = 'none'; // Founder has its own search (mirrored)
+      ['autoBuyBtn', 'autoSellBtn'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; }); // header owns Auto-Buy/Sell
+      if (ctrls) body.appendChild(ctrls);
+      if (adv) { body.appendChild(adv); adv.classList.add('open'); const rb = $('btnMoreRules'); if (rb) { rb.style.borderColor = 'var(--blue)'; rb.style.color = 'var(--t1)'; } } // Rules panel expanded by default
+      const brain = $('brainIn'); if (brain) body.appendChild(brain);
+      const wrap = $('hdrMenuWrap');
+      if (wrap) { const g = $('goalBtn'); if (g) g.style.display = 'none'; body.appendChild(wrap); wrap.style.flexWrap = 'wrap'; wrap.style.gap = '6px'; }
+    }
+    // legacy detail hosts are inert (no clicks/focus on their duplicate pills) until the details are opened
+    ['methLegacyHost', 'perfLegacyHost'].forEach(id => { const h = $(id); if (h) h.setAttribute('inert', ''); });
+    ['methLegacyDetails', 'perfLegacyDetails'].forEach(id => { const d = $(id); if (d) d.addEventListener('toggle', () => { const h = $(id === 'methLegacyDetails' ? 'methLegacyHost' : 'perfLegacyHost'); if (h) { if (d.open) h.removeAttribute('inert'); else h.setAttribute('inert', ''); } }); });
+    const lm = $('methLegacyHost'), mc = $('methContent'); if (lm && mc) lm.appendChild(mc);
+    const lp = $('perfLegacyHost'), pc = $('perfContent'); if (lp && pc) lp.appendChild(pc);
+    // keep the detail views fresh when opened
+    const md = $('methLegacyDetails'); if (md) md.addEventListener('toggle', () => { if (md.open) { try { if (METHODOLOGY_DIRTY || !METHODOLOGY_BUILT) window.renderMethodology(); } catch (_) { /* ignore */ } } });
+    const pd = $('perfLegacyDetails'); if (pd) pd.addEventListener('toggle', () => { if (pd.open) { try { window.schedulePerformanceRender(); } catch (_) { /* ignore */ } } });
+  }
+
+  // search box: Founder grid + the engine's search (drives Open Positions / Latest Session filtering)
+  let searchTimer = null, srvSearchTimer = null;
+  function search() {
+    state.page.offset = 0;
+    renderGrid();
+    clearTimeout(srvSearchTimer);
+    srvSearchTimer = setTimeout(fetchCockpit, 300); // server-side search across the full universe
+    const s = $('searchInput'), f = $('fSearch');
+    if (s && f) {
+      f.value = s.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { try { window.scheduleApplyFilters(); } catch (_) { /* ignore */ } }, 120);
+    }
+  }
+
+  function renderExecModeBar() {
+    const bar = $('ckExecModeBar'); if (!bar) return;
+    const mode = state.executionMode || 'combined';
+    const btn = (m, lbl) => `<button type="button" onclick="CK.setExecutionMode('${m}')" class="px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold transition-all ${mode === m ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300' : 'bg-obs-surface border-obs-border text-obs-t2 hover:text-obs-t1'}">${lbl}</button>`;
+    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">Combined buys top positive combined-score stocks clearing round-trip cost drag (pro-rata attribution); Single reverts to one active model.</span></div><div class="flex items-center gap-1.5">${btn('combined', 'Combined (Live)')}${btn('single', 'Single Model')}</div>`;
+  }
+  async function setExecutionMode(mode) {
+    if (mode !== 'combined' && mode !== 'single') return;
+    state.executionMode = mode; renderExecModeBar();
+    try {
+      const r = await fetch(HELPER + '/api/execution-controls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ executionMode: mode }) });
+      if (r.ok) { const j = await r.json(); if (j?.controls?.executionMode) { state.executionMode = j.controls.executionMode; renderExecModeBar(); } }
+    } catch (e) { console.warn('setExecutionMode failed', e); }
+  }
+
+  window.CK = {
+    search, gotoPage, setPageSize, setPinHeld, setHeldOnly, selectRegime, toggleSort, openModal, closeModal, stepModal, onBackdropClick,
+    toggleFilterRule, setFilterSearch, setPerfPeriod, setExecutionMode, _state: state, _applyPayload: applyPayload
+  };
+
+  // --- boot ---
+  // Open Positions: the engine builder returns '' when HOLDINGS/POSITIONS/ORDERS_TODAY are empty, which left a blank 2px section.
+  function openPosPlaceholder() {
+    const el = $('rankOpenPositions');
+    if (!el || el.children.length) return;
+    let h = 0, p = 0, hydrated = true;
+    try { h = HOLDINGS.length; p = POSITIONS.length; hydrated = Object.keys(_helperInputSigs || {}).length > 0 || h > 0 || p > 0; } catch (_) { /* not loaded */ }
+    if (!hydrated) {
+      el.innerHTML = '<div class="px-4 py-5 text-center text-xs font-mono text-obs-t3">Loading positions…</div>';
+      pollHydration();
+      return;
+    }
+    el.innerHTML = `<div class="px-4 py-5 text-center text-xs font-mono text-obs-t3">No open positions to show &mdash; engine holds ${h} holdings / ${p} positions from Holdings.csv / Positions.csv.</div>`;
+  }
+
+  // re-render Open Positions once the engine's first helper hydrate completes (poll briefly; the engine also re-renders itself)
+  let hydratePoll = null;
+  function pollHydration() {
+    if (hydratePoll) return;
+    let n = 0;
+    hydratePoll = setInterval(() => {
+      n++;
+      let done = false;
+      try { done = Object.keys(_helperInputSigs || {}).length > 0 || HOLDINGS.length > 0 || POSITIONS.length > 0; } catch (_) { done = n > 5; }
+      if (done || n > 90) {
+        clearInterval(hydratePoll); hydratePoll = null;
+        try { window.renderRankingsPanels(); } catch (_) { /* ignore */ }
+      }
+    }, 1000);
+  }
+
+  // score floor label: the engine names it after the single active model; with combined scoring there is none
+  function relabelFloor() {
+    const l = $('scoreFloorLabel');
+    if (!l) return;
+    const txt = 'Score floor (active engine model)';
+    const fix = () => { if (l.textContent !== txt) l.textContent = txt; };
+    fix();
+    new MutationObserver(fix).observe(l, { childList: true, characterData: true, subtree: true });
+    const wrap = $('scoreFloorWrap');
+    if (wrap && !$('scoreFloorNote')) {
+      const n = document.createElement('div');
+      n.id = 'scoreFloorNote';
+      n.style.cssText = 'font-size:10px;color:var(--t3);max-width:180px;line-height:1.3;margin-top:3px';
+      n.textContent = 'Governs the current single-model path until the combined execution mode takes over.';
+      wrap.appendChild(n);
+    }
+  }
+
+  function init() {
+    relabelFloor();
+    mountLegacy();
+    wrapGlobal('renderAutoBuyBtn', syncHeader);
+    wrapGlobal('renderAutoSellBtn', syncHeader);
+    wrapGlobal('renderRankingsPanels', openPosPlaceholder);
+    wrapGlobal('renderPerformance', () => { if (state.activeTab === 'perf') renderPerformance(); });
+    wrapGlobal('renderMethodology', () => { if (state.activeTab === 'meth') renderMethodology(); });
+    syncHeader();
+    setInterval(syncHeader, 2000);
+    renderAll();
+    fetchCockpit();
+    setInterval(() => {
+      if (document.hidden) return;
+      if (state.activeTab === 'grid' || state.activeTab === 'arena') fetchCockpit(); else { renderFeed(); renderCounts(); }
+    }, 5000);
+  }
+  init();
+})();
