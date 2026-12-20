@@ -888,6 +888,8 @@
 
     renderAll();
     if (isGrid || isArena) fetchCockpit();
+    if (isMeth) { try { if (typeof METHODOLOGY_DIRTY === 'undefined' || METHODOLOGY_DIRTY || !METHODOLOGY_BUILT) window.renderMethodology(); } catch (_) {} }
+    if (isPerf) { try { window.schedulePerformanceRender(); } catch (_) {} }
   }
 
   function selectRegime(id) {
@@ -1101,14 +1103,9 @@
       const wrap = $('hdrMenuWrap');
       if (wrap) { const g = $('goalBtn'); if (g) g.style.display = 'none'; body.appendChild(wrap); wrap.style.flexWrap = 'wrap'; wrap.style.gap = '6px'; }
     }
-    // legacy detail hosts are inert (no clicks/focus on their duplicate pills) until the details are opened
-    ['methLegacyHost', 'perfLegacyHost'].forEach(id => { const h = $(id); if (h) h.setAttribute('inert', ''); });
-    ['methLegacyDetails', 'perfLegacyDetails'].forEach(id => { const d = $(id); if (d) d.addEventListener('toggle', () => { const h = $(id === 'methLegacyDetails' ? 'methLegacyHost' : 'perfLegacyHost'); if (h) { if (d.open) h.removeAttribute('inert'); else h.setAttribute('inert', ''); } }); });
+    // Always expanded — no collapsed <details> or inert hosts
     const lm = $('methLegacyHost'), mc = $('methContent'); if (lm && mc) lm.appendChild(mc);
     const lp = $('perfLegacyHost'), pc = $('perfContent'); if (lp && pc) lp.appendChild(pc);
-    // keep the detail views fresh when opened
-    const md = $('methLegacyDetails'); if (md) md.addEventListener('toggle', () => { if (md.open) { try { if (METHODOLOGY_DIRTY || !METHODOLOGY_BUILT) window.renderMethodology(); } catch (_) { /* ignore */ } } });
-    const pd = $('perfLegacyDetails'); if (pd) pd.addEventListener('toggle', () => { if (pd.open) { try { window.schedulePerformanceRender(); } catch (_) { /* ignore */ } } });
   }
 
   // search box: Founder grid + the engine's search (drives Open Positions / Latest Session filtering)
