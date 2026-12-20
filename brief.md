@@ -1,10 +1,11 @@
-# Active Task: Deployed v1992 / Operational
+# Active Task: Deployed v1993 / Operational
 
-Rocket Scanner v1992 deployed at 2026-12-20 11:13 IST. System operational and in sync with origin/master.
+Rocket Scanner v1993 deployed at 2026-12-20 11:26 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1993:** Unified continuous paper trading across all Grid & Arena models (3,354 1Y backfill trades + live paper) feeding live Combined execution
 - **v1992:** Interactive 7-regime preview pills, descending signed model column order, and last-session score hydration when market closed
 - **v1991:** Browser QA polish: emerald positive weights, expand all nested Methodology details, stop repeated score_highs 404s
 - **v1990:** Remove all collapsed details sections; expand all Methodology and Performance panels by default
