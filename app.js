@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-20 11:00 IST'; // release build date (IST)
-const APP_VERSION=1990;
+const BUILD_TS='2026-12-20 11:06 IST'; // release build date (IST)
+const APP_VERSION=1991;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -5053,9 +5053,11 @@ function entryTriggerView(model){
     crossed:new Set(known?Object.entries(p.triggered||{}).filter(([,t])=>now-t.at<=45000).map(([s])=>normSym(s)):[]),
     armed:known?p.armed||{}:{}};
 }
+const _scoreHighsMissing=new Set();
 async function loadScoreHighs(day,live=false){
+  if(!day||(!live&&_scoreHighsMissing.has(day)))return;
   const h=await readHelperResponse('/api/inputs/file?name=score_highs_'+day+'.json',{timeout:6000}).catch(()=>null);
-  if(!h||h.day!==day||!h.models) return;
+  if(!h||h.day!==day||!h.models){if(!live)_scoreHighsMissing.add(day);return;}
   SCORE_HIGHS=h;
   if(ALL.length){if(live)schedulePageLivePaint(null,false);else applyFilters({preservePage:true});}
 }
@@ -11438,7 +11440,7 @@ function buildMrmrMethodologyHTML(){
       <div style="font-size:12px;color:var(--t3);font-family:'DM Mono',monospace">Computed ${escHtml(computedTime)}</div>
     </div>
     <div style="margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:11px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.05em">Top 10 Live Drivers:</span> ${top10Html}</div>
-    <details id="meth-mrmr-details" class="meth-detail" style="margin-top:6px"><summary>Inspect all ${feats.length} mRMR features &amp; weights (searchable)</summary>
+    <details id="meth-mrmr-details" open class="meth-detail" style="margin-top:6px"><summary>Inspect all ${feats.length} mRMR features &amp; weights (searchable)</summary>
       <div style="margin:10px 0"><input id="mrmrFeatSearch" type="text" placeholder="Filter ${feats.length} indicators (e.g. vwap, rsi, atr, rvol)..." oninput="filterMrmrMethodologyTable()" style="width:280px;padding:6px 10px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--t1);font-size:13px;outline:none"></div>
       <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;max-height:520px;overflow-y:auto">
         <table class="ct" style="width:100%">
@@ -11478,7 +11480,7 @@ function _renderMethodologyInner(){
     ${activeSummary}
     <div id="meth-hf-wrap">${buildHardFilterMethodologyHTML(ENGINE_DATA)}</div>
     <div id="meth-mrmr-wrap">${buildMrmrMethodologyHTML()}</div>
-    <details id="meth-history" class="meth-detail"><summary>Archived model notes &amp; older research</summary><p>Earlier standalone models (CUM, PATH, STACK, AVWAP Cross, MTF Screener, Base BO 1-Slot, Original mRMR standalone) are retained for paper comparison or retired after full-year causal testing. Full institutional audit trail is persisted in <code>company/LESSONS.json</code> and <code>company/EXPERIMENTS.json</code>.</p></details>`;
+    <details id="meth-history" open class="meth-detail"><summary>Archived model notes &amp; older research</summary><p>Earlier standalone models (CUM, PATH, STACK, AVWAP Cross, MTF Screener, Base BO 1-Slot, Original mRMR standalone) are retained for paper comparison or retired after full-year causal testing. Full institutional audit trail is persisted in <code>company/LESSONS.json</code> and <code>company/EXPERIMENTS.json</code>.</p></details>`;
   if(_mrmrOpen){const d=document.getElementById('meth-mrmr-details');if(d)d.open=true;}
   if(_histOpen){const d=document.getElementById('meth-history');if(d)d.open=true;}
   if(_prevQ){const inp=document.getElementById('mrmrFeatSearch');if(inp){inp.value=_prevQ;try{filterMrmrMethodologyTable();}catch(e){}}}

@@ -252,7 +252,7 @@
                   <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
                   <span class="truncate text-[10px]">${m.name}${arrow(m.id)}</span>
                 </div>
-                <div class="text-[9px] text-obs-t3 font-normal mt-0.5"><span class="${m.weightPct < 0 ? 'text-red-400' : ''}">${sw(m.weightPct)}% wt</span>${m.weightPct < 0 ? ' <span class="text-[8px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}</div>
+                <div class="text-[9px] text-obs-t3 font-normal mt-0.5"><span class="${m.weightPct < 0 ? 'text-red-400' : m.weightPct > 0 ? 'text-emerald-400' : ''}">${sw(m.weightPct)}% wt</span>${m.weightPct < 0 ? ' <span class="text-[8px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}</div>
               </th>
             `).join('')}
             <th onclick="CK.toggleSort('COMBINED')" class="px-3.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 text-orange-300 bg-[#0a0f18] border-l border-obs-border/70 min-w-[112px]">
@@ -823,8 +823,8 @@
                         ${v.name}
                       </span>
                       <span class="flex items-center gap-1.5 shrink-0">
-                        <span class="text-[9px] ${v.weightPct < 0 ? 'text-red-400' : 'text-obs-t3'}">${sw(v.weightPct)}%</span>
-                        <span class="text-[9px] ${v.weightPct < 0 ? 'text-red-400' : 'text-obs-t3'}" title="contribution = weight/100 x score">${v.score == null ? '' : '(' + sw(v.weightPct * v.score / 100) + ')'}</span>
+                        <span class="text-[9px] ${v.weightPct < 0 ? 'text-red-400' : v.weightPct > 0 ? 'text-emerald-400' : 'text-obs-t3'}">${sw(v.weightPct)}%</span>
+                        <span class="text-[9px] ${v.weightPct < 0 ? 'text-red-400' : v.weightPct > 0 ? 'text-emerald-400' : 'text-obs-t3'}" title="contribution = weight/100 x score">${v.score == null ? '' : '(' + sw(v.weightPct * v.score / 100) + ')'}</span>
                         <span class="font-medium w-8 text-right ${tagCls}">${v.score == null ? '—' : v.score + '%'}</span>
                       </span>
                     </div>
