@@ -79,8 +79,12 @@
     if (live) {
       state.liveRegimeId = live;
       for (const r of REGIMES) r.live = r.id === live;
-      state.activeRegimeId = live; // per-regime weights are only published for the live regime
+      if (!state.activeRegimeId || !state.userPickedRegime) state.activeRegimeId = live;
     }
+    if (p.weightsByRegime && typeof p.weightsByRegime === 'object') state.weightsByRegime = p.weightsByRegime;
+    if (p.weightSumByRegime && typeof p.weightSumByRegime === 'object') state.weightSumByRegime = p.weightSumByRegime;
+    if (p.weightNetByRegime && typeof p.weightNetByRegime === 'object') state.weightNetByRegime = p.weightNetByRegime;
+    if (p.modelsByRegime && typeof p.modelsByRegime === 'object') state.modelsByRegime = p.modelsByRegime;
     if (Array.isArray(p.gridModels)) {
       ACTIVE_IDS.length = 0;
       p.gridModels.forEach((g, i) => { if (g && g.id) { MODELS[g.id] = modelFrom(g, i, true); ACTIVE_IDS.push(g.id); } });
@@ -96,19 +100,35 @@
     if (!skipStocks) {
       if (fin(p.total)) { state.page.server = true; state.page.total = p.total; } else { state.page.server = false; }
     }
-    state.weightSum = fin(p.weightSum) ? p.weightSum : null; // |w| sum
-    state.weightNet = fin(p.weightNet) ? p.weightNet : null; // signed sum; null on the old contract
+    const rg = state.activeRegimeId || state.liveRegimeId;
+    const sumRg = rg && state.weightSumByRegime && fin(state.weightSumByRegime[rg]) ? state.weightSumByRegime[rg] : (fin(p.weightSum) ? p.weightSum : null);
+    const netRg = rg && state.weightNetByRegime && fin(state.weightNetByRegime[rg]) ? state.weightNetByRegime[rg] : (fin(p.weightNet) ? p.weightNet : null);
+    state.weightSum = sumRg; // |w| sum
+    state.weightNet = netRg; // signed sum; null on the old contract
     state.feedWarnings = Array.isArray(p.warnings) ? p.warnings : [];
     state.feedAgeSec = fin(p.ageSec) ? p.ageSec : null;
     state.feedAt = Date.now();
     state.feedErr = null;
   }
 
+  function modelForActiveRegime(m, isGrid) {
+    const rg = state.activeRegimeId || state.liveRegimeId;
+    const ov = rg && state.modelsByRegime && state.modelsByRegime[rg] && state.modelsByRegime[rg][m.id];
+    const wOv = isGrid && rg && state.weightsByRegime && state.weightsByRegime[rg] && fin(state.weightsByRegime[rg][m.id]) ? state.weightsByRegime[rg][m.id] : null;
+    if (!ov && wOv == null) return { ...m };
+    return {
+      ...m,
+      velocity: ov ? (fin(ov.velocity) ? ov.velocity : null) : m.velocity,
+      state: ov && ov.state ? ov.state : m.state,
+      weightPct: wOv != null ? wOv : (ov && isGrid && fin(ov.weightPct) ? ov.weightPct : m.weightPct)
+    };
+  }
+
   function getWeightedActiveModels() {
-    // DEV: weights come from the backend (live regime); the mock sin() regime shift is removed.
+    // Signed weights ordered DESCENDING (best positive models left -> 0% -> negative models right).
     return ACTIVE_IDS.map(id => MODELS[id]).filter(Boolean)
-      .map(m => ({ ...m }))
-      .sort((a, b) => Math.abs(b.weightPct) - Math.abs(a.weightPct)); // signed weights: ordered by magnitude
+      .map(m => modelForActiveRegime(m, true))
+      .sort((a, b) => (b.weightPct - a.weightPct) || String(a.name || '').localeCompare(String(b.name || '')));
   }
 
   function getScoredStocks() {
@@ -121,8 +141,8 @@
         weightPct: m.weightPct,
         score: fin(st.scores && st.scores[m.id]) ? Math.round(st.scores[m.id]) : null // DEV: null stays null (rendered as em dash); scores rounded to whole %
       }));
-      // DEV: backend publishes combined = sum(weight/100 x score); fall back to the same formula when absent
-      const combinedScore = fin(st.combined) ? st.combined : votes.reduce((s, v) => s + (v.score || 0) * (v.weightPct / 100), 0);
+      const useClientComb = state.activeRegimeId && state.liveRegimeId && state.activeRegimeId !== state.liveRegimeId;
+      const combinedScore = (!useClientComb && fin(st.combined)) ? st.combined : votes.reduce((s, v) => s + (v.score || 0) * (v.weightPct / 100), 0);
       const totalTicketRs = fin(st.ticketRs) ? Math.round(st.ticketRs) : (fin(st.qty) && fin(st.ltp) ? Math.round(st.qty * st.ltp) : null);
       return {
         ...st,
@@ -408,8 +428,9 @@
 
     const shadowBody = document.getElementById('arenaShadowBody');
     if (shadowBody) {
-      shadowBody.innerHTML = SHADOW_IDS.map(id => {
-        const m = MODELS[id];
+      shadowBody.innerHTML = SHADOW_IDS.map(id => modelForActiveRegime(MODELS[id], false))
+        .sort((a, b) => (b.velocity == null ? -1e9 : b.velocity) - (a.velocity == null ? -1e9 : a.velocity))
+        .map(m => {
         const vel = m.velocity;
         const ready = m.state === 'READY';
         return `
@@ -893,16 +914,16 @@
   }
 
   function selectRegime(id) {
-    // DEV: the backend publishes weights/scores only for the live regime; selecting another pill must not relabel live data.
-    if (state.liveRegimeId && id !== state.liveRegimeId) {
-      window.showToast(`Weights and scores are published for the live regime (${state.liveRegimeId}) only.`, 3500);
-      return;
-    }
     state.activeRegimeId = id;
+    state.userPickedRegime = (id !== state.liveRegimeId);
+    if (state.weightSumByRegime && fin(state.weightSumByRegime[id])) state.weightSum = state.weightSumByRegime[id];
+    if (state.weightNetByRegime && fin(state.weightNetByRegime[id])) state.weightNet = state.weightNetByRegime[id];
+    state.page.offset = 0;
     if (state.sortCol !== 'COMBINED' && state.sortCol !== 'LTP' && state.sortCol !== 'DAY') {
       state.sortCol = 'COMBINED';
     }
     renderAll();
+    fetchCockpit();
   }
 
   function toggleSort(col) {
@@ -974,12 +995,13 @@
   let fetchBusy = false, fetchAgain = false, fetchSeq = 0;
   function hasCustomQuery() {
     const q = ($('searchInput') ? $('searchInput').value : '').trim();
-    return !!(q || state.page.offset > 0 || state.pinHeld || state.heldOnly || state.page.limit !== 50 || state.sortCol !== 'COMBINED' || state.sortDir !== 'desc');
+    return !!(q || state.userPickedRegime || state.page.offset > 0 || state.pinHeld || state.heldOnly || state.page.limit !== 50 || state.sortCol !== 'COMBINED' || state.sortDir !== 'desc');
   }
   function cockpitQuery() {
     const pg = state.page, q = ($('searchInput') ? $('searchInput').value : '').trim();
     const sortKey = state.sortCol === 'COMBINED' ? 'combined' : state.sortCol === 'LTP' ? 'ltp' : state.sortCol === 'DAY' ? 'day' : state.sortCol;
     const p = { limit: pg.limit, offset: pg.offset, q, sort: sortKey, dir: state.sortDir };
+    if (state.activeRegimeId && state.activeRegimeId !== state.liveRegimeId) p.regime = state.activeRegimeId;
     if (state.pinHeld) p.pinHeld = 1;
     if (state.heldOnly) p.held = 1;
     return p;

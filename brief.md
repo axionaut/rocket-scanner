@@ -1,10 +1,11 @@
-# Active Task: Deployed v1991 / Operational
+# Active Task: Deployed v1992 / Operational
 
-Rocket Scanner v1991 deployed at 2026-12-20 11:06 IST. System operational and in sync with origin/master.
+Rocket Scanner v1992 deployed at 2026-12-20 11:13 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1992:** Interactive 7-regime preview pills, descending signed model column order, and last-session score hydration when market closed
 - **v1991:** Browser QA polish: emerald positive weights, expand all nested Methodology details, stop repeated score_highs 404s
 - **v1990:** Remove all collapsed details sections; expand all Methodology and Performance panels by default
 - **v1989:** Fix SSE clobbering search/pagination/sort + instant full-universe search box & count badge
