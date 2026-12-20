@@ -263,66 +263,37 @@
     <div id="rankUsPositions" class="w-full"></div>
   </main>
 
-  <!-- ==================== TAB 2: CLEAN 14-MODEL ARENA (NO SWAP CARD) ==================== -->
+  <!-- ==================== TAB 2: UNIFIED MODEL LEAGUE TABLE ==================== -->
   <main id="viewArena" class="hidden w-full px-4 py-3.5 space-y-4">
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-      <!-- 1. Active Grid Models (8) -->
-      <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
-        <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex items-center justify-between gap-2">
-          <h2 class="text-xs sm:text-sm font-bold text-obs-t1 flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-            Active Grid Models (<span id="lblGridCount">8</span>)
-          </h2>
-          <span class="font-mono text-[10px] text-obs-t3">Shadow-Live · Rolling 25-tr MTM Velocity · Zero resets · <span id="lblActiveTableRegime">PURE_BEAR</span></span>
-        </div>
-        <div class="w-full overflow-x-auto">
-          <table class="w-full border-collapse text-left">
-            <thead class="bg-[#080b12] border-b border-obs-border text-[10px] font-mono uppercase text-obs-t2">
-              <tr>
-                <th class="px-3 py-2.5">Model</th>
-                <th class="px-2 py-2.5 text-right">Wt %</th>
-                <th class="px-2 py-2.5 text-right">Tr</th>
-                <th class="px-2 py-2.5 text-right">Vel (₹/₹L/h)</th>
-                <th class="px-2 py-2.5 text-right">Net MTM</th>
-                <th class="px-2 py-2.5 text-right">₹/Tr</th>
-                <th class="px-2 py-2.5 text-right">PF</th>
-                <th class="px-2 py-2.5 text-right">DD%</th>
-                <th class="px-3 py-2.5 text-right">State</th>
-              </tr>
-            </thead>
-            <tbody id="arenaActiveBody" class="divide-y divide-obs-border/70 text-[11px] font-mono"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 2. Shadow Arena Challengers (6) -->
-      <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
-        <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex items-center justify-between gap-2">
-          <h2 class="text-xs sm:text-sm font-bold text-obs-t1 flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-orange-400"></span>
-            Shadow Arena Challengers (<span id="lblShadowCount">6</span>)
-          </h2>
-          <span class="font-mono text-[10px] text-obs-t3">Shadow-Live · Beats weakest 25+ tr grid model on MTM Velocity &rarr; graduates</span>
-        </div>
-        <div class="w-full overflow-x-auto">
-          <table class="w-full border-collapse text-left">
-            <thead class="bg-[#080b12] border-b border-obs-border text-[10px] font-mono uppercase text-obs-t2">
-              <tr>
-                <th class="px-3 py-2.5">Model</th>
-                <th class="px-2 py-2.5 text-right">Tr</th>
-                <th class="px-2 py-2.5 text-right">Vel (₹/₹L/h)</th>
-                <th class="px-2 py-2.5 text-right">Net MTM</th>
-                <th class="px-2 py-2.5 text-right">₹/Tr</th>
-                <th class="px-2 py-2.5 text-right">PF</th>
-                <th class="px-2 py-2.5 text-right">DD%</th>
-                <th class="px-3 py-2.5 text-right">State</th>
-              </tr>
-            </thead>
-            <tbody id="arenaShadowBody" class="divide-y divide-obs-border/70 text-[11px] font-mono"></tbody>
-          </table>
-        </div>
-      </section>
-    </div>
+    <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+      <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-xs sm:text-sm font-bold text-obs-t1 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          Model League (<span id="lblLeagueCount">15</span>)
+          <span class="font-mono text-[10px] font-normal text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded px-1.5 py-0.5">Top <span id="lblGridCount">8</span> Active &rarr; Combined Score</span>
+        </h2>
+        <span class="font-mono text-[10px] text-obs-t3">Continuous 1Y Paper Trading (Identical v1983 Live Rules) · Ranked by MTM Capital Velocity · <span id="lblActiveTableRegime">PURE_NEUTRAL</span></span>
+      </div>
+      <div class="w-full overflow-x-auto">
+        <table class="w-full border-collapse text-left">
+          <thead class="bg-[#080b12] border-b border-obs-border text-[10px] font-mono uppercase text-obs-t2">
+            <tr>
+              <th class="px-3 py-2.5 w-10">#</th>
+              <th class="px-3 py-2.5">Model</th>
+              <th class="px-2 py-2.5 text-center">Status</th>
+              <th class="px-2 py-2.5 text-right">Wt %</th>
+              <th class="px-2 py-2.5 text-right">Tr (1Y)</th>
+              <th class="px-2 py-2.5 text-right">Vel (₹/₹L/h)</th>
+              <th class="px-2 py-2.5 text-right">Net MTM</th>
+              <th class="px-2 py-2.5 text-right">₹/Tr</th>
+              <th class="px-2 py-2.5 text-right">PF</th>
+              <th class="px-3 py-2.5 text-right">DD%</th>
+            </tr>
+          </thead>
+          <tbody id="arenaLeagueBody" class="divide-y divide-obs-border/70 text-[11px] font-mono"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <!-- ==================== TAB 3: METHODOLOGY — ACTIVE REG1 & UNIVERSAL HARD FILTERS (12) ==================== -->

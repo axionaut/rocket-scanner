@@ -225,8 +225,10 @@
   function renderCounts() {
     const nGrid = ACTIVE_IDS.length, nShadow = SHADOW_IDS.length;
     const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
-    set('navColCount', String(STOCKS.length));
+    const tot = pageTotal();
+    set('navColCount', tot ? tot.toLocaleString('en-IN') : String(STOCKS.length));
     set('navArenaCount', String(nGrid + nShadow));
+    set('lblLeagueCount', String(nGrid + nShadow));
     set('lblGridCount', String(nGrid));
     set('lblShadowCount', String(nShadow));
     set('lblActiveGrid', `${nGrid} Models`);
@@ -400,56 +402,46 @@
 
   function renderArena() {
     const activeModels = getWeightedActiveModels();
-    const activeBody = document.getElementById('arenaActiveBody');
-    if (activeBody) {
-      activeBody.innerHTML = activeModels.map(m => {
+    const benchModels = SHADOW_IDS.map(id => modelForActiveRegime(MODELS[id], false))
+      .sort((a, b) => ((b.velocity == null ? -1e9 : b.velocity) - (a.velocity == null ? -1e9 : a.velocity)) || ((b.netPnlRs == null ? -1e9 : b.netPnlRs) - (a.netPnlRs == null ? -1e9 : a.netPnlRs)));
+    const leagueBody = document.getElementById('arenaLeagueBody');
+    if (leagueBody) {
+      const badgeCls = t => t === 'ACTIVE'
+        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+        : t === 'BENCH'
+          ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+          : t === 'RETIRE'
+            ? 'bg-red-500/15 text-red-300 border-red-500/35'
+            : 'bg-obs-raised text-obs-t3 border-obs-borderHi';
+      const rows = [
+        ...activeModels.map(m => ({ ...m, _tier: 'ACTIVE' })),
+        ...benchModels.map(m => ({ ...m, _tier: (m.state === 'RETIRE' || m.state === 'INCUBATING' || m.state === 'BENCH') ? m.state : ((m.trades || 0) < 25 ? 'INCUBATING' : 'BENCH') })),
+      ];
+      leagueBody.innerHTML = rows.map((m, idx) => {
         const vel = m.velocity;
-        const ready = m.state === 'READY';
-        return `
-            <tr class="bg-obs-card hover:bg-obs-hover transition">
-              <td class="px-3 py-2.5 text-obs-t1 font-medium flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
-                <span>${m.name}</span>
-              </td>
-              <td class="px-2 py-2.5 text-right ${m.weightPct < 0 ? 'text-red-400' : 'text-orange-300'}">${sw(m.weightPct)}%${m.weightPct < 0 ? ' <span class="text-[8px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}</td>
-              <td class="px-2 py-2.5 text-right text-obs-t2">${m.trades == null ? '—' : m.trades}</td>
-              <td class="px-2 py-2.5 text-right ${posCls(vel)}">${sgn(vel, '₹' + fx(vel, 1))}</td>
-              <td class="px-2 py-2.5 text-right ${posCls(m.netPnlRs)}">${sgn(m.netPnlRs, '₹' + inr(m.netPnlRs))}</td>
-              <td class="px-2 py-2.5 text-right ${posCls(m.globalPerTradeRs)}">${sgn(m.globalPerTradeRs, '₹' + inr(m.globalPerTradeRs))}</td>
-              <td class="px-2 py-2.5 text-right text-obs-t1">${fx(m.pf, 2)}</td>
-              <td class="px-2 py-2.5 text-right text-obs-t2">${fin(m.maxDdPct) ? m.maxDdPct.toFixed(1) + '%' : '—'}</td>
-              <td class="px-3 py-2.5 text-right">
-                ${m.state ? `<span class="text-[10px] px-1.5 py-0.5 rounded border ${ready ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30'}">${ready ? 'READY' : 'IMMUNE'}</span>` : '—'}
-              </td>
-            </tr>
-          `;
-      }).join('');
-    }
-
-    const shadowBody = document.getElementById('arenaShadowBody');
-    if (shadowBody) {
-      shadowBody.innerHTML = SHADOW_IDS.map(id => modelForActiveRegime(MODELS[id], false))
-        .sort((a, b) => (b.velocity == null ? -1e9 : b.velocity) - (a.velocity == null ? -1e9 : a.velocity))
-        .map(m => {
-        const vel = m.velocity;
-        const ready = m.state === 'READY';
-        return `
-            <tr class="bg-obs-card hover:bg-obs-hover transition">
-              <td class="px-3 py-2.5 text-obs-t1 font-medium flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
-                <span>${m.name}</span>
-              </td>
-              <td class="px-2 py-2.5 text-right text-obs-t2">${m.trades == null ? '—' : m.trades}</td>
-              <td class="px-2 py-2.5 text-right ${posCls(vel)}">${sgn(vel, '₹' + fx(vel, 1))}</td>
-              <td class="px-2 py-2.5 text-right ${posCls(m.netPnlRs)}">${sgn(m.netPnlRs, '₹' + inr(m.netPnlRs))}</td>
-              <td class="px-2 py-2.5 text-right ${posCls(m.globalPerTradeRs)}">${sgn(m.globalPerTradeRs, '₹' + inr(m.globalPerTradeRs))}</td>
-              <td class="px-2 py-2.5 text-right text-obs-t1">${fx(m.pf, 2)}</td>
-              <td class="px-2 py-2.5 text-right text-obs-t2">${fin(m.maxDdPct) ? m.maxDdPct.toFixed(1) + '%' : '—'}</td>
-              <td class="px-3 py-2.5 text-right">
-                ${m.state ? `<span class="text-[10px] px-1.5 py-0.5 rounded border ${ready ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' : 'bg-obs-raised text-obs-t3 border-obs-borderHi'}">${ready ? 'READY' : 'IMMUNE'}</span>` : '—'}
-              </td>
-            </tr>
-          `;
+        const isCut = idx === activeModels.length && activeModels.length > 0;
+        const cutRow = isCut ? `<tr class="bg-[#090d14]"><td colspan="10" class="px-4 py-1.5 text-[10px] font-mono text-amber-300/80 border-y border-amber-500/30 uppercase tracking-wider">&#9660; Below Top ${activeModels.length} Cut Line — Bench / Relegation Zone (still paper-trading; earns Active slot by beating #${activeModels.length} on MTM Capital Velocity)</td></tr>` : '';
+        const wtCell = m._tier === 'ACTIVE'
+          ? `<span class="${m.weightPct < 0 ? 'text-red-400' : m.weightPct > 0 ? 'text-emerald-400' : 'text-obs-t3'}">${sw(m.weightPct)}%</span>${m.weightPct < 0 ? ' <span class="text-[8px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}`
+          : '<span class="text-obs-t3">—</span>';
+        return cutRow + `
+          <tr class="${m._tier === 'ACTIVE' ? 'bg-obs-card' : 'bg-obs-bg/50 opacity-85'} hover:bg-obs-hover transition">
+            <td class="px-3 py-2.5 text-obs-t3">${idx + 1}</td>
+            <td class="px-3 py-2.5 text-obs-t1 font-medium flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
+              <span>${m.name}</span>
+            </td>
+            <td class="px-2 py-2.5 text-center">
+              <span class="text-[10px] px-1.5 py-0.5 rounded border font-semibold ${badgeCls(m._tier)}">${m._tier}</span>
+            </td>
+            <td class="px-2 py-2.5 text-right">${wtCell}</td>
+            <td class="px-2 py-2.5 text-right text-obs-t2">${m.trades == null ? '—' : m.trades}</td>
+            <td class="px-2 py-2.5 text-right ${posCls(vel)}">${sgn(vel, '₹' + fx(vel, 1))}</td>
+            <td class="px-2 py-2.5 text-right ${posCls(m.netPnlRs)}">${sgn(m.netPnlRs, '₹' + inr(m.netPnlRs))}</td>
+            <td class="px-2 py-2.5 text-right ${posCls(m.globalPerTradeRs)}">${sgn(m.globalPerTradeRs, '₹' + inr(m.globalPerTradeRs))}</td>
+            <td class="px-2 py-2.5 text-right text-obs-t1">${fx(m.pf, 2)}</td>
+            <td class="px-3 py-2.5 text-right text-obs-t2">${fin(m.maxDdPct) ? m.maxDdPct.toFixed(1) + '%' : '—'}</td>
+          </tr>`;
       }).join('');
     }
   }
@@ -1105,7 +1097,8 @@
   // --- mount legacy engine DOM into the cockpit (DOM moves keep ids, handlers and saved state) ---
   function mountLegacy() {
     const st = $('ckStatus');
-    if (st) ['statusBar', 'intradayBar', 'noDataBanner'].forEach(id => { const e = $(id); if (e) st.appendChild(e); });
+    if (st) ['intradayBar', 'noDataBanner'].forEach(id => { const e = $(id); if (e) st.appendChild(e); });
+    const sb = $('statusBar'); if (sb) sb.style.display = 'none'; // superseded by cockpit telemetry bar (avoids "0 shown | 2562 WAIT" conflict)
     const ld = $('ckLoader'), ldSt = $('ldSt');
     if (ld && ldSt) ld.appendChild(ldSt);
 
