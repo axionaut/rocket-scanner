@@ -1,10 +1,11 @@
-# Active Task: Deployed v1988 / Operational
+# Active Task: Deployed v1989 / Operational
 
-Rocket Scanner v1988 deployed at 2026-12-20 10:32 IST. System operational and in sync with origin/master.
+Rocket Scanner v1989 deployed at 2026-12-20 10:53 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1989:** Fix SSE clobbering search/pagination/sort + instant full-universe search box & count badge
 - **v1988:** Founder cockpit UI redesign, signed MTM Capital Velocity, full-universe pagination, and live combined-score Auto-Buy
 - **v1987:** Meeting #91: Arena ready-to-promote flag and display sort use average net per closed trade (QA signed off)
 - **v1986:** Meeting #90: Arena/Compare promotion and eviction rank on average net per closed trade (QA signed off)

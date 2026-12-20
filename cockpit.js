@@ -64,8 +64,9 @@
     };
   }
 
-  function applyPayload(p) {
+  function applyPayload(p, opts) {
     if (!p || typeof p !== 'object') return;
+    const skipStocks = !!(opts && opts.skipStocks);
     if (p.executionMode === 'combined' || p.executionMode === 'single') { state.executionMode = p.executionMode; renderExecModeBar(); }
     if (Array.isArray(p.regimes)) {
       for (const r of REGIMES) {
@@ -88,11 +89,13 @@
       SHADOW_IDS.length = 0;
       p.arenaModels.forEach((g, i) => { if (g && g.id) { MODELS[g.id] = modelFrom(g, i + ACTIVE_IDS.length, false); SHADOW_IDS.push(g.id); } });
     }
-    if (Array.isArray(p.stocks)) {
+    if (!skipStocks && Array.isArray(p.stocks)) {
       STOCKS.length = 0;
       for (const s of p.stocks) if (s && s.symbol) STOCKS.push(s);
     }
-    if (fin(p.total)) { state.page.server = true; state.page.total = p.total; } else { state.page.server = false; }
+    if (!skipStocks) {
+      if (fin(p.total)) { state.page.server = true; state.page.total = p.total; } else { state.page.server = false; }
+    }
     state.weightSum = fin(p.weightSum) ? p.weightSum : null; // |w| sum
     state.weightNet = fin(p.weightNet) ? p.weightNet : null; // signed sum; null on the old contract
     state.feedWarnings = Array.isArray(p.warnings) ? p.warnings : [];
@@ -335,9 +338,13 @@
   function pageTotal() { return fin(state.page.total) ? state.page.total : STOCKS.length; }
   function renderPager(shown) {
     const el = $('gridPager');
-    if (!el) return;
     const pg = state.page, total = pageTotal(), n = pg.server ? STOCKS.length : Math.min(pg.limit, Math.max(0, total - pg.offset));
     const a = total ? pg.offset + 1 : 0, b = pg.offset + n;
+    const uc = $('lblUniverseCount');
+    if (uc) uc.textContent = total ? `${a}–${b} of ${total.toLocaleString('en-IN')}` : '0 stocks';
+    const clr = $('searchClear'), si = $('searchInput');
+    if (clr && si) { const has = !!si.value.trim(); clr.classList.toggle('hidden', !has); clr.classList.toggle('inline-flex', has); }
+    if (!el) return;
     const pages = Math.max(1, Math.ceil(total / pg.limit)), cur = Math.floor(pg.offset / pg.limit) + 1;
     const btn = 'px-2.5 py-1 rounded-lg border border-obs-borderHi bg-obs-raised text-obs-t1 text-xs font-mono cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
     el.innerHTML = `
@@ -962,7 +969,11 @@
     return { ok: true, asOf: new Date().toISOString(), ageSec: 2, regimes: REGIMES.map((r, i) => ({ id: r.id, label: r.label, breadthPct: 20 + i * 10, live: r.id === 'PURE_NEUTRAL' })), activeRegimeId: 'PURE_NEUTRAL', gridModels: grid, arenaModels: arena, stocks, total, weightSum: 100, warnings: ['stub data'] };
   }
 
-  let fetchBusy = false, fetchAgain = false;
+  let fetchBusy = false, fetchAgain = false, fetchSeq = 0;
+  function hasCustomQuery() {
+    const q = ($('searchInput') ? $('searchInput').value : '').trim();
+    return !!(q || state.page.offset > 0 || state.pinHeld || state.heldOnly || state.page.limit !== 50 || state.sortCol !== 'COMBINED' || state.sortDir !== 'desc');
+  }
   function cockpitQuery() {
     const pg = state.page, q = ($('searchInput') ? $('searchInput').value : '').trim();
     const sortKey = state.sortCol === 'COMBINED' ? 'combined' : state.sortCol === 'LTP' ? 'ltp' : state.sortCol === 'DAY' ? 'day' : state.sortCol;
@@ -974,6 +985,7 @@
   async function fetchCockpit() {
     if (fetchBusy) { fetchAgain = true; return; }
     fetchBusy = true;
+    const seq = ++fetchSeq;
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 6000);
     try {
@@ -986,9 +998,9 @@
         j = await r.json();
         if (!j || j.ok === false) throw new Error((j && (j.why || j.error)) || 'cockpit feed refused');
       }
-      applyPayload(j);
+      if (seq === fetchSeq) applyPayload(j);
     } catch (e) {
-      state.feedErr = e && e.name === 'AbortError' ? 'timeout' : (e && e.message || String(e));
+      if (seq === fetchSeq) state.feedErr = e && e.name === 'AbortError' ? 'timeout' : (e && e.message || String(e));
     } finally {
       clearTimeout(t);
       fetchBusy = false;
@@ -999,7 +1011,12 @@
 
   // SSE hook (app.js receive(): data.cockpit -> CockpitLive.accept)
   window.CockpitLive = {
-    accept(p) { applyPayload(p); renderAll(); }
+    accept(p) {
+      const custom = hasCustomQuery();
+      applyPayload(p, { skipStocks: custom });
+      renderAll();
+      if (custom) fetchCockpit();
+    }
   };
 
   // --- header mirrors (Auto-Buy / Auto-Sell / Goal / version) ---
@@ -1096,17 +1113,25 @@
 
   // search box: Founder grid + the engine's search (drives Open Positions / Latest Session filtering)
   let searchTimer = null, srvSearchTimer = null;
-  function search() {
+  function search(immediate) {
     state.page.offset = 0;
+    const clr = $('searchClear'), si = $('searchInput');
+    if (clr && si) { const has = !!si.value.trim(); clr.classList.toggle('hidden', !has); clr.classList.toggle('inline-flex', has); }
     renderGrid();
     clearTimeout(srvSearchTimer);
-    srvSearchTimer = setTimeout(fetchCockpit, 300); // server-side search across the full universe
+    if (immediate) fetchCockpit();
+    else srvSearchTimer = setTimeout(fetchCockpit, 150); // server-side search across the full universe
     const s = $('searchInput'), f = $('fSearch');
     if (s && f) {
       f.value = s.value;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => { try { window.scheduleApplyFilters(); } catch (_) { /* ignore */ } }, 120);
     }
+  }
+  function clearSearch() {
+    const s = $('searchInput');
+    if (s) { s.value = ''; s.focus(); }
+    search(true);
   }
 
   function renderExecModeBar() {
@@ -1125,7 +1150,7 @@
   }
 
   window.CK = {
-    search, gotoPage, setPageSize, setPinHeld, setHeldOnly, selectRegime, toggleSort, openModal, closeModal, stepModal, onBackdropClick,
+    search, clearSearch, gotoPage, setPageSize, setPinHeld, setHeldOnly, selectRegime, toggleSort, openModal, closeModal, stepModal, onBackdropClick,
     toggleFilterRule, setFilterSearch, setPerfPeriod, setExecutionMode, _state: state, _applyPayload: applyPayload
   };
 

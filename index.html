@@ -205,13 +205,18 @@
     <!-- Minimal Telemetry & Search Strip -->
     <div class="w-full flex flex-wrap items-center justify-between gap-2.5 bg-obs-card border border-obs-border rounded-xl px-3.5 py-2">
       <div class="flex flex-wrap items-center gap-2">
-        <input
-          id="searchInput"
-          type="text"
-          placeholder="Filter symbol or sector..."
-          oninput="CK.search()"
-          class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg px-3 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-52 sm:w-64 transition"
-        />
+        <div class="relative flex items-center">
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Search any NSE stock or sector..."
+            oninput="CK.search()"
+            onkeydown="if(event.key==='Enter')CK.search(true)"
+            class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg pl-3 pr-7 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-56 sm:w-64 transition"
+          />
+          <button id="searchClear" type="button" onclick="CK.clearSearch()" title="Clear search" class="hidden absolute right-1.5 w-5 h-5 rounded text-obs-t3 hover:text-obs-t1 hover:bg-obs-raised font-mono text-xs items-center justify-center cursor-pointer">&times;</button>
+        </div>
+        <span id="lblUniverseCount" class="px-2 py-1 rounded-lg bg-obs-bg border border-obs-border font-mono text-[11px] text-obs-t2"></span>
         <span class="hidden md:inline-flex items-center gap-1.5 font-mono text-[11px] text-obs-t3 pl-2">
           <span class="inline-block w-2 h-2 rounded-sm bg-emerald-400"></span>&ge;60%
           <span class="inline-block w-2 h-2 rounded-sm bg-amber-400 ml-1.5"></span>35–59%
