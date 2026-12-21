@@ -1,10 +1,11 @@
-# Active Task: Deployed v2014 / Operational
+# Active Task: Deployed v2015 / Operational
 
-Rocket Scanner v2014 deployed at 2026-12-21 15:17 IST. System operational and in sync with origin/master.
+Rocket Scanner v2015 deployed at 2026-12-21 16:05 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2015:** Induct EOD_FLUSH_REVERSAL_T1 into Open-Ended Paper League with 15:20-15:27 window and L5/circuit/spread guardrails
 - **v2014:** Fix idle-topup premature daily lockout (set idleTopupDay on Kite enroll, 60s retry cooldown on expiry)
 - **v2013:** Open-Ended Continuous Paper League + Automatic Retirement Drop-Out Lifecycle
 - **v2012:** Auto-induct SECTOR_LAGGARD_COINT_T1 (C2-v2) replacing retired SEC_ROT_LEADER
