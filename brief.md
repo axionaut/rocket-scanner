@@ -1,10 +1,11 @@
-# Active Task: Deployed v1999 / Operational
+# Active Task: Deployed v2000 / Operational
 
-Rocket Scanner v1999 deployed at 2026-12-21 10:10 IST. System operational and in sync with origin/master.
+Rocket Scanner v2000 deployed at 2026-12-21 10:13 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2000:** Strict 1:1 parity: restrict Combined Auto-Buy strictly to Top-8 Active Grid models, add HELD/BUY/SKIP badges on Rankings rows, and sync Signals & Cash card to live Combined Auto-Buy
 - **v1999:** Fix Combined-mode BridgeEntries claim/validate model mismatch (live Auto-Buy execution restored)
 - **v1998:** Wire Arena models live views into Combined Ranking (fix all-0% Arena columns) + retire idle IBKR poller and US IBKR top cards
 - **v1997:** Fixed 20-row pagination (no dropdown), position sizing & trim budget on top cards, unified 11px/12.5px table typography & zero-overflow Browser QA

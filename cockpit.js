@@ -298,12 +298,19 @@
       const neg = row.combinedScore < 0;
       const combCls = neg ? 'text-red-400' : row.combinedScore >= 60 ? 'text-emerald-300' : row.combinedScore >= 35 ? 'text-amber-300' : 'text-obs-t3';
       const combBar = neg ? 'bg-red-500' : row.combinedScore >= 60 ? 'bg-emerald-400' : row.combinedScore >= 35 ? 'bg-amber-400' : 'bg-slate-600';
+      const stBadge = row.buyStatus === 'HELD'
+        ? `<span title="${String(row.buyReason || 'Held').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/35">HELD</span>`
+        : row.buyStatus === 'BUY'
+          ? `<span title="${String(row.buyReason || 'Funded for Auto-Buy').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">BUY</span>`
+          : row.buyStatus === 'SKIP'
+            ? `<span title="${String(row.buyReason || 'Skipped by allocator').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-obs-raised text-obs-t3 border border-obs-borderHi">SKIP</span>`
+            : '';
       return `
           <tr onclick="CK.openModal('${row.symbol}')" class="group bg-obs-card hover:bg-obs-hover transition cursor-pointer">
             <td class="px-3.5 py-2.5 sticky left-0 bg-obs-card group-hover:bg-obs-hover z-10 border-r border-obs-border/50">
               <div class="flex items-center">
                 <span class="font-mono font-bold text-obs-t1">${row.symbol}</span>
-                ${renderZTButtons(row.symbol)}
+                ${renderZTButtons(row.symbol)}${stBadge}
               </div>
               <div class="text-[10px] text-obs-t3 truncate max-w-[190px]">${row.sector}</div>
             </td>
