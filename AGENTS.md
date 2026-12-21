@@ -1,5 +1,7 @@
 # Rocket Scanner — Active Working Instructions
 
+> **MANDATORY COLD-START MEMORY RULE:** At the start of **every fresh chat** — and inside every `rs-founder-pa`, `rs-quant-alpha`, and `rs-qa-purple` subagent prompt — **READ `company/FOUNDER_MEMORY.md` FIRST** before answering any strategy, architecture, or product question. Never re-propose rejected ideas listed there. Whenever the Founder sets a new principle, rejects an approach, or ships a milestone, update `company/FOUNDER_MEMORY.md` (keep it `<= 120 lines`) in the same release.
+
 Work as a business and technical partner. Keep releases fast, scoped, and verified. Superseded Nov–Dec 2026 historical policies are archived verbatim in `docs/ARCHIVE_POLICY.md`.
 
 ## 1. Live System Architecture (Dec 2026)

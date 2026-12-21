@@ -1,10 +1,11 @@
-# Active Task: Deployed v2003 / Operational
+# Active Task: Deployed v2004 / Operational
 
-Rocket Scanner v2003 deployed at 2026-12-21 10:39 IST. System operational and in sync with origin/master.
+Rocket Scanner v2004 deployed at 2026-12-21 10:57 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2004:** Add permanent cross-chat memory (company/FOUNDER_MEMORY.md) + mandatory cold-start rule in AGENTS.md
 - **v2003:** P0 Fix: block PUOS from sacrificing held positions for illiquid SKIP stocks (ASTRAMICRO->COCKERILL bug), fix HELD sort order so eligible stocks rank strictly by Combined score, and restore Lean 5-Role Firm protocol in AGENTS.md
 - **v2002:** Zero-anchored signed tanh normalization (-100% to +100%) for all 8 model columns (red negatives, exact raw score tooltips, triggered dot)
 - **v2001:** Real continuous per-model 1-100% scores across all 8 columns (no more 0% wall) + rank eligible/BUY/HELD on top and ineligible SKIP at bottom (nothing hidden)
