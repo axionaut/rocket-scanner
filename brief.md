@@ -1,10 +1,11 @@
-# Active Task: Deployed v2001 / Operational
+# Active Task: Deployed v2002 / Operational
 
-Rocket Scanner v2001 deployed at 2026-12-21 10:22 IST. System operational and in sync with origin/master.
+Rocket Scanner v2002 deployed at 2026-12-21 10:30 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2002:** Zero-anchored signed tanh normalization (-100% to +100%) for all 8 model columns (red negatives, exact raw score tooltips, triggered dot)
 - **v2001:** Real continuous per-model 1-100% scores across all 8 columns (no more 0% wall) + rank eligible/BUY/HELD on top and ineligible SKIP at bottom (nothing hidden)
 - **v2000:** Strict 1:1 parity: restrict Combined Auto-Buy strictly to Top-8 Active Grid models, add HELD/BUY/SKIP badges on Rankings rows, and sync Signals & Cash card to live Combined Auto-Buy
 - **v1999:** Fix Combined-mode BridgeEntries claim/validate model mismatch (live Auto-Buy execution restored)

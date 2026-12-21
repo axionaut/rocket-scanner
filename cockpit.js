@@ -134,12 +134,15 @@
   function getScoredStocks() {
     const activeModels = getWeightedActiveModels();
     return STOCKS.map(st => {
+      const trigSet = new Set(Array.isArray(st.triggeredModels) ? st.triggeredModels : []);
       const votes = activeModels.map(m => ({
         id: m.id,
         name: m.name,
         color: m.color,
         weightPct: m.weightPct,
-        score: fin(st.scores && st.scores[m.id]) ? Math.round(st.scores[m.id]) : null // DEV: null stays null (rendered as em dash); scores rounded to whole %
+        score: fin(st.scores && st.scores[m.id]) ? Math.round(st.scores[m.id]) : null, // signed zero-anchored tanh score (-100..+100)
+        raw: fin(st.rawScores && st.rawScores[m.id]) ? st.rawScores[m.id] : null,
+        triggered: trigSet.has(m.id)
       }));
       const useClientComb = state.activeRegimeId && state.liveRegimeId && state.activeRegimeId !== state.liveRegimeId;
       const combinedScore = (!useClientComb && fin(st.combined)) ? st.combined : votes.reduce((s, v) => s + (v.score || 0) * (v.weightPct / 100), 0);
@@ -319,14 +322,20 @@
             <td class="px-2.5 py-2.5 text-right font-mono text-obs-t1 whitespace-nowrap">${fin(row.ltp) ? '₹' + row.ltp.toFixed(2) : '—'}</td>
             <td class="px-2.5 py-2.5 text-right font-mono whitespace-nowrap border-r border-obs-border/50 ${(row.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(row.dayPct) ? (row.dayPct >= 0 ? '+' : '') + row.dayPct.toFixed(2) + '%' : '—'}</td>
             ${row.votes.map(v => {
-              const sc = v.score || 0; // DEV: null score renders as em dash with an empty (slate) bar
-              const barCls = sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
-              const txtCls = sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
+              const sc = v.score == null ? null : v.score;
+              const isNeg = sc != null && sc < 0;
+              const barCls = sc == null ? 'bg-slate-700' : isNeg ? 'bg-red-500' : sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
+              const txtCls = sc == null ? 'text-obs-t3' : isNeg ? 'text-red-400' : sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
+              const lbl = sc == null ? '—' : (sc > 0 ? '+' : '') + sc + '%';
+              const rawTxt = v.raw != null ? ` · Raw: ${v.raw > 0 ? '+' : ''}${v.raw}` : '';
+              const trigTxt = v.triggered ? ' · Triggered: YES' : ' · Triggered: no';
+              const tip = `${v.name}: ${lbl}${rawTxt}${trigTxt}`;
+              const trigDot = v.triggered ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 align-middle" title="Buy gate triggered"></span>' : '';
               return `
-                <td class="px-2 py-2.5 text-right font-mono">
-                  <div class="text-[12.5px] font-medium ${txtCls}">${v.score == null ? '—' : v.score + '%'}</div>
+                <td class="px-2 py-2.5 text-right font-mono" title="${tip.replace(/"/g, '&quot;')}">
+                  <div class="text-[12.5px] font-medium ${txtCls}">${trigDot}${lbl}</div>
                   <div class="w-full h-1 bg-obs-bg rounded-full overflow-hidden mt-1">
-                    <div class="h-full ${barCls} rounded-full" style="width:${sc}%"></div>
+                    <div class="h-full ${barCls} rounded-full" style="width:${sc == null ? 0 : Math.min(100, Math.abs(sc))}%"></div>
                   </div>
                 </td>
               `;
