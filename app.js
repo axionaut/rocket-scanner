@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-21 14:11 IST'; // release build date (IST)
-const APP_VERSION=2009;
+const BUILD_TS='2026-12-21 14:28 IST'; // release build date (IST)
+const APP_VERSION=2010;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -4957,11 +4957,19 @@ function queuePageLiveReads(names){
       if(pending.has('autoSell')||pending.has('portfolio'))tasks.push(loadAutoSellStatus());
       if(pending.has('margins')||pending.has('portfolio')||pending.has('auto')||pending.has('positions'))tasks.push(loadKiteMargins());
       if(pending.has('nse-reports')){NSE_REPORTS_STATUS_AT=0;_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
-      if(pending.has('portfolio')||pending.has('positions')){if(pending.has('portfolio'))_lastIndependentInputCheck=0;tasks.push(refreshChangedHelperInputs());}
+      if(pending.has('portfolio')||pending.has('positions')){
+        _lastIndependentInputCheck=0;
+        tasks.push(refreshChangedHelperInputs());
+      }
       if(pending.has('model-comparison')||pending.has('portfolio')||pending.has('positions')||pending.has('margins')){
         tasks.push(loadModelComparison(true));
       }
       await Promise.allSettled(tasks);
+      if((PROFIT_LOCK_STATUS?.bySym?.size||0)>0&&!(HOLDINGS?.length||0)&&!(POSITIONS?.length||0)){
+        for(const k of Object.keys(_helperInputSigs)){if(/^(holdings|positions|orders|tradebook)\.csv$/i.test(k))delete _helperInputSigs[k];}
+        _lastIndependentInputCheck=0;
+        await refreshChangedHelperInputs().catch(()=>{});
+      }
       try{renderStats();}catch(_){}
       if(pending.has('portfolio')||pending.has('positions')){
         try{renderRankingsPanels();}catch(_){}
@@ -5008,7 +5016,7 @@ function startPageLiveStream(){
         _universeLiveAt=Date.now();for(const ignored of patchUniverseDeltasGen(data.quotes,true)){}
       }
       if(data.portfolioRev&&data.portfolioRev!==_seenPortfolioRev){_helperPortfolioRev=data.portfolioRev;_seenPortfolioRev=data.portfolioRev;queuePageLiveReads(['portfolio']);}
-      if(snapshot)queuePageLiveReads(['positions','auto','margins']);
+      if(snapshot)queuePageLiveReads(['portfolio','positions','auto','margins']);
       schedulePageLivePaint(snapshot?null:data.entry?.at,scoreChanged);
     }catch(e){PAGE_LIVE.metrics.lastError=e.message;retryPageLiveStream(source);}
   };
