@@ -1,8 +1,15 @@
 # Rocket Scanner — Active Working Instructions
 
-> **MANDATORY COLD-START MEMORY RULE:** At the start of **every fresh chat** — and inside every `rs-founder-pa`, `rs-quant-alpha`, and `rs-qa-purple` subagent prompt — **READ `company/FOUNDER_MEMORY.md` FIRST** before answering any strategy, architecture, or product question. Never re-propose rejected ideas listed there. Whenever the Founder sets a new principle, rejects an approach, or ships a milestone, update `company/FOUNDER_MEMORY.md` (keep it `<= 120 lines`) in the same release.
+Work as a business and technical partner. Keep releases fast, scoped, and verified. Superseded Nov–Dec 2026 historical policies are archived in `docs/ARCHIVE_POLICY.md`.
 
-Work as a business and technical partner. Keep releases fast, scoped, and verified. Superseded Nov–Dec 2026 historical policies are archived verbatim in `docs/ARCHIVE_POLICY.md`.
+## 0. Non-Negotiable Founder Rules & Permanently Rejected Ideas (NEVER Re-Propose)
+
+- **Zero Hardcoded Cliffs:** NEVER propose hardcoded `medTV10 >= ₹10 Cr`, `price <= ₹4,000`, `medVol >= 100k`, fixed slot caps, or arbitrary DD caps. Liquidity & sizing must be smooth and execution-derived (allocatable capacity vs. live `minPositionRs`, empirical `tradebook.csv` slippage), never blunt cliffs.
+- **Alpha Target = Catching *Tomorrow's* Top Gainers (T-1 / Overnight / Multi-Day):** Catching `BELRISE` at `+11%` intraday is late chasing; the goal is catching tomorrow's rockets *before* the gap/run (e.g., `BELRISE` on Friday before Monday's `+6.5%` → `+13.4%`).
+- **Killed R&D Dead-Ends (Do NOT Retest):** Standalone NR4/NR7 (`EXP-011`), Markov illiquid pre-filter (`EXP-029`), share-count/price cliffs (`EXP-048`), standalone ORB (`EXP-062`), naive 5m `RelVol >= 3` chasing (`EXP-072`), raw 5m VWAP×EMA coil punches (`EXP-073–077`), binary `+7%` classifiers (`EXP-078` Symmetric Volatility Trap).
+- **UI & Execution Parity:** Auto-Buy uses strictly the Top-8 Active Grid models (zero benched leaks). Never hide stocks from Rankings — rank eligible by Combined Score descending on top, ineligible `SKIP` at bottom (`HELD` pins only when `Pin held` checked). Never show misleading `1–100%` cross-sectional percentiles — use zero-anchored signed `tanh` (`-100%..+100%`, `raw < 0` red). Fixed 20-row pagination (no dropdown).
+- **US / IBKR:** IBKR retired (poller & top cards removed). Zero live capital in US markets (including Zerodha GIFT City `~0.25%` RT) unless causal research first proves real edge.
+- **No Extra `.md` Sprawl:** Do not create new memory/summary `.md` files — keep active rules right here in `AGENTS.md` (which auto-loads into every fresh chat).
 
 ## 1. Live System Architecture (Dec 2026)
 
