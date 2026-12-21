@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-21 11:23 IST'; // release build date (IST)
-const APP_VERSION=2007;
+const BUILD_TS='2026-12-21 12:17 IST'; // release build date (IST)
+const APP_VERSION=2008;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8592,6 +8592,7 @@ function getCapitalBuckets(){
     PROFIT_LOCK_STATUS.bySym.forEach((p,sym)=>{
       if(!seenHold.has(sym)&&Number(p?.qty)>0){
         delivery+=Number(p.qty)*px(sym,p.bracket?.atr?.lastPrice||p.avgCost);
+        seenHold.add(sym);
       }
     });
   }
@@ -8624,7 +8625,7 @@ function getCapitalBuckets(){
 let _capitalMemo=null;
 function getComputedCapital(){
   const mNet=typeof KITE_MARGINS!=='undefined'?KITE_MARGINS?.net:null;
-  const plAt=typeof PROFIT_LOCK_STATUS!=='undefined'?PROFIT_LOCK_STATUS?.asOf:0;
+  const plAt=typeof PROFIT_LOCK_STATUS!=='undefined'?(PROFIT_LOCK_STATUS?.at||PROFIT_LOCK_STATUS?.asOf||0):0;
   if(_capitalMemo&&_capitalMemo.h===HOLDINGS&&_capitalMemo.p===POSITIONS
      &&_capitalMemo.o===ORDERS_TODAY&&_capitalMemo.a===ALL
      &&_capitalMemo.mNet===mNet&&_capitalMemo.plAt===plAt) return _capitalMemo.v;
@@ -8828,7 +8829,7 @@ async function loadProfitLockStatus(){
   if(j.ruleReplay)acceptRuleReplay(j.ruleReplay);
   const bySym=new Map();
   for(const p of j.positions){if(p&&p.sym)bySym.set(normSym(p.sym),p);}
-  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},optionChain:j.optionChain||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),combinedScores:j.combinedScores||{},positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},optionChain:j.optionChain||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
   if(j.financialGoal)applyFinancialGoal(j.financialGoal);
   const funding=document.getElementById('fLossFunding');if(funding&&!lossFundingDirty&&document.activeElement!==funding&&Number.isFinite(j.lossBudget?.fundingShare))funding.value=+(j.lossBudget.fundingShare*100).toFixed(2);
   const ob=j.openingBasis&&typeof j.openingBasis==='object'?j.openingBasis:{},day=j.openingBasisDay||null,next={};
@@ -10318,9 +10319,9 @@ function buildOpenPositionsPanel(query=''){
     const targetPct=tapePolicy.targetPct;
     const baseQty=qty;
     // Holding age is informational and never forces an exit.
-    const tvDetail=floorModel()==='TV_SCREENER'?tvScreenerDetail({symbol:pos.symbol}):null;
-    const radarScore=tvDetail?Number(tvDetail.ratingsPassedCount):btstScoreOf(pos.symbol);
-    const radarRank=btstRankOf(pos.symbol);
+    const combObj=PROFIT_LOCK_STATUS?.combinedScores?.[normSym(pos.symbol)]||null;
+    const radarScore=combObj&&combObj.combined!=null&&Number.isFinite(Number(combObj.combined))?Number(combObj.combined):null;
+    const radarRank=combObj?.rank??null;
     const outlook=PROFIT_LOCK_STATUS?.positionOutlook?.[normSym(pos.symbol)]||null;
     rows.push({
       sym:pos.symbol,qty,avg,ltp,pnlPct,pnlRs,capital,daysHeld,targetPrice,stopPrice,tapeStopPrice,
@@ -10328,7 +10329,7 @@ function buildOpenPositionsPanel(query=''){
       signal:tapePolicy.signal,signalSort:tapePolicy.signalSort,
       flow:Number.isFinite(tapePolicy.flowPct)?+tapePolicy.flowPct.toFixed(2):null,
       baseQty,
-      score:radarScore,rank:radarRank,tvDetail,outlook,outlookPts:outlook?.pts??-99,
+      score:radarScore,rank:radarRank,combTriggered:combObj?.triggered??null,outlook,outlookPts:outlook?.pts??-99,
       vwapGap:useVwapGap?avwapGapOf(pos.symbol):null,
       setup:scannerRow?.setup||'',
       dayPct:Number.isFinite(tapePolicy.price)&&tapePolicy.open>0
@@ -10483,40 +10484,17 @@ function buildOpenPositionsPanel(query=''){
           return `<div style="display:inline-flex;align-items:center;gap:4px">${badge}${rk}</div>`;
         },
         clrFn:()=>'var(--t1)'}
-      :{key:'score',label:'Model Scores',align:'right',bold:true,
+      :{key:'score',label:'Combined Score',align:'right',bold:true,
         fmt:(v,row)=>{
-          const o=row.outlook;
-          let top='';
-          if(Number.isFinite(v)){
-            top=`${modelScoreCell(v)}<span style="font-size:11px;color:var(--t3)"> #${row.rank??'\u2014'}</span>`;
-          }else{
-            const why=btstRanking()?.src?.watchlist?.[normSym(row.sym)]?.reason||'';
-            const dayM=/Day move\s+([+-]?\d+(?:\.\d+)?%)/i.exec(why);
-            const rngM=/Day range position\s+(\d+%)/i.exec(why);
-            const shortTag=/Below session VWAP/i.test(why)?'< VWAP'
-              :dayM?('day '+dayM[1])
-              :rngM?('rng '+rngM[1])
-              :/Thin recent tape/i.test(why)?'thin 5m'
-              :/price band/i.test(why)?'5% band'
-              :/rupee volume/i.test(why)?'1m <4L'
-              :/Flat \/ circuit/i.test(why)?'flat 1m'
-              :/5-day prior/i.test(why)?'loading 5d'
-              :/Scanning/i.test(why)?'scanning'
-              :/turnover/i.test(why)?'turn <5Cr'
-              :'—';
-            top=`<span style="font-size:11px;color:var(--t3)" title="${escHtml(why||'Not in active model shortlist')}">${escHtml(shortTag)}</span>`;
+          if(!Number.isFinite(v)){
+            return '<span style="font-size:11px;color:var(--t3)" title="Awaiting live Combined Score from Top-8 Active League">—</span>';
           }
-          const parts=[];
-          if(o&&Number.isFinite(o.mrmrScore)){
-            const mc=o.mrmrScore>=65?'var(--green)':o.mrmrScore<45?'var(--red)':'var(--amber)';
-            parts.push(`<span style="color:${mc}" title="Live Original mRMR score (0–100, >=65 strong)">mRMR ${Math.round(o.mrmrScore)}</span>`);
-          }
-          if(o&&Number.isFinite(o.mtfPassed)){
-            const tc=o.mtfPassed>=9?'var(--green)':o.mtfPassed<=4?'var(--red)':'var(--amber)';
-            parts.push(`<span style="color:${tc}" title="Live MTF Screener Buy/Strong Buy ratings (out of 12)">MTF ${o.mtfPassed}/12</span>`);
-          }
-          const sub=parts.length?`<div style="font-size:10px;font-weight:600;margin-top:2px;white-space:nowrap">${parts.join('<span style="color:var(--t3)"> · </span>')}</div>`:'';
-          return top+sub;
+          const clr=v>0?'var(--green)':v<0?'var(--red)':'var(--t2)';
+          const sign=v>0?'+':'';
+          const rk=row.rank!=null?`<span style="font-size:11px;color:var(--t3)"> #${row.rank}</span>`:'';
+          const trimTag=(v<=0&&row.ltp!=null&&row.avg!=null&&row.ltp<row.avg)
+            ?`<div style="font-size:10px;font-weight:700;color:var(--red);margin-top:2px" title="Underwater + Combined Score <= 0%: eligible for profit-funded partial SL trim (lowest score first)">TRIM ELIGIBLE</div>`:'';
+          return `<span style="color:${clr};font-weight:700" title="Live Combined Score from Top-8 Capital-Velocity-weighted Active League (rank #${row.rank??'—'})">${sign}${v.toFixed(1)}%</span>${rk}${trimTag}`;
         },
         clrFn:()=>'var(--t1)'},
     {key:'outlookPts',label:'Outlook',align:'left',bold:true,
@@ -10567,7 +10545,7 @@ function buildOpenPositionsPanel(query=''){
         <span style="font-size:13px;font-weight:800;color:var(--t1);text-transform:uppercase;letter-spacing:.08em">Open Positions${panelFilterTag(rows,shown,query)}</span>
         <span style="font-size:14px;font-weight:700;color:${pnlColor}">${rows.length} live position${rows.length===1?'':'s'} · ${fmtINR(totalCapital)} deployed · ${fmtSignedINR(totalPnl)}${luBanner}</span>
       </div>
-      <div style="font-size:14px;color:var(--t2);line-height:1.5">Live merge of Holdings, Positions, and today's net buys. Each position's SL ratchets normally; loss-bearing exits require reserved booked profit. Broker-confirmed stops show their covered quantity. No holding-age deadline. Exit advice requires fresh live prices. During the session, the helper checks positions every 10 seconds and refreshes on order updates, even with this page closed. ${escHtml(bracketLearningStatusText())}.</div>
+      <div style="font-size:14px;color:var(--t2);line-height:1.5">Live merge of Holdings, Positions, and today's net buys. Each position's SL ratchets normally; profit-funded loss trims target underwater positions with Combined Score &le; 0% (lowest score first) using reserved booked profit. Broker-confirmed stops show their covered quantity. No holding-age deadline. Exit advice requires fresh live prices. During the session, the helper checks positions every 10 seconds and refreshes on order updates, even with this page closed. ${escHtml(bracketLearningStatusText())}.</div>
     </div>
     ${shown.length?`<div class="scroll-x">${table.getHtml()}</div>`:panelNoMatchHtml(query,'open position')}
   </div>`;

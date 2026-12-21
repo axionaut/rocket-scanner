@@ -46,12 +46,15 @@ Work as a business and technical partner. Keep releases fast, scoped, and verifi
 - **Flagship Model Tier Always (`Model: "inherit"`):** Every firm role runs on the inherited flagship model — **never** downgrade specialist roles to `flash` or `flash_lite`.
 - **Consolidated 5-Role Lean Desk (Persistent Daily Reuse via `send_message`):**
   1. **CEO (Main Agent):** Orchestrator — execution, architecture, release accountability.
-  2. **Founder's PA (`rs-founder-pa`):** Independent pre-response audit & Founder Brief approval gate for strategy/model/rule requests.
+  2. **Founder's PA (`rs-founder-pa`):** Independent pre-response audit, Founder Brief approval gate for strategy/model/rule requests, and **Seamless Chat-Rotation Owner** (proactively suggests the best time to switch to a fresh chat before context/token bloat, ensures active rules are persisted in `AGENTS.md`, and provides a concise copy-paste handoff prompt so zero continuity, context, or progress is lost).
   3. **Quant & Alpha Desk (`rs-quant-alpha`):** Blank-slate R&D, causal walk-forward backtests, empirical slippage (`tradebook.csv`), trade forensics.
   4. **Unified QA & Purple Gate (`rs-qa-purple`):** Adversarial Purple-Team risk/realism gate + functional QA sign-off before releases.
   5. **Live Ops & UI (`rs-sre-watch` + `browser`):** Live ops watchdog (on anomaly or `dev/post-deploy-verify.cjs` failure) + Browser UI verification (always delete `recording*.mp4` immediately).
 - **Tiered Meeting Sizes (No Token Bloat, Full Firm Rigor):**
   - **P0 / Bug / Infra Fix:** CEO + `rs-qa-purple` + `node dev/qa-audit.cjs` (+ `browser` if UI touched).
   - **Strategy / Model / Rule Change:** `rs-founder-pa` → Founder approval → `rs-quant-alpha` + `rs-qa-purple` + `node dev/qa-audit.cjs` + `browser`.
-  - **EOD Boardroom:** Full 5-role review.
+  - **Mandatory All-Hands Triggers (Owner Rules, 21 Dec 2026):** Convene a full **5-role All-Hands meeting** (with live news/filings context on every stock review) automatically on:
+    1. **Every 3 version releases** (e.g., `v2010`, `v2013`, `v2016`...) plus EOD Boardroom.
+    2. **Every LIVE account sell** — dissect what happened (price, ratchet/SL, news/sector context) and how to improve.
+    3. **Whenever a League model's status turns `RETIRE`** — design a blank-slate replacement challenger, run full causal backtest policy (`1Y` / `7-regime` / `v1983` exits / empirical `tradebook.csv` slippage / Purple-Team gate), and replace the retired model once validated.
 - **Context & Reuse Hygiene:** Reuse 1 warm subagent per role via `send_message` within the same trading day. Batch independent `read_file`/`edit_file`/`run_command` calls in parallel.
