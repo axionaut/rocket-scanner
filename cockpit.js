@@ -1097,7 +1097,8 @@
   // --- mount legacy engine DOM into the cockpit (DOM moves keep ids, handlers and saved state) ---
   function mountLegacy() {
     const st = $('ckStatus');
-    if (st) ['intradayBar', 'noDataBanner'].forEach(id => { const e = $(id); if (e) st.appendChild(e); });
+    if (st) ['statsBar', 'infoBar', 'intradayBar', 'noDataBanner'].forEach(id => { const e = $(id); if (e) st.appendChild(e); });
+    try { if (typeof window.renderStats === 'function') window.renderStats(); else if (typeof window.balanceGrids === 'function') window.balanceGrids(); } catch (_) {}
     const sb = $('statusBar'); if (sb) sb.style.display = 'none'; // superseded by cockpit telemetry bar (avoids "0 shown | 2562 WAIT" conflict)
     const ld = $('ckLoader'), ldSt = $('ldSt');
     if (ld && ldSt) ld.appendChild(ldSt);

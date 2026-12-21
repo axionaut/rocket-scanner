@@ -1,10 +1,11 @@
-# Active Task: Deployed v1995 / Operational
+# Active Task: Deployed v1996 / Operational
 
-Rocket Scanner v1995 deployed at 2026-12-21 09:04 IST. System operational and in sync with origin/master.
+Rocket Scanner v1996 deployed at 2026-12-21 09:30 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v1996:** Restore fixed top summary cards (Market & Regime, Signals & Cash, Active Exit Rule, Booked Today)
 - **v1995:** Slim AGENTS.md (34KB->4.9KB, archive old rules) + codify tiered model routing & subagent reuse
 - **v1994:** Unified 15-model League Table (Top 8 active by MTM Capital Velocity), clean signed weights, 1Y live-policy parity, 24/7 velocity fallback
 - **v1993:** Unified continuous paper trading across all Grid & Arena models (3,354 1Y backfill trades + live paper) feeding live Combined execution
