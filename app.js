@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-21 09:30 IST'; // release build date (IST)
-const APP_VERSION=1996;
+const BUILD_TS='2026-12-21 09:53 IST'; // release build date (IST)
+const APP_VERSION=1997;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9493,17 +9493,23 @@ function renderStats(){
       <div class="st-v">${regVal}</div>
       <div class="st-d">${regSub}</div></div>`);
 
-    // Card 2: Signals & Capital (merges Qualification + Active Basket + Free Cash + Held)
+    // Card 2: Signals & Capital (merges Qualification + Active Basket + Free Cash + Position Size + Held + Controls link)
     const go = ALL.filter(isStockEligible).length;
     const heldCount = typeof SUPPRESSED_HELD==='number' ? SUPPRESSED_HELD : (HOLDINGS?.length||0);
     const goClr = go>0 ? 'var(--green)' : 'var(--t1)';
     const fundedTxt = plan.funded.size>0
       ? `<span style="color:var(--amber)">${plan.funded.size} funded (${fmtINR(totalAlloc)})</span>`
       : `<span style="color:var(--t2)">0 funded</span>`;
-    cards.push(`<div class="st" title="Live GO signals qualifying under the active strategy, funded order count, free Kite cash, and currently held NSE positions.">
-      <div class="st-l">Signals &amp; Cash</div>
+    const ec = (typeof executionControls !== 'undefined' && executionControls) ? executionControls : null;
+    const posMin = Number(ec?.minPositionRs) || 0, posMax = Number(ec?.maxPositionRs) || 0;
+    const fmtK = v => v >= 1000 ? '₹' + (v % 1000 === 0 ? (v / 1000).toFixed(0) : (v / 1000).toFixed(1)) + 'K' : fmtINR(v);
+    const posStr = posMax > 0 ? ` · Pos ${fmtK(posMin)}–${fmtK(posMax)}` : '';
+    const modeTag = (ec?.executionMode || 'combined') === 'combined' ? 'Combined' : 'Single';
+    const ctrlLink = ` · <a href="javascript:void(0)" onclick="if(window.CK&&CK.openControls)CK.openControls()" style="color:var(--cyan);text-decoration:none;font-weight:600" title="Open Execution Controls &amp; Settings (Capital, Min/Max Position, Day % band, Loss Trim %)">⚙ Controls</a>`;
+    cards.push(`<div class="st" title="Live GO signals, funded order count, free Kite cash, active position size bounds (${posMax>0?fmtINR(posMin)+'–'+fmtINR(posMax):'auto'}), execution mode (${modeTag}), and currently held NSE positions.">
+      <div class="st-l">Signals &amp; Cash · ${modeTag}</div>
       <div class="st-v"><span style="color:${goClr}">${go} GO</span> <span style="font-size:13px;font-weight:600">· ${fundedTxt}</span></div>
-      <div class="st-d">Free cash <b style="color:var(--t1)">${fmtINR(capital)}</b>${heldCount>0?` · <span style="color:#f472b6">${heldCount} held</span>`:''}</div></div>`);
+      <div class="st-d">Free cash <b style="color:var(--t1)">${fmtINR(capital)}</b>${posStr}${heldCount>0?` · <span style="color:#f472b6">${heldCount} held</span>`:''}${ctrlLink}</div></div>`);
 
     // Card 3: Active Exit Engine (v1963 Wave 1B continuous breadthPercentile SL + BE arming)
     const bpRaw = dec?.ready && dec?.breadthPercentile != null && Number.isFinite(Number(dec.breadthPercentile)) ? Math.max(0, Math.min(100, Number(dec.breadthPercentile))) : null;
@@ -9528,10 +9534,10 @@ function renderStats(){
     const bookedVal = booked ? fmtSignedINR(booked.total) : '₹0.00';
     const bookedClr = booked ? (booked.total >= 0 ? 'var(--green)' : 'var(--red)') : 'var(--t3)';
     const bSum = lossBudgetSummary();
-    const net5Str = bSum ? ` · 5d ${fmtSignedINR(bSum.net5)}` : '';
+    const trimStr = bSum ? ` · Trim ${bSum.sharePct}% (${fmtINR(bSum.avail)} left)` : '';
     const bookedSub = booked
-      ? `${grossStr}${grossStr&&costStr?' · ':''}${costStr}${net5Str}`
-      : `No closed trades yet${net5Str}`;
+      ? `${grossStr}${grossStr&&costStr?' · ':''}${costStr}${trimStr}`
+      : `No closed trades yet${trimStr}`;
     const bookedTitle = 'Realized net P&L from executed trades.' + (bSum ? `\nWins ${fmtSignedINR(bSum.wins)} · Losses ${fmtSignedINR(-bSum.losses)} · Loss trim budget (${bSum.sharePct}%): ${fmtINR(bSum.avail)} left` : '');
     cards.push(`<div class="st" title="${escHtml(bookedTitle)}">
       <div class="st-l">${bookedLabel}</div>

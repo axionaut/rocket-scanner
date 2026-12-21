@@ -47,7 +47,7 @@
     filterSearch: '',
     filters: [],
     feedAt: 0, feedAgeSec: null, feedErr: null, feedWarnings: [], weightSum: null, weightNet: null,
-    page: { limit: 50, offset: 0, total: null, server: false }, pinHeld: false, heldOnly: false
+    page: { limit: 20, offset: 0, total: null, server: false }, pinHeld: false, heldOnly: false
   };
 
   function modelFrom(g, i, isGrid) {
@@ -269,12 +269,12 @@
             <th onclick="CK.toggleSort('LTP')" class="px-2.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 whitespace-nowrap">LTP${arrow('LTP')}</th>
             <th onclick="CK.toggleSort('DAY')" class="px-2.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 whitespace-nowrap border-r border-obs-border/50">Day %${arrow('DAY')}</th>
             ${activeModels.map(m => `
-              <th onclick="CK.toggleSort('${m.id}')" class="px-2 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 min-w-[104px]">
+              <th onclick="CK.toggleSort('${m.id}')" class="px-2 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 min-w-[108px]">
                 <div class="flex items-center justify-end gap-1">
                   <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
-                  <span class="truncate text-[10px]">${m.name}${arrow(m.id)}</span>
+                  <span class="truncate text-[11px]">${m.name}${arrow(m.id)}</span>
                 </div>
-                <div class="text-[9px] text-obs-t3 font-normal mt-0.5"><span class="${m.weightPct < 0 ? 'text-red-400' : m.weightPct > 0 ? 'text-emerald-400' : ''}">${sw(m.weightPct)}% wt</span>${m.weightPct < 0 ? ' <span class="text-[8px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}</div>
+                <div class="text-[10.5px] text-obs-t3 font-normal mt-0.5"><span class="${m.weightPct < 0 ? 'text-red-400' : m.weightPct > 0 ? 'text-emerald-400' : ''}">${sw(m.weightPct)}% wt</span>${m.weightPct < 0 ? ' <span class="text-[10px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}</div>
               </th>
             `).join('')}
             <th onclick="CK.toggleSort('COMBINED')" class="px-3.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 text-orange-300 bg-[#0a0f18] border-l border-obs-border/70 min-w-[112px]">
@@ -315,7 +315,7 @@
               const txtCls = sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
               return `
                 <td class="px-2 py-2.5 text-right font-mono">
-                  <div class="text-[11px] font-medium ${txtCls}">${v.score == null ? '—' : v.score + '%'}</div>
+                  <div class="text-[12.5px] font-medium ${txtCls}">${v.score == null ? '—' : v.score + '%'}</div>
                   <div class="w-full h-1 bg-obs-bg rounded-full overflow-hidden mt-1">
                     <div class="h-full ${barCls} rounded-full" style="width:${sc}%"></div>
                   </div>
@@ -338,7 +338,7 @@
   // pagination + keyed row patching (rows whose HTML is unchanged keep their DOM node)
   function pageSlice(all) {
     const pg = state.page;
-    if (pg.server) return all; // server already returned exactly this page
+    if (pg.server) return all.slice(0, pg.limit); // enforce fixed 20 rows even when SSE appends held names
     pg.total = all.length;
     if (pg.offset >= all.length) pg.offset = Math.max(0, Math.floor((all.length - 1) / pg.limit) * pg.limit);
     return all.slice(pg.offset, pg.offset + pg.limit);
@@ -360,7 +360,7 @@
   function pageTotal() { return fin(state.page.total) ? state.page.total : STOCKS.length; }
   function renderPager(shown) {
     const el = $('gridPager');
-    const pg = state.page, total = pageTotal(), n = pg.server ? STOCKS.length : Math.min(pg.limit, Math.max(0, total - pg.offset));
+    const pg = state.page, total = pageTotal(), n = Math.min(pg.limit, pg.server ? STOCKS.length : Math.max(0, total - pg.offset));
     const a = total ? pg.offset + 1 : 0, b = pg.offset + n;
     const uc = $('lblUniverseCount');
     if (uc) uc.textContent = total ? `${a}–${b} of ${total.toLocaleString('en-IN')}` : '0 stocks';
@@ -370,15 +370,11 @@
     const pages = Math.max(1, Math.ceil(total / pg.limit)), cur = Math.floor(pg.offset / pg.limit) + 1;
     const btn = 'px-2.5 py-1 rounded-lg border border-obs-borderHi bg-obs-raised text-obs-t1 text-xs font-mono cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
     el.innerHTML = `
-      <div class="w-full flex flex-wrap items-center justify-between gap-2.5 bg-obs-card border border-obs-border rounded-xl px-3.5 py-2 font-mono text-[11px] text-obs-t2">
-        <span>Showing <strong class="text-obs-t1">${a}-${b}</strong> of <strong class="text-obs-t1">${total}</strong></span>
-        <span class="flex flex-wrap items-center gap-2">
-          <label class="inline-flex items-center gap-1"><input type="checkbox" ${state.pinHeld ? 'checked' : ''} onchange="CK.setPinHeld(this.checked)"> Pin held</label>
-          <label class="inline-flex items-center gap-1"><input type="checkbox" ${state.heldOnly ? 'checked' : ''} onchange="CK.setHeldOnly(this.checked)"> Held only</label>
-          <label class="inline-flex items-center gap-1">Rows
-            <select onchange="CK.setPageSize(this.value)" class="bg-obs-bg border border-obs-borderHi rounded-lg px-1.5 py-1 text-obs-t1">
-              ${[25, 50, 100, 200].map(s => `<option value="${s}" ${s === pg.limit ? 'selected' : ''}>${s}</option>`).join('')}
-            </select></label>
+      <div class="w-full flex flex-wrap items-center justify-between gap-2.5 bg-obs-card border border-obs-border rounded-xl px-3.5 py-2 font-mono text-xs text-obs-t2">
+        <span>Showing <strong class="text-obs-t1">${a}–${b}</strong> of <strong class="text-obs-t1">${total.toLocaleString('en-IN')}</strong></span>
+        <span class="flex flex-wrap items-center gap-2.5">
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" ${state.pinHeld ? 'checked' : ''} onchange="CK.setPinHeld(this.checked)"> Pin held</label>
+          <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" ${state.heldOnly ? 'checked' : ''} onchange="CK.setHeldOnly(this.checked)"> Held only</label>
           <button class="${btn}" onclick="CK.gotoPage(-1)" ${pg.offset <= 0 ? 'disabled' : ''}>&larr; Prev</button>
           <span>Page ${cur} / ${pages}</span>
           <button class="${btn}" onclick="CK.gotoPage(1)" ${pg.offset + pg.limit >= total ? 'disabled' : ''}>Next &rarr;</button>
@@ -392,7 +388,7 @@
     if (pg.server) fetchCockpit(); else renderGrid();
   }
   function pagingChanged() { state.page.offset = 0; if (state.page.server || !state.feedAt) fetchCockpit(); else { fetchCockpit(); renderGrid(); } }
-  function setPageSize(v) { state.page.limit = Number(v) || 50; pagingChanged(); }
+  function setPageSize() { state.page.limit = 20; pagingChanged(); }
   function setPinHeld(on) { state.pinHeld = !!on; pagingChanged(); }
   function setHeldOnly(on) { state.heldOnly = !!on; pagingChanged(); }
 
@@ -420,9 +416,9 @@
       leagueBody.innerHTML = rows.map((m, idx) => {
         const vel = m.velocity;
         const isCut = idx === activeModels.length && activeModels.length > 0;
-        const cutRow = isCut ? `<tr class="bg-[#090d14]"><td colspan="10" class="px-4 py-1.5 text-[10px] font-mono text-amber-300/80 border-y border-amber-500/30 uppercase tracking-wider">&#9660; Below Top ${activeModels.length} Cut Line — Bench / Relegation Zone (still paper-trading; earns Active slot by beating #${activeModels.length} on MTM Capital Velocity)</td></tr>` : '';
+        const cutRow = isCut ? `<tr class="bg-[#090d14]"><td colspan="10" class="px-4 py-2 text-[11px] font-mono text-amber-300/80 border-y border-amber-500/30 uppercase tracking-wider">&#9660; Below Top ${activeModels.length} Cut Line — Bench / Relegation Zone (still paper-trading; earns Active slot by beating #${activeModels.length} on MTM Capital Velocity)</td></tr>` : '';
         const wtCell = m._tier === 'ACTIVE'
-          ? `<span class="${m.weightPct < 0 ? 'text-red-400' : m.weightPct > 0 ? 'text-emerald-400' : 'text-obs-t3'}">${sw(m.weightPct)}%</span>${m.weightPct < 0 ? ' <span class="text-[8px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}`
+          ? `<span class="${m.weightPct < 0 ? 'text-red-400' : m.weightPct > 0 ? 'text-emerald-400' : 'text-obs-t3'}">${sw(m.weightPct)}%</span>${m.weightPct < 0 ? ' <span class="text-[10px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}`
           : '<span class="text-obs-t3">—</span>';
         return cutRow + `
           <tr class="${m._tier === 'ACTIVE' ? 'bg-obs-card' : 'bg-obs-bg/50 opacity-85'} hover:bg-obs-hover transition">
@@ -538,7 +534,7 @@
           </div>
           <div class="w-full overflow-x-auto">
             <table class="w-full border-collapse text-left">
-              <thead class="bg-[#080b12] border-b border-obs-border text-[10px] font-mono uppercase text-obs-t2">
+              <thead class="bg-[#080b12] border-b border-obs-border text-[11px] font-mono uppercase text-obs-t2">
                 <tr>
                   <th class="px-3 py-2.5 w-16 text-center">Active</th>
                   <th class="px-3 py-2.5 w-28">Group</th>
@@ -548,7 +544,7 @@
                   <th class="px-3 py-2.5 text-right w-28">Verdict</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-obs-border/70 text-[11px] font-mono">
+              <tbody class="divide-y divide-obs-border/70 text-[12.5px] font-mono">
                 ${rows.map(f => `
                   <tr class="bg-obs-card hover:bg-obs-hover transition ${f.enabled ? '' : 'opacity-55'}">
                     <td class="px-3 py-2.5 text-center">
@@ -565,7 +561,7 @@
                       <span class="text-[10px] px-1.5 py-0.5 rounded border ${f.group === 'REG1' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'}">${f.group}</span>
                     </td>
                     <td class="px-3 py-2.5 text-obs-t1 font-medium">${f.name}</td>
-                    <td class="px-3 py-2.5 text-obs-t2 font-sans text-xs">${f.desc}</td>
+                    <td class="px-3 py-2.5 text-obs-t2 font-sans text-[12.5px]">${f.desc}</td>
                     <td class="px-3 py-2.5 text-right text-obs-t3">${money(f.onlyNet)}</td>
                     <td class="px-3 py-2.5 text-right">
                       <span class="text-[10px] px-1.5 py-0.5 rounded border ${f.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-obs-raised text-obs-t3 border-obs-borderHi'}">${f.enabled ? 'ON' : 'OFF'}</span>
@@ -716,7 +712,7 @@
                   <th class="px-4 py-2.5 text-right">Avg/Cal Day</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-obs-border/70 text-xs font-mono">
+              <tbody class="divide-y divide-obs-border/70 text-[12.5px] font-mono">
                 ${monthRows.map(r => mrow(r.month, r, 'bg-obs-card hover:bg-obs-hover transition')).join('')}
                 ${monthRows.length ? mrow('TOTAL', tot, 'bg-[#090d14] font-bold') : '<tr><td colspan="7" class="px-4 py-6 text-center text-obs-t3">No realised exits in this period.</td></tr>'}
               </tbody>
@@ -987,7 +983,7 @@
   let fetchBusy = false, fetchAgain = false, fetchSeq = 0;
   function hasCustomQuery() {
     const q = ($('searchInput') ? $('searchInput').value : '').trim();
-    return !!(q || state.userPickedRegime || state.page.offset > 0 || state.pinHeld || state.heldOnly || state.page.limit !== 50 || state.sortCol !== 'COMBINED' || state.sortDir !== 'desc');
+    return !!(q || state.userPickedRegime || state.page.offset > 0 || state.pinHeld || state.heldOnly || state.page.limit !== 20 || state.sortCol !== 'COMBINED' || state.sortDir !== 'desc');
   }
   function cockpitQuery() {
     const pg = state.page, q = ($('searchInput') ? $('searchInput').value : '').trim();
@@ -1162,9 +1158,14 @@
     } catch (e) { console.warn('setExecutionMode failed', e); }
   }
 
+  function openControls() {
+    window.switchTab('meth');
+    setTimeout(() => { const el = $('methSettings'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  }
+
   window.CK = {
     search, clearSearch, gotoPage, setPageSize, setPinHeld, setHeldOnly, selectRegime, toggleSort, openModal, closeModal, stepModal, onBackdropClick,
-    toggleFilterRule, setFilterSearch, setPerfPeriod, setExecutionMode, _state: state, _applyPayload: applyPayload
+    toggleFilterRule, setFilterSearch, setPerfPeriod, setExecutionMode, openControls, _state: state, _applyPayload: applyPayload
   };
 
   // --- boot ---
