@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-21 16:05 IST'; // release build date (IST)
-const APP_VERSION=2015;
+const BUILD_TS='2026-12-21 16:12 IST'; // release build date (IST)
+const APP_VERSION=2016;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8939,7 +8939,8 @@ function filledBuyBasketSymbols(){
 const KITE_CLEANED_FILLS_STORE='rs_kite_cleaned_fills_v1';
 const _kiteCleanedFills=new Set((()=>{try{const a=JSON.parse(localStorage.getItem(KITE_CLEANED_FILLS_STORE)||'[]');return Array.isArray(a)?a.filter(k=>typeof k==='string'):[];}catch(e){return [];}})());
 function filledBasketCleanupEvents(){
-  return (AUTO_BUY_STATUS.dipBuys||[]).filter(d=>d.day===getSessionDate()&&Number(d.filled)>0)
+  if(AUTO_BUY_ENABLED&&AUTO_BUY_STATUS.mode==='browser-ioc') return [];
+  return (AUTO_BUY_STATUS.dipBuys||[]).filter(d=>d.day===getSessionDate()&&Number(d.filled)>0&&d.entryMode!=='browser-ioc')
     .map(d=>({sym:d.sym,key:[d.day,d.sym,d.orderId,d.placedAt].join('|')}));
 }
 async function syncFilledBuyBasketToKite(){
