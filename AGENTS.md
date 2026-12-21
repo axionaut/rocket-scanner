@@ -32,11 +32,17 @@ Work as a business and technical partner. Keep releases fast, scoped, and verifi
 - **UI Sync:** Keep `dev/page-events.cjs` `META`, Rankings grid, Unified League (Arena), Methodology, Performance, and live Auto-Buy aligned. Normal `v<APP_VERSION>` numbering only. All sections expanded by default (no collapsed `<details>`). Never touch `dev/recovery/ui-pre-redesign-v1987/`.
 - **Restart & Disk Hygiene:** On helper restart, ONLY stop `node.exe` matching `dev[\\/]server\.js` (zero extra console windows). Always delete any auto-generated `recording.mp4` immediately after Browser QA. Windows PowerShell 5.1 syntax (`;`, no `&&`/`||`).
 
-## 4. Token Optimization & Tiered Agent Routing Protocol
+## 4. Lean 5-Role Firm & Token Optimization Protocol (`company/CHARTER.md`)
 
-- **Tiered Model Routing:**
-  - **Main Model (`inherit` — Neon Medium / Pro):** Strategy/quant design, architecture, risk/execution changes, final synthesis.
-  - **Fast / Low-Cost Subagents (`Model: "flash"` or `"flash_lite"`):** Codebase searches, log/file forensics, routine QA checks, syntax/test runs, data audits.
-  - **Full Multi-Agent Meetings (3+ agents):** Reserve strictly for major strategy, architecture, or risk changes — handle scoped 1–2 file fixes directly in 1–2 batched parallel turns.
-- **Subagent Reuse:** Reuse an active subagent via `send_message(conversationId)` for follow-ups on the **same task/files** within the same session and model; start a fresh `flash` subagent for unrelated routine tasks.
-- **Context Hygiene:** Batch independent `read_file`, `edit_file`, and `run_command` calls in parallel to minimize turns. Use targeted `Select-String` + small line slices on large files (`app.js`, `dev/server.js`) and keep shell output concise. Start a fresh chat per trading day / major initiative or run `/compact` before context bloats.
+- **Flagship Model Tier Always (`Model: "inherit"`):** Every firm role runs on the inherited flagship model — **never** downgrade specialist roles to `flash` or `flash_lite`.
+- **Consolidated 5-Role Lean Desk (Persistent Daily Reuse via `send_message`):**
+  1. **CEO (Main Agent):** Orchestrator — execution, architecture, release accountability.
+  2. **Founder's PA (`rs-founder-pa`):** Independent pre-response audit & Founder Brief approval gate for strategy/model/rule requests.
+  3. **Quant & Alpha Desk (`rs-quant-alpha`):** Blank-slate R&D, causal walk-forward backtests, empirical slippage (`tradebook.csv`), trade forensics.
+  4. **Unified QA & Purple Gate (`rs-qa-purple`):** Adversarial Purple-Team risk/realism gate + functional QA sign-off before releases.
+  5. **Live Ops & UI (`rs-sre-watch` + `browser`):** Live ops watchdog (on anomaly or `dev/post-deploy-verify.cjs` failure) + Browser UI verification (always delete `recording*.mp4` immediately).
+- **Tiered Meeting Sizes (No Token Bloat, Full Firm Rigor):**
+  - **P0 / Bug / Infra Fix:** CEO + `rs-qa-purple` + `node dev/qa-audit.cjs` (+ `browser` if UI touched).
+  - **Strategy / Model / Rule Change:** `rs-founder-pa` → Founder approval → `rs-quant-alpha` + `rs-qa-purple` + `node dev/qa-audit.cjs` + `browser`.
+  - **EOD Boardroom:** Full 5-role review.
+- **Context & Reuse Hygiene:** Reuse 1 warm subagent per role via `send_message` within the same trading day. Batch independent `read_file`/`edit_file`/`run_command` calls in parallel.
