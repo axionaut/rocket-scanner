@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-21 12:17 IST'; // release build date (IST)
-const APP_VERSION=2008;
+const BUILD_TS='2026-12-21 14:11 IST'; // release build date (IST)
+const APP_VERSION=2009;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8829,7 +8829,7 @@ async function loadProfitLockStatus(){
   if(j.ruleReplay)acceptRuleReplay(j.ruleReplay);
   const bySym=new Map();
   for(const p of j.positions){if(p&&p.sym)bySym.set(normSym(p.sym),p);}
-  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),combinedScores:j.combinedScores||{},positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},optionChain:j.optionChain||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),combinedScores:j.combinedScores||{},executionControls:j.executionControls||null,positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},optionChain:j.optionChain||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
   if(j.financialGoal)applyFinancialGoal(j.financialGoal);
   const funding=document.getElementById('fLossFunding');if(funding&&!lossFundingDirty&&document.activeElement!==funding&&Number.isFinite(j.lossBudget?.fundingShare))funding.value=+(j.lossBudget.fundingShare*100).toFixed(2);
   const ob=j.openingBasis&&typeof j.openingBasis==='object'?j.openingBasis:{},day=j.openingBasisDay||null,next={};
@@ -10425,7 +10425,18 @@ function buildOpenPositionsPanel(query=''){
       }},
 
     {key:'qty',label:'Qty',align:'right',fmt:v=>v,clrFn:()=>'var(--t2)',totFmt:v=>v??'—'},
-    {key:'capital',label:'Invested ₹',align:'right',fmt:v=>v!=null?fmtINR(v):'—',clrFn:()=>'var(--t1)',totFmt:v=>v!=null?fmtINR(v):'—',totClrFn:()=>'var(--t1)'},
+    {key:'capital',label:'Invested ₹',align:'right',
+      fmt:(v,row)=>{
+        if(v==null)return '—';
+        const maxPos=Number(PROFIT_LOCK_STATUS?.executionControls?.maxPositionRs)||0;
+        const curVal=row.ltp!=null&&row.qty>0?row.ltp*row.qty:v;
+        const plk=PROFIT_LOCK_STATUS?.bySym?.get(normSym(row.sym))||null;
+        const unarmed=!(plk?.stopConfirmed||plk?.activated||plk?.stopGttId);
+        const room=maxPos>0?Math.max(0,maxPos-curVal):0;
+        const roomSub=(unarmed&&Number.isFinite(row.score)&&row.score>0&&room>=3186)
+          ?`<div style="font-size:10px;color:var(--t3);margin-top:2px" title="Idle-cash Conviction Waterfall headroom up to maxPositionRs (${fmtINR(maxPos)})">+${fmtINR(room)} room</div>`:'';
+        return fmtINR(v)+roomSub;
+      },clrFn:()=>'var(--t1)',totFmt:v=>v!=null?fmtINR(v):'—',totClrFn:()=>'var(--t1)'},
     {key:'ltp',label:'Avg / LTP',align:'right',
       fmt:(v,row)=>`${row.avg!=null?Number(row.avg).toLocaleString('en-IN',INR_2):'—'}<span style="color:var(--t3)"> / </span>${v!=null?Number(v).toLocaleString('en-IN',INR_2):'—'}`,
       clrFn:()=>'var(--t1)'},
