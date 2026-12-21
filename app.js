@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-21 09:53 IST'; // release build date (IST)
-const APP_VERSION=1997;
+const BUILD_TS='2026-12-21 10:01 IST'; // release build date (IST)
+const APP_VERSION=1998;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9545,16 +9545,7 @@ function renderStats(){
       <div class="st-d">${bookedSub}</div></div>`);
   }
 
-  if(mv.us){
-    const up = usPlan(), d = US_FEED.data;
-    const ugo = d?.ok && usFeedLive() ? (d.ranking||[]).filter(r=>typeof r.eligible==='boolean'?r.eligible:(Number.isFinite(Number(r.score))&&Number(r.score)>=usFloor())).length : 0;
-    cards.push(`<div class="st" title="US suggest-only signals and IBKR sizing from typed US Capital $.">
-      <div class="st-l">US · IBKR Suggest</div>
-      <div class="st-v" style="color:#818cf8">${ugo} GO <span style="font-size:13px;color:var(--t2)">· ${up.funded} sized ($${up.spent.toFixed(0)})</span></div>
-      <div class="st-d">${escHtml(usMarketStatus())} · ${up.capital>0?'$'+up.capital.toFixed(0)+' cash':'Set US Capital in ⚙ Rules'}</div></div>`);
-    const uAcc = usAccountCard();
-    if(uAcc) cards.push(uAcc);
-  }
+  // US · IBKR top cards retired (21 Dec 2026: NSE-only cockpit until Zerodha US edge is proven)
 
   document.getElementById('statsBar').innerHTML = cards.join('');
   balanceGrids();
