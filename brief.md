@@ -1,10 +1,11 @@
-# Active Task: Deployed v2010 / Operational
+# Active Task: Deployed v2011 / Operational
 
-Rocket Scanner v2010 deployed at 2026-12-21 14:28 IST. System operational and in sync with origin/master.
+Rocket Scanner v2011 deployed at 2026-12-21 14:35 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2011:** PUOS Combined<=0 gate + auto-cancel positive-score swap GTTs + Cockpit [-100,+100] clamp
 - **v2010:** Instant buy/sell/tradebook SSE sync + self-healing Open Positions hydration
 - **v2009:** Meeting #97 Conviction Waterfall Idle-Cash Top-Up + armed-stop preservation + headroom UI
 - **v2008:** Combined-Score loss-trim priority (<=0%), Open Positions Combined Score column, Goal modal equity fix, boardroom_opening sync
