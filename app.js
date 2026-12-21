@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-21 11:03 IST'; // release build date (IST)
-const APP_VERSION=2005;
+const BUILD_TS='2026-12-21 11:08 IST'; // release build date (IST)
+const APP_VERSION=2006;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -1460,8 +1460,7 @@ async function saveInputsToDrive(files){
 let _helperInputBackup=Promise.resolve();
 function queueHelperInputBackup(files){
   _helperInputBackup=_helperInputBackup.then(()=>saveInputsToDrive(files)).catch(e=>{
-    console.warn('Helper input Drive backup failed',e);
-    showToast('Drive input backup failed. Local inputs are loaded; reconnect Drive to retry.',5000,true);
+    console.warn('Helper input Drive backup skipped/failed (local inputs OK):',e);
   });
   return _helperInputBackup;
 }
@@ -1470,7 +1469,7 @@ function saveBrainInBackground(label='Brain saved'){
     FS.write(FS.getBrain(),{report:true})
       .then(result=>{
         if(result.ok)return;
-        if(result.localOk) showToast('Brain saved on this computer, but the app\'s Drive backup failed. Drive for desktop sync is separate.',7000,true);
+        if(result.localOk) { console.warn('Brain saved locally; optional Drive backup unavailable:', result.cloudError || ''); return; }
         else if(result.cloudError) showToast('Brain could not be saved on this computer or to the app\'s Drive backup. Keep this page open and retry.',7000,true);
         else showToast('Brain could not be saved on this computer. Keep this page open and check browser storage.',7000,true);
       })
