@@ -328,12 +328,10 @@
               const txtCls = sc == null ? 'text-obs-t3' : isNeg ? 'text-red-400' : sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
               const lbl = sc == null ? '—' : (sc > 0 ? '+' : '') + sc + '%';
               const rawTxt = v.raw != null ? ` · Raw: ${v.raw > 0 ? '+' : ''}${v.raw}` : '';
-              const trigTxt = v.triggered ? ' · Triggered: YES' : ' · Triggered: no';
-              const tip = `${v.name}: ${lbl}${rawTxt}${trigTxt}`;
-              const trigDot = v.triggered ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 align-middle" title="Buy gate triggered"></span>' : '';
+              const tip = `${v.name}: ${lbl}${rawTxt}`;
               return `
                 <td class="px-2 py-2.5 text-right font-mono" title="${tip.replace(/"/g, '&quot;')}">
-                  <div class="text-[12.5px] font-medium ${txtCls}">${trigDot}${lbl}</div>
+                  <div class="text-[12.5px] font-medium ${txtCls}">${lbl}</div>
                   <div class="w-full h-1 bg-obs-bg rounded-full overflow-hidden mt-1">
                     <div class="h-full ${barCls} rounded-full" style="width:${sc == null ? 0 : Math.min(100, Math.abs(sc))}%"></div>
                   </div>

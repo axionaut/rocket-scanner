@@ -1,10 +1,11 @@
-# Active Task: Deployed v2006 / Operational
+# Active Task: Deployed v2007 / Operational
 
-Rocket Scanner v2006 deployed at 2026-12-21 11:08 IST. System operational and in sync with origin/master.
+Rocket Scanner v2007 deployed at 2026-12-21 11:23 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2007:** Unify Auto-Buy onto single 8-model Combined Score (1:1 Grid parity), remove trigger dots, fix PUOS combined-mode forwarding & stale guard (rs-qa-purple signed off), show reserved GTT budget on Card 4
 - **v2006:** Silence repeated Drive backup failure toast spam when local brain/inputs save cleanly
 - **v2005:** Delete redundant FOUNDER_MEMORY.md and put core Founder rules + killed R&D dead-ends directly in auto-loaded AGENTS.md
 - **v2004:** Add permanent cross-chat memory (company/FOUNDER_MEMORY.md) + mandatory cold-start rule in AGENTS.md

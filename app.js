@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-21 11:08 IST'; // release build date (IST)
-const APP_VERSION=2006;
+const BUILD_TS='2026-12-21 11:23 IST'; // release build date (IST)
+const APP_VERSION=2007;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9538,7 +9538,7 @@ function renderStats(){
     const bookedVal = booked ? fmtSignedINR(booked.total) : '₹0.00';
     const bookedClr = booked ? (booked.total >= 0 ? 'var(--green)' : 'var(--red)') : 'var(--t3)';
     const bSum = lossBudgetSummary();
-    const trimStr = bSum ? ` · Trim ${bSum.sharePct}% (${fmtINR(bSum.avail)} left)` : '';
+    const trimStr = bSum ? ` · Trim ${bSum.sharePct}% (${bSum.res>0?fmtINR(bSum.res)+' res · ':''}${fmtINR(bSum.avail)} left)` : '';
     const bookedSub = booked
       ? `${grossStr}${grossStr&&costStr?' · ':''}${costStr}${trimStr}`
       : `No closed trades yet${trimStr}`;
