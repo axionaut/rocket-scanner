@@ -166,8 +166,10 @@
     const dir = state.sortDir === 'asc' ? 1 : -1;
     const held = x => (state.pinHeld && x.held ? 1 : 0);
     const base = rows.filter(x => !state.heldOnly || x.held);
+    const buyRank = x => x.buyStatus === 'BUY' ? 3 : x.buyStatus === 'HELD' ? 2 : x.buyStatus === 'SKIP' ? 0 : 1;
     return base.sort((a, b) => {
       if (held(a) !== held(b)) return held(b) - held(a); // pinned held stocks first within the page
+      if (state.sortCol === 'COMBINED' && state.sortDir === 'desc' && buyRank(a) !== buyRank(b)) return buyRank(b) - buyRank(a);
       if (state.sortCol === 'COMBINED') return (a.combinedScore - b.combinedScore) * dir;
       if (state.sortCol === 'LTP') return ((a.ltp || 0) - (b.ltp || 0)) * dir;
       if (state.sortCol === 'DAY') return ((a.dayPct || 0) - (b.dayPct || 0)) * dir;
