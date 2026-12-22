@@ -1,10 +1,11 @@
-# Active Task: Deployed v2032 / Operational
+# Active Task: Deployed v2033 / Operational
 
-Rocket Scanner v2032 deployed at 2026-12-22 14:02 IST. System operational and in sync with origin/master.
+Rocket Scanner v2033 deployed at 2026-12-22 14:15 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2033:** Sprint M3: Paper=Live v1983 sizing/guardrail parity + automated QA regression gates
 - **v2032:** Sprint M2: Empirical-Bayes velocity, unified execution contract, live LC-lock freshness, UI truth, non-Indian desk names & Blue/Red Purple-Team clarity
 - **v2031:** Sprint M1: bridge-entry pruning, fail-closed depthAt/ticks, single roster truth, 5-role names
 - **v2030:** Induct STAGE2_DRYVOL_OPEN_DIP (Wave 6 09:16-09:22 Open high-ATR VCP dip specialist)
