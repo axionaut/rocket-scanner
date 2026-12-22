@@ -1,10 +1,11 @@
-# Active Task: Deployed v2021 / Operational
+# Active Task: Deployed v2022 / Operational
 
-Rocket Scanner v2021 deployed at 2026-12-22 09:26 IST. System operational and in sync with origin/master.
+Rocket Scanner v2022 deployed at 2026-12-22 09:29 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2022:** Un-retire ROCKET_DNA_218_V1 (remove >=15 regime cliff) + show regime trade count (nt) beside VEL in League table
 - **v2021:** Fix blank Rocket 2S RB3.5 column + differentiate Low-Beta Mom + permanent Zero-Blank-Column invariant in qa-audit.cjs
 - **v2020:** Honest MTM Profit Factor (includes open unrealized P&L) + tighten auto-retire (>=15 trades in >=1 winning regime)
 - **v2019:** Clarify League cut-line copy: '0% Combined Score weight' instead of 'still paper-trading'

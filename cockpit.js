@@ -448,7 +448,7 @@
             </td>
             <td class="px-2 py-2.5 text-right">${wtCell}</td>
             <td class="px-2 py-2.5 text-right text-obs-t2">${m.trades == null ? '—' : m.trades}</td>
-            <td class="px-2 py-2.5 text-right ${posCls(vel)}">${sgn(vel, '₹' + fx(vel, 1))}</td>
+            <td class="px-2 py-2.5 text-right ${posCls(vel)}" title="Current regime MTM Capital Velocity over ${m.tradesInRegime ?? 0} regime trades (shrunk by min(1, n/25) for ranking & weights)">${sgn(vel, '₹' + fx(vel, 1))}${fin(vel) && m.tradesInRegime != null ? ` <span class="text-[10px] text-obs-t3">(${m.tradesInRegime}t)</span>` : ''}</td>
             <td class="px-2 py-2.5 text-right ${posCls(m.netPnlRs)}">${sgn(m.netPnlRs, '₹' + inr(m.netPnlRs))}</td>
             <td class="px-2 py-2.5 text-right ${posCls(m.globalPerTradeRs)}">${sgn(m.globalPerTradeRs, '₹' + inr(m.globalPerTradeRs))}</td>
             <td class="px-2 py-2.5 text-right text-obs-t1">${fx(m.pf, 2)}</td>
