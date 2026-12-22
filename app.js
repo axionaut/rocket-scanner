@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-22 14:15 IST'; // release build date (IST)
-const APP_VERSION=2033;
+const BUILD_TS='2026-12-22 14:24 IST'; // release build date (IST)
+const APP_VERSION=2034;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8424,6 +8424,7 @@ function openGoalModal(){
   const dlg=document.getElementById('goalModal');if(!dlg)return;
   renderGoalModalBody();
   if(!dlg.open)dlg.showModal();
+  if(!FINANCIAL_GOAL?.syncedAt&&typeof syncFinancialGoalNow==='function'){try{syncFinancialGoalNow();}catch(_){}}
 }
 function closeGoalModal(){
   const dlg=document.getElementById('goalModal');if(dlg&&dlg.open)dlg.close();
@@ -8437,7 +8438,7 @@ function financeMonthlyWithdrawal(){
 // Goal source updated: recalculate goal/compounding math.
 function onFinanceChanged(){
   _goalCfgMemo=null;_goalRateCache=null;
-  try{invalidateTargetAnchorCaches();renderStats();refreshGoalReadout();}catch(e){}
+  try{invalidateTargetAnchorCaches();renderStats();refreshGoalReadout();if(document.getElementById('goalModal')?.open)renderGoalModalBody();}catch(e){}
 }
 function openGoalInFinance(){ return openGoalModal(); }
 function goalRemainingDays(g){return Math.max(0,Number(g.days)||0);}
@@ -9190,12 +9191,14 @@ function getGoalFreeCapitalParts(){
   const c=getComputedCapital();
   const typed=parseFloat(document.getElementById('fCapital')?.value);
   const hasManual=Number.isFinite(typed)&&typed>0;
-  const total=hasManual?typed:c.total;
+  const ckEq=(!hasManual&&!(c.total>0))?(Number(window.__CK_EXEC?.equity)||0):0;
+  const effTotal=c.total>0?c.total:ckEq;
+  const total=hasManual?typed:effTotal;
   // v1078: report the real cash components instead of the hardcoded zeros left over from the
   // v539-v543 saga. A manual override still wins outright and is reported as such.
-  return {holdings:c.holdings,positions:c.positions,computed:c.total,field:hasManual?typed:0,
-          overridden:hasManual&&Math.round(typed)!==Math.round(c.total),
-          invested:hasManual?typed:(c.invested??c.total),cap:hasManual?typed:0,
+  return {holdings:c.holdings,positions:c.positions,computed:effTotal,field:hasManual?typed:0,
+          overridden:hasManual&&Math.round(typed)!==Math.round(effTotal),
+          invested:hasManual?typed:(c.invested??effTotal),cap:hasManual?typed:0,
           sells:hasManual?0:c.sells,buys:hasManual?0:c.buys,
           idleCash:hasManual?0:c.idleCash,cash:hasManual?0:c.idleCash,
           posStale:c.posStale,

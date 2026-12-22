@@ -114,7 +114,9 @@
         executableGoCount: fin(p.executableGoCount) ? Number(p.executableGoCount) : null,
         fundedCount: fin(p.fundedCount) ? Number(p.fundedCount) : null,
         fundedRs: fin(p.fundedRs) ? Number(p.fundedRs) : null,
+        equity: fin(p.equity ?? (p.account && p.account.equity)) ? Number(p.equity ?? (p.account && p.account.equity)) : null,
       };
+      try { if (document.getElementById('goalModal')?.open && typeof window.renderGoalModalBody === 'function') window.renderGoalModalBody(); } catch (_) {}
     }
   }
 
