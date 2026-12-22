@@ -59,7 +59,7 @@
       globalPerTradeRs: fin(g.perTradeRs) ? g.perTradeRs : null,
       pf: fin(g.pf) ? g.pf : null,
       maxDdPct: fin(g.ddPct) ? g.ddPct : null,
-      state: g.state === 'READY' ? 'READY' : (g.state === 'IMMUNE' ? 'IMMUNE' : null),
+      state: ['ACTIVE', 'BENCH', 'INCUBATING', 'RETIRE', 'READY'].includes(g.state) ? g.state : (g.tier || null),
       weightPct: isGrid && fin(g.weightPct) ? g.weightPct : 0
     };
   }
@@ -109,6 +109,13 @@
     state.feedAgeSec = fin(p.ageSec) ? p.ageSec : null;
     state.feedAt = Date.now();
     state.feedErr = null;
+    if (typeof window !== 'undefined') {
+      window.__CK_EXEC = {
+        executableGoCount: fin(p.executableGoCount) ? Number(p.executableGoCount) : null,
+        fundedCount: fin(p.fundedCount) ? Number(p.fundedCount) : null,
+        fundedRs: fin(p.fundedRs) ? Number(p.fundedRs) : null,
+      };
+    }
   }
 
   function modelForActiveRegime(m, isGrid) {
@@ -817,7 +824,7 @@
                 <div class="text-[11px] text-cyan-300 mt-0.5">${row.totalTicketRs == null ? '—' : '₹' + row.totalTicketRs.toLocaleString('en-IN')}</div>
               </div>
               <div class="bg-obs-bg border border-obs-border rounded-xl p-3">
-                <div class="text-[10px] text-obs-t3">Wave 1C Stop</div>
+                <div class="text-[10px] text-obs-t3">Dynamic Stop (v1983)</div>
                 <div class="text-sm font-medium text-red-400 mt-1">${row.slPx == null ? '—' : '₹' + row.slPx.toFixed(2)}</div>
                 <div class="text-[11px] text-obs-t2 mt-0.5">${row.slPctDisplay == null ? '—' : '-' + row.slPctDisplay + '% risk'}</div>
               </div>
@@ -833,13 +840,15 @@
           <div>
             <div class="flex items-center justify-between mb-2">
               <span class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${nModels}-Model Votes (${state.activeRegimeId})</span>
-              <span class="text-[10px] font-mono text-obs-t3">${firingCount}/${nModels} &ge; 60%</span>
+              <span class="text-[10px] font-mono text-obs-t3">${firingCount}/${nModels} positive (&gt;0%)</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 bg-obs-bg border border-obs-border rounded-xl p-3.5">
               ${row.votes.map(v => {
-                const sc = v.score || 0;
-                const barCls = sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
-                const tagCls = sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
+                const sc = fin(v.score) ? Number(v.score) : null;
+                const absW = sc == null ? 0 : Math.min(100, Math.abs(sc));
+                const barCls = sc == null ? 'bg-slate-700' : sc < 0 ? 'bg-red-500' : sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-500';
+                const tagCls = sc == null ? 'text-obs-t3' : sc < 0 ? 'text-red-400' : sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
+                const scTxt = sc == null ? '—' : (sc > 0 ? '+' : '') + sc + '%';
                 return `
                   <div class="space-y-1 font-mono text-[11px]">
                     <div class="flex items-center justify-between">
@@ -850,11 +859,11 @@
                       <span class="flex items-center gap-1.5 shrink-0">
                         <span class="text-[9px] ${v.weightPct < 0 ? 'text-red-400' : v.weightPct > 0 ? 'text-emerald-400' : 'text-obs-t3'}">${sw(v.weightPct)}%</span>
                         <span class="text-[9px] ${v.weightPct < 0 ? 'text-red-400' : v.weightPct > 0 ? 'text-emerald-400' : 'text-obs-t3'}" title="contribution = weight/100 x score">${v.score == null ? '' : '(' + sw(v.weightPct * v.score / 100) + ')'}</span>
-                        <span class="font-medium w-8 text-right ${tagCls}">${v.score == null ? '—' : v.score + '%'}</span>
+                        <span class="font-medium w-11 text-right ${tagCls}">${scTxt}</span>
                       </span>
                     </div>
                     <div class="w-full h-1.5 bg-obs-card rounded-full overflow-hidden">
-                      <div class="h-full ${barCls} rounded-full" style="width:${sc}%"></div>
+                      <div class="h-full ${barCls} rounded-full" style="width:${absW}%"></div>
                     </div>
                   </div>
                 `;

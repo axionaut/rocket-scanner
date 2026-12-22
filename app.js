@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-22 13:51 IST'; // release build date (IST)
-const APP_VERSION=2031;
+const BUILD_TS='2026-12-22 14:02 IST'; // release build date (IST)
+const APP_VERSION=2032;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9507,9 +9507,16 @@ function renderStats(){
     const isCombinedMode = (ec?.executionMode || 'combined') === 'combined';
     const abDiag = (typeof AUTO_BUY_STATUS !== 'undefined' && AUTO_BUY_STATUS?.lastAutoBuyDiag) ? AUTO_BUY_STATUS.lastAutoBuyDiag : null;
     const boughtToday = (typeof AUTO_BUY_STATUS !== 'undefined' && Number(AUTO_BUY_STATUS?.countToday)) ? Number(AUTO_BUY_STATUS.countToday) : 0;
-    const go = (isCombinedMode && abDiag && Array.isArray(abDiag.pool)) ? abDiag.pool.length : ALL.filter(isStockEligible).length;
-    const fundedCnt = (isCombinedMode && abDiag && Array.isArray(abDiag.funded)) ? abDiag.funded.length : plan.funded.size;
-    const fundedAmt = (isCombinedMode && abDiag && Array.isArray(abDiag.funded)) ? abDiag.funded.reduce((s, x) => s + (Number(x.budget) || 0), 0) : totalAlloc;
+    const ckExec = (typeof window !== 'undefined' && window.__CK_EXEC) ? window.__CK_EXEC : null;
+    const go = (isCombinedMode && ckExec && ckExec.executableGoCount != null)
+      ? Number(ckExec.executableGoCount)
+      : ((isCombinedMode && abDiag && Array.isArray(abDiag.pool)) ? abDiag.pool.length : ALL.filter(isStockEligible).length);
+    const fundedCnt = (isCombinedMode && ckExec && ckExec.fundedCount != null)
+      ? Number(ckExec.fundedCount)
+      : ((isCombinedMode && abDiag && Array.isArray(abDiag.funded)) ? abDiag.funded.length : plan.funded.size);
+    const fundedAmt = (isCombinedMode && ckExec && ckExec.fundedRs != null)
+      ? Number(ckExec.fundedRs)
+      : ((isCombinedMode && abDiag && Array.isArray(abDiag.funded)) ? abDiag.funded.reduce((s, x) => s + (Number(x.budget) || 0), 0) : totalAlloc);
     const heldCount = typeof SUPPRESSED_HELD==='number' ? SUPPRESSED_HELD : (HOLDINGS?.length||0);
     const goClr = go>0 ? 'var(--green)' : 'var(--t1)';
     const fundedTxt = fundedCnt>0
@@ -11117,7 +11124,7 @@ function buildModelFilterEvidenceHTML(E){
       const span=c?.from?` ${c.from}${c.through&&c.through!==c.from?' to '+c.through:''}`:'';
       const how=c?.backfilled?`${c.backfilled} from the history backfill (6 Aug-21 Oct, ${escHtml(name)}'s monthly walk-forward model scoring every blocked stock) and the rest live`:'live trades only';
       return `<b style="color:var(--t2)">${escHtml(name)}</b> (the selected model) — the trades it would have bought if this one filter were off, added up${span}: ${how}. If filter off = gains missed minus losses avoided after charges; <span style="color:var(--green)">positive</span> means the filter is costing you money, <span style="color:var(--red)">negative</span> means it is saving you. ${m==='ENS'?'Ensemble has no history backfill (its scores for blocked stocks were never saved), so it fills forward from 23 Oct.':''} Switch the model above to see another model's totals.`;})()}</div>
-    <details style="font-size:12px;color:var(--t3);margin-top:6px"><summary style="cursor:pointer">How filter cost is measured</summary><div style="margin-top:6px">Removing this one rule must qualify a model signal; all other configured rules and entry checks still apply. Each stock/model/rule/session gets one independent observation of at least \u20b95,000, rounded to whole shares, within normal-bar turnover and displayed quote quantities. We use the fresh ask for entry and fresh bid for valuation, less estimated same-day charges. Open observations move until the session's final minute; missing closing quotes stay unresolved. This same-session benchmark does not simulate GTT exits, shared account cash or actual account P&amp;L. Multi-rule exclusions are not attributed to an individual rule, and alternative rule-removal scenarios are not added together. History rows (PATH/STACK, 6 Aug-21 Oct) use that day's REG1 file from the previous session, the 5-minute decision's minute close as entry and the session's last traded minute as mark, with the same charges.</div></details>
+    <details open style="font-size:12px;color:var(--t3);margin-top:6px"><summary style="cursor:pointer">How filter cost is measured</summary><div style="margin-top:6px">Removing this one rule must qualify a model signal; all other configured rules and entry checks still apply. Each stock/model/rule/session gets one independent observation of at least \u20b95,000, rounded to whole shares, within normal-bar turnover and displayed quote quantities. We use the fresh ask for entry and fresh bid for valuation, less estimated same-day charges. Open observations move until the session's final minute; missing closing quotes stay unresolved. This same-session benchmark does not simulate GTT exits, shared account cash or actual account P&amp;L. Multi-rule exclusions are not attributed to an individual rule, and alternative rule-removal scenarios are not added together. History rows (PATH/STACK, 6 Aug-21 Oct) use that day's REG1 file from the previous session, the 5-minute decision's minute close as entry and the session's last traded minute as mark, with the same charges.</div></details>
     ${!SURV_COST_STATUS?`<div style="color:var(--t3);font-size:12px;margin-top:6px">Connect the updated helper to load forward filter-cost observations.</div>`:SURV_COST_STATUS.ok?'':`<div style="color:var(--red);font-size:12px;margin-top:6px">Filter-cost measurements unavailable: ${escHtml(SURV_COST_STATUS.error||'ledger unavailable')}</div>`}
     ${survMeta}
     ${buildSurvCorrHTML()}
@@ -12997,10 +13004,10 @@ function buildIbkrBrokerPanel(){
     <div style="font-size:11px;color:var(--t2)">${age===null?'No broker snapshot yet':'Bridge sync '+age+'s ago / '+escHtml(new Date(d.asOf).toLocaleTimeString())}. Portfolio marks from TWS; live quote entitlement is unverified.${IBKR_FEED.error?' '+escHtml(IBKR_FEED.error):''}${!live&&d?' ? Last known values; not current.':''}</div>
     <div style="overflow:auto;margin-top:10px"><table style="width:100%;font-size:12px"><thead><tr><th>Position</th><th>Quantity</th><th>Avg cost / unit</th><th>TWS mark</th><th>Market value</th><th>Unrealized</th></tr></thead><tbody>${rows||'<tr><td colspan="6">'+(d?.complete?.positions?'No broker positions':'Position download pending')+'</td></tr>'}</tbody></table></div>
     <div style="margin-top:10px"><button class="btn" onclick="useIbkrCash()" ${live&&ibkrCash()!==null?'':'disabled'}>Use ${money(ibkrCash())} cash for US sizing</button> <small>Updates the suggested capital only when clicked.</small></div>
-    <details style="margin-top:10px"><summary>Open orders (${orders.length}) / session executions (${fills.length})</summary><div style="overflow:auto"><table style="width:100%;font-size:12px"><thead><tr><th>Symbol</th><th>Side</th><th>Quantity</th><th>Type</th><th>Limit</th><th>Status</th></tr></thead><tbody>${orderRows||'<tr><td>'+(d?.complete?.orders?'No open orders reported':'Order download pending')+'</td></tr>'}</tbody></table><p style="font-size:11px">Executions available in this TWS session; this is not a complete historical performance record.</p><table style="width:100%;font-size:12px"><thead><tr><th>Symbol</th><th>Side</th><th>Quantity</th><th>Price</th><th>Time</th><th>Commission</th></tr></thead><tbody>${fillRows||'<tr><td>No session executions reported</td></tr>'}</tbody></table></div></details>
+    <details open style="margin-top:10px"><summary>Open orders (${orders.length}) / session executions (${fills.length})</summary><div style="overflow:auto"><table style="width:100%;font-size:12px"><thead><tr><th>Symbol</th><th>Side</th><th>Quantity</th><th>Type</th><th>Limit</th><th>Status</th></tr></thead><tbody>${orderRows||'<tr><td>'+(d?.complete?.orders?'No open orders reported':'Order download pending')+'</td></tr>'}</tbody></table><p style="font-size:11px">Executions available in this TWS session; this is not a complete historical performance record.</p><table style="width:100%;font-size:12px"><thead><tr><th>Symbol</th><th>Side</th><th>Quantity</th><th>Price</th><th>Time</th><th>Commission</th></tr></thead><tbody>${fillRows||'<tr><td>No session executions reported</td></tr>'}</tbody></table></div></details>
   </section>`;
 }
-function buildUsPositionsPanel(){const manual=buildUsManualPositionsPanel();return buildIbkrBrokerPanel()+(manual?'<details style="margin-top:10px"><summary>Manually recorded US ledger (separate)</summary>'+manual+'</details>':'');}
+function buildUsPositionsPanel(){const manual=buildUsManualPositionsPanel();return buildIbkrBrokerPanel()+(manual?'<details open style="margin-top:10px"><summary>Manually recorded US ledger (separate)</summary>'+manual+'</details>':'');}
 function buildUsManualPositionsPanel(){
   const l=usLedger(),dt=usDayTradeStatus(l),f=v=>Number.isFinite(v)?'$'+v.toFixed(2):'—';
   const sg=v=>Number.isFinite(v)?(v>=0?'+':'-')+'$'+Math.abs(v).toFixed(2):'—',cl=v=>v>0?'var(--green)':v<0?'var(--red)':'var(--t3)';
@@ -17281,9 +17288,10 @@ async function loadAutoRegimeStatus(){
       AUTO_REGIME_STATE=j;
       renderAutoRegimeBtn();
       try{renderStats();}catch(_){}
-      if(j.enabled&&j.activeModel){
+      const routed = j.lastRoutedModel || j.activeModel;
+      if(j.enabled&&routed&&(executionControls?.executionMode||'combined')==='single'){
         const sel=document.getElementById('fModel');
-        if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateModeUI();}
+        if(sel&&sel.value!==routed){sel.value=routed;updateModeUI();}
       }
     }
   }catch(_){}
@@ -17297,9 +17305,10 @@ async function toggleAutoRegime(){
     if(!res.ok||!j?.ok)throw new Error(j?.why||'Toggle failed');
     AUTO_REGIME_STATE=j;
     renderAutoRegimeBtn();
-    if(j.enabled&&j.activeModel){
+    const routed = j.lastRoutedModel || j.activeModel;
+    if(j.enabled&&routed&&(executionControls?.executionMode||'combined')==='single'){
       const sel=document.getElementById('fModel');
-      if(sel&&sel.value!==j.activeModel){sel.value=j.activeModel;updateModeUI();}
+      if(sel&&sel.value!==routed){sel.value=routed;updateModeUI();}
     }
     if(document.getElementById('tab4')?.classList.contains('act'))loadModelComparison(true);
     showToast(`Auto-Regime Router ${j.enabled?'ENABLED':'PAUSED'}${j.lastDecision?.winner?' · Call: '+btstModelName(j.lastDecision.winner):''}`,3500);
@@ -17597,7 +17606,7 @@ function renderModelComparison(){
   }).join('')+`</div>`:'';
 
   // Collapsible drawer for full 7x9 matrix & recent checkpoints (keeps main view clean!)
-  const fullMatrixDrawer=`<details class="mc-details"${window._mcMatrixOpen?' open':''} ontoggle="window._mcMatrixOpen=this.open"><summary>Full 7×9 Regime Attribution Matrix &amp; Session Checkpoints</summary>${renderRegimeTelemetryPanel(cols)}</details>`;
+  const fullMatrixDrawer=`<details class="mc-details" open><summary>Full 7×9 Regime Attribution Matrix &amp; Session Checkpoints</summary>${renderRegimeTelemetryPanel(cols)}</details>`;
 
   // Open Positions & Recent Closed Trades always cleanly below
   const allPositions=cols.flatMap(c=>(c.positions||[]).map(p=>({...p,modelName:c.shortName||c.id,isLivePos:Boolean(c.isLive&&!c.showingParkedPaper&&!p.isPaper),isParkedPaper:Boolean(c.isLive&&(c.showingParkedPaper||p.isPaper))})));
