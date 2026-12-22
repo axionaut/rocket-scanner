@@ -192,13 +192,13 @@
   }
 
   function renderZTButtons(symbol) {
-    const zUrl = `https://kite.zerodha.com/markets/ext/chart/ciq/NSE/${encodeURIComponent(symbol)}`;
+    const symSafe = String(symbol || '').replace(/[^A-Z0-9._&-]/gi, '');
     const tUrl = `https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(symbol)}`;
     return `
         <span class="inline-flex items-center gap-1 ml-1.5" onclick="event.stopPropagation()">
-          <a href="${zUrl}" target="_blank" rel="noopener noreferrer" title="Open ${symbol} in Zerodha Kite"
-             class="w-4 h-4 rounded text-[9px] font-mono font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 hover:bg-orange-500/35 inline-flex items-center justify-center">Z</a>
-          <a href="${tUrl}" target="_blank" rel="noopener noreferrer" title="Open ${symbol} in TradingView"
+          <button type="button" onclick="event.stopPropagation();if(typeof kiteOpen==='function')kiteOpen('${symSafe}')" title="Open ${symSafe} in Zerodha Kite"
+             class="w-4 h-4 rounded text-[9px] font-mono font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 hover:bg-orange-500/35 inline-flex items-center justify-center cursor-pointer">Z</button>
+          <a href="${tUrl}" target="_blank" rel="noopener noreferrer" title="Open ${symSafe} in TradingView"
              class="w-4 h-4 rounded text-[9px] font-mono font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500/35 inline-flex items-center justify-center">T</a>
         </span>
       `;

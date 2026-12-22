@@ -1,10 +1,11 @@
-# Active Task: Deployed v2034 / Operational
+# Active Task: Deployed v2035 / Operational
 
-Rocket Scanner v2034 deployed at 2026-12-22 14:24 IST. System operational and in sync with origin/master.
+Rocket Scanner v2035 deployed at 2026-12-22 14:45 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2035:** Fix Z (Kite chart) button in cockpit.js to use kiteOpen(sym) with live instrument token
 - **v2034:** Fix Daily Income Goal modal live hydration (equity fallback, auto-sync & open-modal auto-refresh)
 - **v2033:** Sprint M3: Paper=Live v1983 sizing/guardrail parity + automated QA regression gates
 - **v2032:** Sprint M2: Empirical-Bayes velocity, unified execution contract, live LC-lock freshness, UI truth, non-Indian desk names & Blue/Red Purple-Team clarity
