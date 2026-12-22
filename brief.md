@@ -1,10 +1,11 @@
-# Active Task: Deployed v2036 / Operational
+# Active Task: Deployed v2037 / Operational
 
-Rocket Scanner v2036 deployed at 2026-12-22 14:52 IST. System operational and in sync with origin/master.
+Rocket Scanner v2037 deployed at 2026-12-22 15:54 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2037:** Fix post-close lcLocked false positive (asks[0][1]>0) + reinstate Tessa (6-role desk, busy-office culture & anti-sleep watchdog)
 - **v2036:** P0 Fix: De-block event loop (async setImmediate step slices, 2x cockpit cache, skip retired coil1m disk storm) to stop Auto-Buy helper 5s timeouts
 - **v2035:** Fix Z (Kite chart) button in cockpit.js to use kiteOpen(sym) with live instrument token
 - **v2034:** Fix Daily Income Goal modal live hydration (equity fallback, auto-sync & open-modal auto-refresh)
