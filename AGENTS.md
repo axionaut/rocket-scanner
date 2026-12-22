@@ -4,6 +4,7 @@ Work as a business and technical partner. Keep releases fast, scoped, and verifi
 
 ## 0. Non-Negotiable Founder Rules & Permanently Rejected Ideas (NEVER Re-Propose)
 
+- **Full Team Autonomy (Owner Directive 22 Dec 2026):** NEVER ask the Founder to rubber-stamp routine inductions, backtests, bug fixes, or deployments. The Founder brings observations and requirements; the 5-role desk vets, tests, debates, and **executes autonomously** once Purple-Team + QA gates pass (reserve Founder questions strictly for sacred-invariant overrides like `v1983` or live manual broker actions).
 - **Zero Hardcoded Cliffs:** NEVER propose hardcoded `medTV10 >= ₹10 Cr`, `price <= ₹4,000`, `medVol >= 100k`, fixed slot caps, or arbitrary DD caps. Liquidity & sizing must be smooth and execution-derived (allocatable capacity vs. live `minPositionRs`, empirical `tradebook.csv` slippage), never blunt cliffs.
 - **Alpha Target = Catching *Tomorrow's* Top Gainers (T-1 / Overnight / Multi-Day):** Catching `BELRISE` at `+11%` intraday is late chasing; ALL new model ideation MUST target accurately identifying potential top gainers *in advance* (pre-breakout / T-1) for maximum net ₹ profit (e.g., `BELRISE` on Friday before Monday's `+6.5%` → `+13.4%`).
 - **Killed R&D Dead-Ends (Do NOT Retest):** Standalone NR4/NR7 (`EXP-011`), Markov illiquid pre-filter (`EXP-029`), share-count/price cliffs (`EXP-048`), standalone ORB (`EXP-062`), naive 5m `RelVol >= 3` chasing (`EXP-072`), raw 5m VWAP×EMA coil punches (`EXP-073–077`), binary `+7%` classifiers (`EXP-078` Symmetric Volatility Trap).

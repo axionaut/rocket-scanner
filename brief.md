@@ -1,10 +1,11 @@
-# Active Task: Deployed v2023 / Operational
+# Active Task: Deployed v2024 / Operational
 
-Rocket Scanner v2023 deployed at 2026-12-22 09:34 IST. System operational and in sync with origin/master.
+Rocket Scanner v2024 deployed at 2026-12-22 10:27 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2024:** Induct LATE_FLUSH_OPEN_T1 (09:16-09:22 IST, +23.5k Base, 6/7 regimes) replacing retired MOM_ROT_15D + Full Team Autonomy in AGENTS.md
 - **v2023:** Meeting #101 Entry-Parity Fix: require real triggeredModels from positive-weight Active Grid models in Auto-Buy + block bear-regime idle-topup
 - **v2022:** Un-retire ROCKET_DNA_218_V1 (remove >=15 regime cliff) + show regime trade count (nt) beside VEL in League table
 - **v2021:** Fix blank Rocket 2S RB3.5 column + differentiate Low-Beta Mom + permanent Zero-Blank-Column invariant in qa-audit.cjs
