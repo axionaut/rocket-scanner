@@ -1,10 +1,11 @@
-# Active Task: Deployed v2027 / Operational
+# Active Task: Deployed v2028 / Operational
 
-Rocket Scanner v2027 deployed at 2026-12-22 11:21 IST. System operational and in sync with origin/master.
+Rocket Scanner v2028 deployed at 2026-12-22 11:51 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2028:** Induct Wave 5 SUPER_LEADER_2D_WASHOUT_1525 (+Rs 52.6k, PF 4.76, 7/7 reg) & RS10_BEAR_DEFIANCE_BREAK_1525 (+Rs 31.0k, 6/7 reg)
 - **v2027:** Induct Purple-Team-approved STAGE2_VCP_FLUSH_1525 (+Rs 48.0k Base / +Rs 69.9k p75, 407t)
 - **v2026:** Meeting #103: harden bracket-live stale exit (60s->20s) + Profit-Shield (-0.50%->-0.30%) + lock boardroom_opening.py into AGENTS.md
 - **v2025:** Fix cosmetic '(gap undefined%)' in bracket-live.cjs GTT log
