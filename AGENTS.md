@@ -55,7 +55,7 @@ Work as a business and technical partner. Keep releases fast, scoped, and verifi
 - **Tiered Meeting Sizes (No Token Bloat, Full Firm Rigor):**
   - **P0 / Bug / Infra Fix:** CEO + `rs-qa-purple` + `node dev/qa-audit.cjs` (+ `browser` if UI touched).
   - **Strategy / Model / Rule Change:** `rs-founder-pa` → Founder approval → `rs-quant-alpha` + `rs-qa-purple` + `node dev/qa-audit.cjs` + `browser`.
-  - **Mandatory All-Hands Triggers (Owner Rules, 21 Dec 2026):** Convene a full **5-role All-Hands meeting** (with live news/filings context on every stock review) automatically on:
+  - **Mandatory All-Hands Triggers (Owner Rules, 21 Dec 2026):** Convene a full **5-role All-Hands meeting** (ALWAYS opening with `python dev/boardroom_opening.py` for live Northstar, Equity, Need/day, MTD Net/PF, and formal Agenda + live news/filings context on every stock review) automatically on:
     1. **Every 3 version releases** (e.g., `v2010`, `v2013`, `v2016`...) plus EOD Boardroom.
     2. **Every LIVE account sell** — dissect what happened (price, ratchet/SL, news/sector context) and how to improve.
     3. **Whenever a League model's status turns `RETIRE`** — design a blank-slate replacement challenger, run full causal backtest policy (`1Y` / `7-regime` / `v1983` exits / empirical `tradebook.csv` slippage / Purple-Team gate), and replace the retired model once validated.
