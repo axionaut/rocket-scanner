@@ -1,10 +1,11 @@
-# Active Task: Deployed v2029 / Operational
+# Active Task: Deployed v2030 / Operational
 
-Rocket Scanner v2029 deployed at 2026-12-22 12:12 IST. System operational and in sync with origin/master.
+Rocket Scanner v2030 deployed at 2026-12-22 12:23 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2030:** Induct STAGE2_DRYVOL_OPEN_DIP (Wave 6 09:16-09:22 Open high-ATR VCP dip specialist)
 - **v2029:** Fix P0 authorizeAccountEntry nearMinOk enqueue loop + LATE_FLUSH_OPEN_T1 late_sh/open-drift parity
 - **v2028:** Induct Wave 5 SUPER_LEADER_2D_WASHOUT_1525 (+Rs 52.6k, PF 4.76, 7/7 reg) & RS10_BEAR_DEFIANCE_BREAK_1525 (+Rs 31.0k, 6/7 reg)
 - **v2027:** Induct Purple-Team-approved STAGE2_VCP_FLUSH_1525 (+Rs 48.0k Base / +Rs 69.9k p75, 407t)
