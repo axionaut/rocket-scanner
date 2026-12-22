@@ -1,10 +1,11 @@
-# Active Task: Deployed v2039 / Operational
+# Active Task: Deployed v2040 / Operational
 
-Rocket Scanner v2039 deployed at 2026-12-22 16:27 IST. System operational and in sync with origin/master.
+Rocket Scanner v2040 deployed at 2026-12-22 17:13 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2040:** Induct L-069 2-Head Continuous Factor models: FACTOR_2HEAD_EOD_1525 (M110B_EOD_L03) & FACTOR_2HEAD_OPEN_0916 (M110B_OPEN_L05)
 - **v2039:** A1+A2: Credit unsettled T+1 CNC sells in boardroom_opening.py + shared mrmr_daily_cache.json singleton (4x less cold-start parse)
 - **v2038:** Fix Goal pill/modal parity, persist synced Google Sheet goal in localStorage, and include unsettled T+1 CNC sell proceeds in Goal equity basis
 - **v2037:** Fix post-close lcLocked false positive (asks[0][1]>0) + reinstate Tessa (6-role desk, busy-office culture & anti-sleep watchdog)
