@@ -432,7 +432,7 @@
       leagueBody.innerHTML = rows.map((m, idx) => {
         const vel = m.velocity;
         const isCut = idx === activeModels.length && activeModels.length > 0;
-        const cutRow = isCut ? `<tr class="bg-[#090d14]"><td colspan="10" class="px-4 py-2 text-[11px] font-mono text-amber-300/80 border-y border-amber-500/30 uppercase tracking-wider">&#9660; Below Top ${activeModels.length} Cut Line — Bench / Relegation Zone (still paper-trading; earns Active slot by beating #${activeModels.length} on MTM Capital Velocity)</td></tr>` : '';
+        const cutRow = isCut ? `<tr class="bg-[#090d14]"><td colspan="10" class="px-4 py-2 text-[11px] font-mono text-amber-300/80 border-y border-amber-500/30 uppercase tracking-wider">&#9660; Below Top ${activeModels.length} Cut Line — Bench / Relegation Zone (0% Combined Score weight; earns Active slot by beating #${activeModels.length} on MTM Capital Velocity)</td></tr>` : '';
         const wtCell = m._tier === 'ACTIVE'
           ? `<span class="${m.weightPct < 0 ? 'text-red-400' : m.weightPct > 0 ? 'text-emerald-400' : 'text-obs-t3'}">${sw(m.weightPct)}%</span>${m.weightPct < 0 ? ' <span class="text-[10px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}`
           : '<span class="text-obs-t3">—</span>';

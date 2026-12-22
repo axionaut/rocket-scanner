@@ -1,10 +1,11 @@
-# Active Task: Deployed v2018 / Operational
+# Active Task: Deployed v2019 / Operational
 
-Rocket Scanner v2018 deployed at 2026-12-22 08:42 IST. System operational and in sync with origin/master.
+Rocket Scanner v2019 deployed at 2026-12-22 08:52 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2019:** Clarify League cut-line copy: '0% Combined Score weight' instead of 'still paper-trading'
 - **v2018:** Meeting #99 Pre-Open P0s: restore edgeOf(vel) nReg/25 shrinkage in cockpit + refresh 383 NSE ETFs (blocks SBIPSUBNK) + isEtf hard filter
 - **v2017:** Populate signed continuous EOD Flush T-1 score in Rankings while keeping 15:20-15:27 execution window strict
 - **v2016:** Fix false-alarm 'Filled buy: cleanup pending' ntfy alert in browser-ioc mode
