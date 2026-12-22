@@ -268,8 +268,12 @@
     const isSwap=request.kind==='opportunity-swap'||request.isOpportunitySwap;
     const budget=Math.min(live.cash,Number.isFinite(live.allocationCap)?live.allocationCap:Infinity,
       !isSwap&&Number(request.allocationBudget)>0?Number(request.allocationBudget):Infinity);
-    if(!isSwap&&Number(live.minAllocationRs)>budget+1e-7)throw Error('Cash left is below the minimum all-in allocation');
     const unit=isSwap?request.cap*1.003:accountEntryDebit(1,request.cap);
+    // Parity with planAccountEntries nearMinOk: if budget is within 5% or 1 share of minAllocationRs
+    // and still covers economic cost-coverage minimum, authorize cleanly instead of looping.
+    const rawMin=Number(live.minAllocationRs)||0;
+    const nearMinOk=!isSwap&&rawMin>budget+1e-7&&rawMin>0&&budget>=Math.max(0,Number(minimum)||0)&&(budget>=rawMin*0.95||rawMin-budget<=unit);
+    if(!isSwap&&!nearMinOk&&rawMin>budget+1e-7)throw Error('Cash left is below the minimum all-in allocation');
     let qty=Math.min(request.qty,quantityWithinBudget(budget,request.cap,unit));
     if(!isSwap){while(qty>0&&accountEntryDebit(qty,request.cap)>budget+1e-7)qty--;}
     if(!(qty>0)) {
