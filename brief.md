@@ -1,10 +1,11 @@
-# Active Task: Deployed v2020 / Operational
+# Active Task: Deployed v2021 / Operational
 
-Rocket Scanner v2020 deployed at 2026-12-22 09:05 IST. System operational and in sync with origin/master.
+Rocket Scanner v2021 deployed at 2026-12-22 09:26 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2021:** Fix blank Rocket 2S RB3.5 column + differentiate Low-Beta Mom + permanent Zero-Blank-Column invariant in qa-audit.cjs
 - **v2020:** Honest MTM Profit Factor (includes open unrealized P&L) + tighten auto-retire (>=15 trades in >=1 winning regime)
 - **v2019:** Clarify League cut-line copy: '0% Combined Score weight' instead of 'still paper-trading'
 - **v2018:** Meeting #99 Pre-Open P0s: restore edgeOf(vel) nReg/25 shrinkage in cockpit + refresh 383 NSE ETFs (blocks SBIPSUBNK) + isEtf hard filter
