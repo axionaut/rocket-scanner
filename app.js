@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-22 15:54 IST'; // release build date (IST)
-const APP_VERSION=2037;
+const BUILD_TS='2026-12-22 16:09 IST'; // release build date (IST)
+const APP_VERSION=2038;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8331,18 +8331,30 @@ function _computeGoalConfig(rawCfg){
           withdrawAmount:linked?fin:withdrawAmount,withdrawFreq:linked?'monthly':withdrawFreq,
           withdrawSource:linked?'finance':'typed',reinvestPct};
 }
-var FINANCIAL_GOAL={sheetId:'19pc6z2orZFksoe3g-UktLcnv8xIrOKErINKEjE3Yuzg',sheet:'Household',label:'Per day required income',cell:null,dailyTargetRs:12000,syncedAt:null,error:null};
+const GOAL_SHEET_CACHE_KEY='rs_financial_goal_cache_v1';
+var FINANCIAL_GOAL=(()=>{
+  const base={sheetId:'19pc6z2orZFksoe3g-UktLcnv8xIrOKErINKEjE3Yuzg',sheet:'Household',label:'Per day required income',cell:null,dailyTargetRs:12000,syncedAt:null,error:null};
+  try{
+    const raw=typeof localStorage!=='undefined'?localStorage.getItem(GOAL_SHEET_CACHE_KEY):null;
+    if(raw){const parsed=JSON.parse(raw);if(parsed&&typeof parsed==='object')return {...base,...parsed};}
+  }catch(_){}
+  return base;
+})();
+let _goalRetryTimer=null;
 function updateGoalButtonLabel(){
   const btn=document.getElementById('goalBtn');if(!btn)return;
-  const d=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
+  const ms=typeof getGoalMonthSnapshot==='function'?getGoalMonthSnapshot():null;
+  const d=(ms&&ms.monthlyGoal>0&&ms.needTodayMonthly>0)?Math.round(ms.needTodayMonthly):(Number(FINANCIAL_GOAL?.dailyTargetRs)||0);
   const short=d>=1000?('₹'+(d%1000===0?(d/1000):+(d/1000).toFixed(1))+'K/d'):(d>0?'₹'+d+'/d':'Goal');
   btn.textContent='🎯 '+short;
-  btn.title=`Daily target ${d>0?fmtINR(d)+'/day':'unset'} synced by label "${FINANCIAL_GOAL.label||'Per day required income'}" from ${FINANCIAL_GOAL.sheet}${FINANCIAL_GOAL.cell?' (auto-found '+FINANCIAL_GOAL.cell+')':''}`;
+  btn.title=`Need Today (Monthly): ${d>0?fmtINR(d)+'/day':'unset'} · synced by label "${FINANCIAL_GOAL.label||'Per day required income'}" from ${FINANCIAL_GOAL.sheet}${FINANCIAL_GOAL.cell?' (auto-found '+FINANCIAL_GOAL.cell+')':''}`;
 }
 function applyFinancialGoal(g){
   if(!g||typeof g!=='object')return;
   const prev=FINANCIAL_GOAL.dailyTargetRs, prevLiab=FINANCIAL_GOAL.totalLiabilitiesRs;
   FINANCIAL_GOAL={...FINANCIAL_GOAL,...g};
+  try{if(typeof localStorage!=='undefined')localStorage.setItem(GOAL_SHEET_CACHE_KEY,JSON.stringify(FINANCIAL_GOAL));}catch(_){}
+  if(_goalRetryTimer){clearTimeout(_goalRetryTimer);_goalRetryTimer=null;}
   updateGoalButtonLabel();
   if(FINANCIAL_GOAL.dailyTargetRs!==prev||FINANCIAL_GOAL.totalLiabilitiesRs!==prevLiab){
     _goalCfgMemo=null;
@@ -8355,9 +8367,13 @@ async function syncFinancialGoalNow(){
   const btn=document.getElementById('goalSyncBtn');
   if(btn){btn.disabled=true;btn.textContent='Syncing…';}
   try{
-    const j=await readHelperResponse('/api/financial-goal?refresh=1',{timeout:10000});
+    const j=await readHelperResponse('/api/financial-goal?refresh=1',{timeout:15000});
     if(j&&j.ok)applyFinancialGoal(j);
-  }catch(_){}
+  }catch(_){
+    if(!FINANCIAL_GOAL?.syncedAt&&!_goalRetryTimer){
+      _goalRetryTimer=setTimeout(()=>{_goalRetryTimer=null;syncFinancialGoalNow();},6000);
+    }
+  }
   if(btn){btn.disabled=false;btn.textContent='↻ Sync Sheet';}
   renderGoalModalBody();
 }
@@ -8438,7 +8454,7 @@ function financeMonthlyWithdrawal(){
 // Goal source updated: recalculate goal/compounding math.
 function onFinanceChanged(){
   _goalCfgMemo=null;_goalRateCache=null;
-  try{invalidateTargetAnchorCaches();renderStats();refreshGoalReadout();if(document.getElementById('goalModal')?.open)renderGoalModalBody();}catch(e){}
+  try{invalidateTargetAnchorCaches();renderStats();refreshGoalReadout();updateGoalButtonLabel();if(document.getElementById('goalModal')?.open)renderGoalModalBody();}catch(e){}
 }
 function openGoalInFinance(){ return openGoalModal(); }
 function goalRemainingDays(g){return Math.max(0,Number(g.days)||0);}
@@ -8625,11 +8641,14 @@ function getCapitalBuckets(){
     ? Math.max(0,Number(KITE_MARGINS.net))
     : null;
   const idleCash=liveBrokerCash!=null ? +liveBrokerCash.toFixed(0) : Math.max(0,+(sellProceeds-buyCost).toFixed(0));
+  const unsettledSellRs=(!posStale&&liveBrokerCash!=null&&sellProceeds>buyCost&&liveBrokerCash<(sellProceeds-buyCost)*0.5)
+    ? Math.round((sellProceeds-buyCost)-liveBrokerCash)
+    : 0;
   delivery=+delivery.toFixed(0); todayBuys=+todayBuys.toFixed(0);
   return {delivery,todayBuys,sellProceeds:+sellProceeds.toFixed(0),buyCost:+buyCost.toFixed(0),
-          idleCash,posStale,
+          idleCash,unsettledSellRs,posStale,
           invested:delivery+todayBuys,
-          total:Math.max(0,delivery+todayBuys+idleCash)};
+          total:Math.max(0,delivery+todayBuys+idleCash+unsettledSellRs)};
 }
 let _capitalMemo=null;
 function getComputedCapital(){
