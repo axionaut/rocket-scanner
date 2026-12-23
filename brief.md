@@ -1,10 +1,11 @@
-# Active Task: Deployed v2044 / Operational
+# Active Task: Deployed v2045 / Operational
 
-Rocket Scanner v2044 deployed at 2026-12-23 10:03 IST. System operational and in sync with origin/master.
+Rocket Scanner v2045 deployed at 2026-12-23 10:38 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2045:** P0 Socket Hardening: keepAliveTimeout=5s, headersTimeout=10s, requestTimeout=30s, maxConnections=64 + SSE close/error/setTimeout(0) cleanup
 - **v2044:** C1: Guard applyPositionTopUpReset against wiping legacy-wide stops, remove stopResetPending mask, and enforce pre-trade winner-pyramid newBE<=activeStop (v1983)
 - **v2043:** P0 Fix: Stop MINUTE_STORE queueUniverseRowReady feedback storm + disable single-model Auto-Regime switching in combined mode & exclude RETIRE models (MOM_ROT_15D)
 - **v2042:** B1+B2: Unified Kite utilised.holding_sales*0.25 T+1 equity parity + capital_audit holding_sales logging + exact M109 cost_slip_bps & EOD minFreeze guard
