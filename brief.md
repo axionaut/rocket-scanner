@@ -1,10 +1,11 @@
-# Active Task: Deployed v2047 / Operational
+# Active Task: Deployed v2048 / Operational
 
-Rocket Scanner v2047 deployed at 2026-12-23 10:51 IST. System operational and in sync with origin/master.
+Rocket Scanner v2048 deployed at 2026-12-23 12:03 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2048:** Induct MORNING_IGNITION_1000 & PURE_BEAR_ELASTIC_SPRING_0930 + per-regime Top-8 attribution & regime pill parity
 - **v2047:** Fix shadow model lazy-init & report() inclusion for FACTOR_2HEAD_EOD_1525_YOYPAT (0% weight, excluded from Active Grid)
 - **v2046:** Induct FACTOR_2HEAD_EOD_1525_YOYPAT (M113B 15/15 plateau, Paper-only shadow A/B challenger, 0% live weight)
 - **v2045:** P0 Socket Hardening: keepAliveTimeout=5s, headersTimeout=10s, requestTimeout=30s, maxConnections=64 + SSE close/error/setTimeout(0) cleanup

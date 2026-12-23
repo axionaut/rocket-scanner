@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-23 10:51 IST'; // release build date (IST)
-const APP_VERSION=2047;
+const BUILD_TS='2026-12-23 12:03 IST'; // release build date (IST)
+const APP_VERSION=2048;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9515,8 +9515,9 @@ function renderStats(){
     const regClr = baseRg==='UP' ? 'var(--green)' : baseRg==='DOWN' ? 'var(--red)' : 'var(--amber)';
     const sessLbl = isEquitySession(Date.now()) ? 'session open' : 'closed';
     const pctileBadge = dec?.ready && dec.breadthPercentile!=null ? ` <span style="font-size:12px;color:var(--t2)">(P${Math.round(dec.breadthPercentile)})</span>` : '';
+    const decShort7 = dec?.regime === 'BEAR_TO_BULL' ? 'Neutral → Bull' : dec?.regime === 'BULL_TO_BEAR' ? 'Neutral → Bear' : dec?.short;
     const regVal = dec?.ready
-      ? `<span style="color:${regClr}">${escHtml(dec.short)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>${pctileBadge}`
+      ? `<span style="color:${regClr}">${escHtml(decShort7)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>${pctileBadge}`
       : (advPct!=null ? `${advPct}% <span style="font-size:13px;color:var(--t2)">advancing</span>` : 'Unavailable');
     const tercStr = dec?.breadthP33!=null && dec?.breadthP67!=null ? ` · P33/P67 ${dec.breadthP33}/${dec.breadthP67}%` : '';
     const deltaStr = dec?.ready && dec.breadthDelta15m!=null ? ` · Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%` : '';
