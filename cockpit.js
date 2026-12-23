@@ -1351,14 +1351,22 @@
     const sc = TOP10_DATA.scorecard || {};
     const mode = TOP10_DATA.mode || 'LIVE_EVOLVING';
     const isFrozen = mode === 'FROZEN_EOD';
+    const wSrc = TOP10_DATA.weightSource || 'bootstrap_uniform';
+    const uStats = TOP10_DATA.universeStats || {};
     const kpi = (lbl, val, sub, cls) => `<div class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
+    const icTxt = sc.meanSpearmanIC != null ? (sc.meanSpearmanIC >= 0 ? '+' : '') + Number(sc.meanSpearmanIC).toFixed(3) : '—';
+    const icCls = sc.meanSpearmanIC == null ? 'text-obs-t1' : sc.meanSpearmanIC > 0 ? 'text-emerald-300' : 'text-red-400';
+    const exTxt = sc.avgExcessClosePct != null ? (sc.avgExcessClosePct >= 0 ? '+' : '') + Number(sc.avgExcessClosePct).toFixed(2) + '%' : '—';
+    const pRankSub = sc.meanPctRank != null ? `Mean NSE rank: P${sc.meanPctRank}` : `${sc.totalCheckpoints || 0} intraday cp`;
+    const tdVal = sc.topDecileRate != null ? sc.topDecileRate + '%' : (sc.hit5PctRate != null ? sc.hit5PctRate + '%' : '—');
+    const bdVal = sc.bottomDecileRate != null ? sc.bottomDecileRate + '%' : (sc.bag8PctRate != null ? sc.bag8PctRate + '%' : '—');
     kEl.innerHTML = [
-      kpi('Desk Status', isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING', isFrozen ? 'Locked at 15:25 IST' : `Auto-freezes ${TOP10_DATA.freezeAtIst || '15:25 IST'}`, isFrozen ? 'text-emerald-300' : 'text-sky-300'),
-      kpi('Graded Picks', String(sc.totalGradedPicks || 0), `${sc.totalBatches || 0} frozen batch(es)`, 'text-obs-t1'),
-      kpi('Hit ≥ +5%', sc.hit5PctRate != null ? sc.hit5PctRate + '%' : '—', 'T+1 high ≥ +5%', (sc.hit5PctRate || 0) >= 35 ? 'text-emerald-300' : 'text-amber-300'),
-      kpi('Rocket ≥ +8%', sc.rocket8PctRate != null ? sc.rocket8PctRate + '%' : '—', 'T+1 high ≥ +8%', (sc.rocket8PctRate || 0) >= 15 ? 'text-emerald-300' : 'text-amber-300'),
-      kpi('Bag-Trap ≤ -8%', sc.bag8PctRate != null ? sc.bag8PctRate + '%' : '—', '5D min ≤ -8%', (sc.bag8PctRate || 0) > 10 ? 'text-red-400' : 'text-emerald-300'),
-      kpi('Avg T+1 High / Close', sc.avgRetHighPct != null ? `${sc.avgRetHighPct >= 0 ? '+' : ''}${sc.avgRetHighPct}%` : '—', `Close: ${sc.avgRetClosePct != null ? (sc.avgRetClosePct >= 0 ? '+' : '') + sc.avgRetClosePct + '%' : '—'}`, 'text-obs-t1'),
+      kpi('Desk Status', isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING', `${isFrozen ? 'Locked 15:25 IST' : 'Freezes ' + (TOP10_DATA.freezeAtIst || '15:25 IST')} · ${escTop(wSrc)}`, isFrozen ? 'text-emerald-300' : 'text-sky-300'),
+      kpi('Graded Picks', String(sc.totalGradedPicks || 0), `${sc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
+      kpi('Mean Rank IC', icTxt, pRankSub, icCls),
+      kpi('Top Decile (≥ P90)', tdVal, 'Cross-section T+1 close', sc.topDecileRate != null && sc.topDecileRate >= 15 ? 'text-emerald-300' : 'text-amber-300'),
+      kpi('Tail Trap (≤ P10)', bdVal, 'Bottom decile T+1 close', sc.bottomDecileRate != null && sc.bottomDecileRate > 12 ? 'text-red-400' : 'text-emerald-300'),
+      kpi('Avg Excess vs NSE', exTxt, `Close: ${sc.avgRetClosePct != null ? (sc.avgRetClosePct >= 0 ? '+' : '') + sc.avgRetClosePct + '%' : '—'} · High: ${sc.avgRetHighPct != null ? (sc.avgRetHighPct >= 0 ? '+' : '') + sc.avgRetHighPct + '%' : '—'}`, sc.avgExcessClosePct == null ? 'text-obs-t1' : sc.avgExcessClosePct >= 0 ? 'text-emerald-300' : 'text-red-400'),
     ].join('');
 
     const liveRows = Array.isArray(TOP10_DATA.liveTop10) ? TOP10_DATA.liveTop10 : [];
@@ -1373,7 +1381,13 @@
       const dp = fin(pk.dayPct) ? (pk.dayPct >= 0 ? '+' : '') + pk.dayPct.toFixed(2) + '%' : '—';
       const dpCls = (pk.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
       const r5 = fin(pk.ret5dPct) ? (pk.ret5dPct >= 0 ? '+' : '') + pk.ret5dPct.toFixed(1) + '%' : '—';
-      const r5Cls = (pk.ret5dPct || 0) <= -5 ? 'text-amber-300' : (pk.ret5dPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
+      const r5Cls = (pk.ret5dPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
+      const l5 = pk.l5 || {};
+      const l5Txt = (fin(l5.spreadBps) || fin(l5.obi5))
+        ? `${fin(l5.spreadBps) ? l5.spreadBps.toFixed(0) + 'bp' : '—'} / ${fin(l5.obi5) ? (l5.obi5 >= 0 ? '+' : '') + l5.obi5.toFixed(2) : '—'}`
+        : '—';
+      const sigTxt = pk.signalCount ? `${pk.signalCount} sig` : (pk.setup || 'MULTI_SIGNAL');
+      const capTxt = fin(pk.capWeight) ? `cap ${pk.capWeight.toFixed(2)}` : '';
       return `<tr class="border-t border-obs-border/50 hover:bg-obs-hover transition">
         <td class="px-3 py-2 font-mono font-bold text-obs-t2">#${pk.rank}</td>
         <td class="px-2 py-2 text-center">${deltaBadge(pk.rankDelta)}</td>
@@ -1381,52 +1395,60 @@
         <td class="px-2.5 py-2 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + pk.liveLtp.toFixed(2) : '—'}</td>
         <td class="px-2.5 py-2 text-right font-mono ${dpCls}">${dp}</td>
         <td class="px-2.5 py-2 text-right font-mono ${r5Cls}">${r5}</td>
-        <td class="px-2.5 py-2 text-right font-mono text-obs-t2">${fin(pk.cir1Pct) ? pk.cir1Pct.toFixed(0) + '%' : '—'}</td>
-        <td class="px-2.5 py-2 font-mono text-[10px]"><span class="px-1.5 py-0.5 rounded ${pk.triggered ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-obs-raised text-obs-t2 border border-obs-border'}">${escTop(pk.setup)}</span></td>
+        <td class="px-2.5 py-2 text-right font-mono text-[10px] text-obs-t2">${l5Txt}</td>
+        <td class="px-2.5 py-2 font-mono text-[10px]"><span class="px-1.5 py-0.5 rounded ${pk.triggered ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-obs-raised text-obs-t2 border border-obs-border'}">${escTop(sigTxt)}</span>${capTxt ? `<div class="text-[9px] text-obs-t3 mt-0.5">${capTxt}</div>` : ''}</td>
         <td class="px-2.5 py-2 text-[10px] text-obs-t2 max-w-[160px] truncate" title="${escTop(pk.catalyst)}">${escTop(pk.catalyst)}</td>
-        <td class="px-2.5 py-2 text-right font-mono font-bold text-amber-300">${fin(pk.confidence) ? pk.confidence.toFixed(1) : '—'}</td>
+        <td class="px-2.5 py-2 text-right font-mono font-bold text-amber-300">${fin(pk.confidence) ? pk.confidence.toFixed(1) : '—'}<div class="text-[9px] text-obs-t3 font-normal">${fin(pk.rawEdge) ? 'edge ' + (pk.rawEdge >= 0 ? '+' : '') + pk.rawEdge.toFixed(1) : ''}</div></td>
         <td class="px-3 py-2 text-[11px] text-obs-t2">${escTop(pk.thesis)}</td>
       </tr>`;
-    }).join('') : '<tr><td colspan="11" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">Waiting for live universe snapshot to compute evolving Top-10…</td></tr>';
+    }).join('') : '<tr><td colspan="11" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">Waiting for live universe snapshot to compute multi-signal Top-10…</td></tr>';
 
     lEl.innerHTML = `<div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2.5">
-          <span class="text-sm font-bold text-obs-t1">🎯 Real-Time Evolving Top-10 (Tomorrow's Gainers Desk)</span>
+          <span class="text-sm font-bold text-obs-t1">🎯 Multi-Signal Prediction Engine (Top-10 Desk)</span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${isFrozen ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-sky-500/15 text-sky-300 border border-sky-400/40'}">${isFrozen ? 'FINAL FROZEN' : '● LIVE EVOLVING'}</span>
         </div>
-        <div class="text-[11px] font-mono text-obs-t3">Shadow Forward-Test (0% live cash) · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span> · Freezes at <span class="text-amber-300">${escTop(TOP10_DATA.freezeAtIst || '15:25 IST')}</span></div>
+        <div class="text-[11px] font-mono text-obs-t3">Zero-hardcoding · ${uStats.signalFeaturesTotal || 24} signals · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
       </div>
       <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
         <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/50">
-          <th class="px-3 py-2">#</th><th class="px-2 py-2 text-center">Δ</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">5D %</th><th class="px-2.5 py-2 text-right">T-1 CIR</th><th class="px-2.5 py-2">Setup</th><th class="px-2.5 py-2">Catalyst</th><th class="px-2.5 py-2 text-right">Score</th><th class="px-3 py-2">Thesis</th>
+          <th class="px-3 py-2">#</th><th class="px-2 py-2 text-center">Δ</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">5D %</th><th class="px-2.5 py-2 text-right">L5 Spd/OBI</th><th class="px-2.5 py-2">Signals</th><th class="px-2.5 py-2">Event/Fund</th><th class="px-2.5 py-2 text-right">Rank Score</th><th class="px-3 py-2">Top Drivers</th>
         </tr></thead><tbody>${bodyRows}</tbody></table></div>`;
 
     const batches = Array.isArray(TOP10_DATA.batches) ? TOP10_DATA.batches : [];
     if (!batches.length) {
-      bEl.innerHTML = `<div class="bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EoD batches yet — today's live evolving Top-10 automatically freezes at <span class="text-amber-300">15:25 IST</span> and auto-grades tomorrow at <span class="text-emerald-300">15:45 IST</span>.</div>`;
+      bEl.innerHTML = `<div class="bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EOD batches yet — today's multi-signal Top-10 freezes server-side at <span class="text-amber-300">15:25 IST</span> (independent of browser polling) and grades automatically against the full NSE distribution at <span class="text-emerald-300">15:45 IST</span>.</div>`;
       return;
     }
     const pill = out => {
+      if (out === 'TOP_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">TOP P90</span>';
+      if (out === 'TOP_QUARTILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">TOP P75</span>';
+      if (out === 'BOTTOM_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BOT P10</span>';
+      if (out === 'MID_PACK') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">MID</span>';
+      // Backward compatibility for legacy batches
       if (out === 'ROCKET') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">ROCKET</span>';
-      if (out === 'HIT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">HIT +5%</span>';
-      if (out === 'BAG') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BAG -8%</span>';
+      if (out === 'HIT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">HIT</span>';
+      if (out === 'BAG') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BAG</span>';
       if (out === 'FLAT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">FLAT</span>';
       return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/35">PENDING</span>';
     };
     bEl.innerHTML = batches.map(b => {
+      const bm = b.batchMetrics || null;
+      const bmBadge = bm ? ` · IC: ${bm.spearmanIC != null ? bm.spearmanIC : '—'} · Avg Rank: ${bm.top10AvgPctRank != null ? 'P' + bm.top10AvgPctRank : '—'}` : '';
       const pRows = (b.picks || []).map(pk => {
         const gr = pk.graded || {};
         const lRet = fin(pk.liveRetPct) ? (pk.liveRetPct >= 0 ? '+' : '') + pk.liveRetPct.toFixed(2) + '%' : '—';
         const lCls = (pk.liveRetPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
-        const hRet = fin(gr.retHighPct) ? (gr.retHighPct >= 0 ? '+' : '') + gr.retHighPct.toFixed(2) + '%' : '—';
+        const exRet = fin(gr.excessClosePct) ? (gr.excessClosePct >= 0 ? '+' : '') + gr.excessClosePct.toFixed(2) + '%' : (fin(gr.retHighPct) ? (gr.retHighPct >= 0 ? '+' : '') + gr.retHighPct.toFixed(2) + '%' : '—');
+        const pr = fin(gr.crossSectionPctRank) ? `P${gr.crossSectionPctRank}` : '';
         return `<tr class="border-t border-obs-border/40 text-xs">
           <td class="px-3 py-1.5 font-mono text-obs-t3">#${pk.rank || '—'}</td>
           <td class="px-3 py-1.5 font-mono font-bold text-obs-t1">${escTop(pk.sym)}${renderZTButtons(pk.sym)}</td>
           <td class="px-2 py-1.5 text-right font-mono text-obs-t2">${fin(pk.closePx) ? '₹' + Number(pk.closePx).toFixed(2) : '—'}</td>
           <td class="px-2 py-1.5 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + Number(pk.liveLtp).toFixed(2) : (fin(gr.nextClose) ? '₹' + Number(gr.nextClose).toFixed(2) : '—')}</td>
           <td class="px-2 py-1.5 text-right font-mono ${lCls}">${lRet}</td>
-          <td class="px-2 py-1.5 text-right font-mono text-amber-300">${hRet}</td>
-          <td class="px-2 py-1.5 font-mono text-[10px] text-obs-t2">${escTop(pk.setup || '—')}</td>
+          <td class="px-2 py-1.5 text-right font-mono text-amber-300">${exRet}${pr ? ` <span class="text-[9px] text-obs-t3">${pr}</span>` : ''}</td>
+          <td class="px-2 py-1.5 font-mono text-[10px] text-obs-t2">${escTop(pk.setup || 'MULTI_SIGNAL')}</td>
           <td class="px-2 py-1.5 text-[11px] text-obs-t2">${escTop(pk.thesis || '—')}</td>
           <td class="px-3 py-1.5 text-right">${pill(gr.outcome || 'PENDING')}</td>
         </tr>`;
@@ -1437,10 +1459,10 @@
       return `<div class="bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-lg">
         <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
           <div class="font-mono text-xs font-bold text-obs-t1">${escTop(b.batchId)} · Predict ${escTop(b.predictDate)} → Target ${escTop(b.targetDate)}</div>
-          <div class="font-mono text-[10px] text-obs-t3">Frozen: ${escTop(b.lockedAtIst)} · Regime: ${escTop(b.regime)} · ${escTop(b.version || '')}</div>
+          <div class="font-mono text-[10px] text-obs-t3">Frozen: ${escTop(b.lockedAtIst)} · Regime: ${escTop(b.regime)}${escTop(bmBadge)} · ${escTop(b.version || '')}</div>
         </div>
         <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
-          <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/40"><th class="px-3 py-1.5">#</th><th class="px-3 py-1.5">Symbol</th><th class="px-2 py-1.5 text-right">Lock Px</th><th class="px-2 py-1.5 text-right">Live / T+1</th><th class="px-2 py-1.5 text-right">Live %</th><th class="px-2 py-1.5 text-right">T+1 High %</th><th class="px-2 py-1.5">Setup</th><th class="px-2 py-1.5">Thesis</th><th class="px-3 py-1.5 text-right">Outcome</th></tr></thead>
+          <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/40"><th class="px-3 py-1.5">#</th><th class="px-3 py-1.5">Symbol</th><th class="px-2 py-1.5 text-right">Lock Px</th><th class="px-2 py-1.5 text-right">Live / T+1</th><th class="px-2 py-1.5 text-right">Live %</th><th class="px-2 py-1.5 text-right">Excess / Rank</th><th class="px-2 py-1.5">Signals</th><th class="px-2 py-1.5">Top Drivers</th><th class="px-3 py-1.5 text-right">Outcome</th></tr></thead>
           <tbody>${pRows}</tbody></table></div>${missed}
       </div>`;
     }).join('');
