@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-23 08:54 IST'; // release build date (IST)
-const APP_VERSION=2041;
+const BUILD_TS='2026-12-23 09:24 IST'; // release build date (IST)
+const APP_VERSION=2042;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8641,8 +8641,11 @@ function getCapitalBuckets(){
     ? Math.max(0,Number(KITE_MARGINS.net))
     : null;
   const idleCash=liveBrokerCash!=null ? +liveBrokerCash.toFixed(0) : Math.max(0,+(sellProceeds-buyCost).toFixed(0));
-  const unsettledSellRs=(!posStale&&liveBrokerCash!=null&&sellProceeds>buyCost&&liveBrokerCash<(sellProceeds-buyCost)*0.5)
-    ? Math.round((sellProceeds-buyCost)-liveBrokerCash)
+  const holdingSales=(typeof KITE_MARGINS!=='undefined'&&KITE_MARGINS?.utilised?.holding_sales!=null)
+    ? Number(KITE_MARGINS.utilised.holding_sales)||0
+    : 0;
+  const unsettledSellRs=(!posStale&&holdingSales<0)
+    ? Math.round(Math.abs(holdingSales)*0.25)
     : 0;
   delivery=+delivery.toFixed(0); todayBuys=+todayBuys.toFixed(0);
   return {delivery,todayBuys,sellProceeds:+sellProceeds.toFixed(0),buyCost:+buyCost.toFixed(0),
