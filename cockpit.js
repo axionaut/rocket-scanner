@@ -1388,6 +1388,9 @@
         : '—';
       const sigTxt = pk.signalCount ? `${pk.signalCount} sig` : (pk.setup || 'MULTI_SIGNAL');
       const capTxt = fin(pk.capWeight) ? `cap ${pk.capWeight.toFixed(2)}` : '';
+      const probSub = (fin(pk.pRocket5Pct) && fin(pk.pBag5Pct))
+        ? `<div class="text-[9px] font-normal whitespace-nowrap"><span class="text-emerald-400">R5 ${pk.pRocket5Pct.toFixed(1)}%</span> · <span class="${pk.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">B5 ${pk.pBag5Pct.toFixed(1)}%</span></div>`
+        : `<div class="text-[9px] text-obs-t3 font-normal">${fin(pk.rawEdge) ? 'edge ' + (pk.rawEdge >= 0 ? '+' : '') + pk.rawEdge.toFixed(1) : ''}</div>`;
       return `<tr class="border-t border-obs-border/50 hover:bg-obs-hover transition">
         <td class="px-3 py-2 font-mono font-bold text-obs-t2">#${pk.rank}</td>
         <td class="px-2 py-2 text-center">${deltaBadge(pk.rankDelta)}</td>
@@ -1398,7 +1401,7 @@
         <td class="px-2.5 py-2 text-right font-mono text-[10px] text-obs-t2">${l5Txt}</td>
         <td class="px-2.5 py-2 font-mono text-[10px]"><span class="px-1.5 py-0.5 rounded ${pk.triggered ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-obs-raised text-obs-t2 border border-obs-border'}">${escTop(sigTxt)}</span>${capTxt ? `<div class="text-[9px] text-obs-t3 mt-0.5">${capTxt}</div>` : ''}</td>
         <td class="px-2.5 py-2 text-[10px] text-obs-t2 max-w-[160px] truncate" title="${escTop(pk.catalyst)}">${escTop(pk.catalyst)}</td>
-        <td class="px-2.5 py-2 text-right font-mono font-bold text-amber-300">${fin(pk.confidence) ? pk.confidence.toFixed(1) : '—'}<div class="text-[9px] text-obs-t3 font-normal">${fin(pk.rawEdge) ? 'edge ' + (pk.rawEdge >= 0 ? '+' : '') + pk.rawEdge.toFixed(1) : ''}</div></td>
+        <td class="px-2.5 py-2 text-right font-mono font-bold text-amber-300">${fin(pk.confidence) ? pk.confidence.toFixed(1) : '—'}${probSub}</td>
         <td class="px-3 py-2 text-[11px] text-obs-t2">${escTop(pk.thesis)}</td>
       </tr>`;
     }).join('') : '<tr><td colspan="11" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">Waiting for live universe snapshot to compute multi-signal Top-10…</td></tr>';
@@ -1441,13 +1444,16 @@
         const lCls = (pk.liveRetPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
         const exRet = fin(gr.excessClosePct) ? (gr.excessClosePct >= 0 ? '+' : '') + gr.excessClosePct.toFixed(2) + '%' : (fin(gr.retHighPct) ? (gr.retHighPct >= 0 ? '+' : '') + gr.retHighPct.toFixed(2) + '%' : '—');
         const pr = fin(gr.crossSectionPctRank) ? `P${gr.crossSectionPctRank}` : '';
+        const bProb = (fin(pk.pRocket5Pct) && fin(pk.pBag5Pct))
+          ? `<div class="text-[9px] font-mono"><span class="text-emerald-400">R5 ${pk.pRocket5Pct.toFixed(1)}%</span> · <span class="${pk.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">B5 ${pk.pBag5Pct.toFixed(1)}%</span></div>`
+          : '';
         return `<tr class="border-t border-obs-border/40 text-xs">
           <td class="px-3 py-1.5 font-mono text-obs-t3">#${pk.rank || '—'}</td>
           <td class="px-3 py-1.5 font-mono font-bold text-obs-t1">${escTop(pk.sym)}${renderZTButtons(pk.sym)}</td>
           <td class="px-2 py-1.5 text-right font-mono text-obs-t2">${fin(pk.closePx) ? '₹' + Number(pk.closePx).toFixed(2) : '—'}</td>
           <td class="px-2 py-1.5 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + Number(pk.liveLtp).toFixed(2) : (fin(gr.nextClose) ? '₹' + Number(gr.nextClose).toFixed(2) : '—')}</td>
           <td class="px-2 py-1.5 text-right font-mono ${lCls}">${lRet}</td>
-          <td class="px-2 py-1.5 text-right font-mono text-amber-300">${exRet}${pr ? ` <span class="text-[9px] text-obs-t3">${pr}</span>` : ''}</td>
+          <td class="px-2 py-1.5 text-right font-mono text-amber-300">${exRet}${pr ? ` <span class="text-[9px] text-obs-t3">${pr}</span>` : ''}${bProb}</td>
           <td class="px-2 py-1.5 font-mono text-[10px] text-obs-t2">${escTop(pk.setup || 'MULTI_SIGNAL')}</td>
           <td class="px-2 py-1.5 text-[11px] text-obs-t2">${escTop(pk.thesis || '—')}</td>
           <td class="px-3 py-1.5 text-right">${pill(gr.outcome || 'PENDING')}</td>

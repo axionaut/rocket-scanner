@@ -1,10 +1,11 @@
-# Active Task: Deployed v2057 / Operational
+# Active Task: Deployed v2058 / Operational
 
-Rocket Scanner v2057 deployed at 2026-12-23 14:13 IST. System operational and in sync with origin/master.
+Rocket Scanner v2058 deployed at 2026-12-23 14:49 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2058:** Prediction Engine Step 2: 71-dial mRMR daily features + 2-head Platt-calibrated P(Rocket5)/P(Bag5) Asymmetric Skew Ratio (m121c)
 - **v2057:** Prediction Engine Step 1B: Everything-Is-a-Dial (REG1 surveillance, bulk/block deals, delivery %, price bands & event codes as individual dials, zero hard filters)
 - **v2056:** Prediction Engine Step 1: zero-hardcoding 218+ context-conditioned dial board, NSE holiday-aware server freeze, live event/L5 ingestion & threshold-free grader
 - **v2055:** Replace redundant COMBINED column in K=1 with Status/Qty/SL/BE Arm + clarify Arena Regime Vel sort & scrub v1983 label
