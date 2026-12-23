@@ -274,6 +274,13 @@
     if (wtEl) wtEl.textContent = wtNet == null ? `${wtSum.toFixed(1)}%` : `${wtSum.toFixed(1)}% |w| · net ${wtNet >= 0 ? '+' : ''}${wtNet.toFixed(1)}%`;
 
     const arrow = col => state.sortCol === col ? (state.sortDir === 'desc' ? ' ▼' : ' ▲') : '';
+    const isSingle = activeModels.length === 1;
+    const minPosEst = (() => {
+      try {
+        const ec = (typeof executionControls !== 'undefined' && executionControls) ? executionControls : null;
+        return Number(ec?.minPositionRs) > 0 ? Number(ec.minPositionRs) : 25000;
+      } catch (_) { return 25000; }
+    })();
 
     const thead = document.getElementById('gridThead');
     if (thead) {
@@ -283,7 +290,7 @@
             <th onclick="CK.toggleSort('LTP')" class="px-2.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 whitespace-nowrap">LTP${arrow('LTP')}</th>
             <th onclick="CK.toggleSort('DAY')" class="px-2.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 whitespace-nowrap border-r border-obs-border/50">Day %${arrow('DAY')}</th>
             ${activeModels.map(m => `
-              <th onclick="CK.toggleSort('${m.id}')" class="px-2 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 min-w-[108px]">
+              <th onclick="CK.toggleSort('${m.id}')" class="px-2 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 min-w-[116px]">
                 <div class="flex items-center justify-end gap-1">
                   <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${m.color}"></span>
                   <span class="truncate text-[11px]">${m.name}${arrow(m.id)}</span>
@@ -291,9 +298,16 @@
                 <div class="text-[10.5px] text-obs-t3 font-normal mt-0.5"><span class="${m.weightPct < 0 ? 'text-red-400' : m.weightPct > 0 ? 'text-emerald-400' : ''}">${sw(m.weightPct)}% wt</span>${m.weightPct < 0 ? ' <span class="text-[10px] px-1 rounded bg-red-500/15 text-red-300 border border-red-500/30">NEG</span>' : ''}</div>
               </th>
             `).join('')}
-            <th onclick="CK.toggleSort('COMBINED')" class="px-3.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 text-orange-300 bg-[#0a0f18] border-l border-obs-border/70 min-w-[112px]">
-              COMBINED${arrow('COMBINED')}
-            </th>
+            ${isSingle ? `
+              <th class="px-3 py-2.5 text-left font-mono border-l border-obs-border/70 bg-[#0a0f18] min-w-[165px]">Status</th>
+              <th class="px-3 py-2.5 text-right font-mono bg-[#0a0f18] min-w-[118px]">Qty / Ticket</th>
+              <th class="px-3 py-2.5 text-right font-mono bg-[#0a0f18] min-w-[112px]">Stop / SL %</th>
+              <th class="px-3 py-2.5 text-right font-mono bg-[#0a0f18] min-w-[112px]">BE Arm</th>
+            ` : `
+              <th onclick="CK.toggleSort('COMBINED')" class="px-3.5 py-2.5 text-right font-mono cursor-pointer hover:text-obs-t1 text-orange-300 bg-[#0a0f18] border-l border-obs-border/70 min-w-[112px]">
+                COMBINED${arrow('COMBINED')}
+              </th>
+            `}
           </tr>
         `;
     }
@@ -303,7 +317,7 @@
     if (!rows.length) {
       // DEV: distinguishes "feed down" from "filter matched nothing"
       const msg = (!STOCKS.length && state.feedErr) ? 'Cockpit feed unavailable — retrying.' : (!STOCKS.length && !state.feedAt ? 'Waiting for cockpit feed…' : 'No stocks match filter.');
-      tbody.innerHTML = `<tr><td colspan="${activeModels.length + 4}" class="px-4 py-8 text-center font-mono text-obs-t3">${msg}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${isSingle ? 8 : activeModels.length + 4}" class="px-4 py-8 text-center font-mono text-obs-t3">${msg}</td></tr>`;
       renderPager(allRows.length);
       return;
     }
@@ -322,6 +336,44 @@
               ? `<span title="${String(row.buyReason || 'Skipped by allocator').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-obs-raised text-obs-t3 border border-obs-borderHi">SKIP</span>`
               : '';
       const rowActiveExec = row.buyStatus === 'BUY' || row.buyStatus === 'GO' || row.held;
+      const singleTail = (() => {
+        if (!isSingle) return `
+            <td class="px-3.5 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522] border-l border-obs-border/70 ${rowActiveExec ? '' : 'opacity-55'}">
+              <div class="text-sm font-bold ${combCls}">${sw(row.combinedScore)}%</div>
+              <div class="w-full h-1.5 bg-obs-bg rounded-full overflow-hidden mt-1">
+                <div class="h-full ${combBar} rounded-full" style="width:${Math.min(100, Math.abs(row.combinedScore))}%"></div>
+              </div>
+            </td>`;
+        const stTxt = row.buyStatus === 'BUY' ? (row.buyReason || 'Funded for Auto-Buy')
+          : row.buyStatus === 'GO' ? (row.buyReason || 'Executable GO')
+            : row.buyStatus === 'HELD' ? (row.buyReason || 'Held position')
+              : row.buyStatus === 'SKIP' ? (row.buyReason || 'Skipped')
+                : 'Preview (outside window)';
+        const stClr = row.buyStatus === 'BUY' ? 'text-emerald-300'
+          : row.buyStatus === 'GO' ? 'text-sky-300'
+            : row.buyStatus === 'HELD' ? 'text-fuchsia-300'
+              : row.buyStatus === 'SKIP' ? 'text-amber-300'
+                : 'text-obs-t3';
+        const estQty = (!fin(row.qty) && fin(row.ltp) && row.ltp > 0) ? Math.floor(minPosEst / row.ltp) : null;
+        const showQty = fin(row.qty) ? row.qty : estQty;
+        const lowGran = showQty != null && showQty <= 2;
+        const qtyHtml = fin(row.qty)
+          ? `<div class="text-[12px] font-semibold ${lowGran ? 'text-amber-300' : 'text-obs-t1'}">${row.qty} sh${lowGran ? ' ⚠' : ''}</div><div class="text-[10px] text-obs-t3">${fin(row.totalTicketRs) ? '₹' + row.totalTicketRs.toLocaleString('en-IN') : '—'}</div>`
+          : (estQty != null
+            ? `<div class="text-[12px] ${lowGran ? 'text-amber-300 font-semibold' : 'text-obs-t2'}" title="${lowGran ? 'Low trim granularity (<=2 sh at minPositionRs)' : 'Estimated shares at minPositionRs'}">~${estQty} sh${lowGran ? ' ⚠' : ''}</div><div class="text-[10px] text-obs-t3">@ ₹${Math.round(minPosEst / 1000)}K min</div>`
+            : '<div class="text-[12px] text-obs-t3">—</div>');
+        const slHtml = fin(row.slPx)
+          ? `<div class="text-[12px] text-red-300">₹${row.slPx.toFixed(2)}</div><div class="text-[10px] text-obs-t3">${row.slPctDisplay != null ? row.slPctDisplay + '%' : '—'}</div>`
+          : '<div class="text-[12px] text-obs-t3">—</div>';
+        const armHtml = fin(row.armPx)
+          ? `<div class="text-[12px] text-emerald-300">₹${row.armPx.toFixed(2)}</div><div class="text-[10px] text-obs-t3">${fin(row.armBonusRs) ? '+₹' + Math.round(row.armBonusRs) : '—'}</div>`
+          : '<div class="text-[12px] text-obs-t3">—</div>';
+        return `
+            <td class="px-3 py-2.5 text-left font-mono text-[11px] bg-[#0a0f18] group-hover:bg-[#0e1522] border-l border-obs-border/70 ${stClr} max-w-[190px] truncate" title="${String(stTxt).replace(/"/g, '&quot;')}">${String(stTxt).replace(/</g, '&lt;')}</td>
+            <td class="px-3 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522]">${qtyHtml}</td>
+            <td class="px-3 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522]">${slHtml}</td>
+            <td class="px-3 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522]">${armHtml}</td>`;
+      })();
       return `
           <tr onclick="CK.openModal('${row.symbol}')" class="group bg-obs-card hover:bg-obs-hover transition cursor-pointer">
             <td class="px-3.5 py-2.5 sticky left-0 bg-obs-card group-hover:bg-obs-hover z-10 border-r border-obs-border/50">
@@ -354,12 +406,7 @@
                 </td>
               `;
             }).join('')}
-            <td class="px-3.5 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522] border-l border-obs-border/70 ${rowActiveExec ? '' : 'opacity-55'}">
-              <div class="text-sm font-bold ${combCls}">${sw(row.combinedScore)}%</div>
-              <div class="w-full h-1.5 bg-obs-bg rounded-full overflow-hidden mt-1">
-                <div class="h-full ${combBar} rounded-full" style="width:${Math.min(100, Math.abs(row.combinedScore))}%"></div>
-              </div>
-            </td>
+            ${singleTail}
           </tr>
         `;
     });
@@ -833,7 +880,7 @@
                 <div class="text-[11px] text-cyan-300 mt-0.5">${row.totalTicketRs == null ? '—' : '₹' + row.totalTicketRs.toLocaleString('en-IN')}</div>
               </div>
               <div class="bg-obs-bg border border-obs-border rounded-xl p-3">
-                <div class="text-[10px] text-obs-t3">Dynamic Stop (v1983)</div>
+                <div class="text-[10px] text-obs-t3">Profit-Funded Partial SL</div>
                 <div class="text-sm font-medium text-red-400 mt-1">${row.slPx == null ? '—' : '₹' + row.slPx.toFixed(2)}</div>
                 <div class="text-[11px] text-obs-t2 mt-0.5">${row.slPctDisplay == null ? '—' : '-' + row.slPctDisplay + '% risk'}</div>
               </div>
