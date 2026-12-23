@@ -1,10 +1,11 @@
-# Active Task: Deployed v2053 / Operational
+# Active Task: Deployed v2054 / Operational
 
-Rocket Scanner v2053 deployed at 2026-12-23 13:13 IST. System operational and in sync with origin/master.
+Rocket Scanner v2054 deployed at 2026-12-23 13:18 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2054:** Fix Top-10 Desk fetch URL to use HELPER base and show explicit error on failure
 - **v2053:** Promote F_TOP1_DUAL (K=1, no-shrink dual-pos gate) per Vera M119E sign-off
 - **v2052:** Fix Top-10 tab click routing in cockpit.js ID_TO_NUM
 - **v2051:** Add Real-Time Evolving Top-10 Tomorrow's Gainers Desk tab, EoD auto-freeze, /api/top10-predictions API & grader

@@ -1259,21 +1259,29 @@
   }
 
   let TOP10_DATA = null;
+  let TOP10_ERR = null;
   let TOP10_FETCHING = false;
   async function fetchTop10() {
     if (TOP10_FETCHING) return;
     TOP10_FETCHING = true;
     try {
-      const r = await fetch('/api/top10-predictions', { cache: 'no-store' });
+      const r = await fetch(HELPER + '/api/top10-predictions', { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json();
       if (d && d.ok) {
         TOP10_DATA = d;
+        TOP10_ERR = null;
         const nav = document.getElementById('navTop10Count');
         if (nav) nav.textContent = String((d.liveTop10 && d.liveTop10.length) || 0);
-        if (state.activeTab === 'top10') renderTop10();
+      } else {
+        TOP10_ERR = (d && d.error) || 'Top-10 feed returned ok=false';
       }
-    } catch (_) { /* ignore transient error */ }
-    finally { TOP10_FETCHING = false; }
+    } catch (e) {
+      TOP10_ERR = String((e && e.message) || e || 'Top-10 fetch failed');
+    } finally {
+      TOP10_FETCHING = false;
+      if (state.activeTab === 'top10') renderTop10();
+    }
   }
 
   function escTop(v) {
@@ -1287,7 +1295,9 @@
     if (!kEl || !lEl || !bEl) return;
     if (!TOP10_DATA) {
       kEl.innerHTML = '';
-      lEl.innerHTML = '<div class="p-6 text-center font-mono text-xs text-obs-t3">Loading real-time Top-10 Tomorrow\'s Gainers Desk…</div>';
+      lEl.innerHTML = TOP10_ERR
+        ? `<div class="p-6 text-center font-mono text-xs text-red-400">Top-10 Desk error: ${escTop(TOP10_ERR)} — retrying…</div>`
+        : '<div class="p-6 text-center font-mono text-xs text-obs-t3">Loading real-time Top-10 Tomorrow\'s Gainers Desk…</div>';
       bEl.innerHTML = '';
       return;
     }
