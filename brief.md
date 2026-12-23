@@ -1,10 +1,11 @@
-# Active Task: Deployed v2059 / Operational
+# Active Task: Deployed v2060 / Operational
 
-Rocket Scanner v2059 deployed at 2026-12-23 15:05 IST. System operational and in sync with origin/master.
+Rocket Scanner v2060 deployed at 2026-12-23 15:59 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2060:** SRE perf hotfix + dailyHistory requeue fix + Wave 1A NSE ZIP & anti-stop-hunt dials + visible-messages rule
 - **v2059:** Prediction Engine Dial Board UI in Methodology tab + live dialBoard API + IC tooltip
 - **v2058:** Prediction Engine Step 2: 71-dial mRMR daily features + 2-head Platt-calibrated P(Rocket5)/P(Bag5) Asymmetric Skew Ratio (m121c)
 - **v2057:** Prediction Engine Step 1B: Everything-Is-a-Dial (REG1 surveillance, bulk/block deals, delivery %, price bands & event codes as individual dials, zero hard filters)
