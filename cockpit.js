@@ -45,6 +45,9 @@
     sortDir: 'desc',
     modalSymbol: null,
     filterSearch: '',
+    dialCategory: 'ALL',
+    dialSearch: '',
+    dialSort: 'impact',
     filters: [],
     feedAt: 0, feedAgeSec: null, feedErr: null, feedWarnings: [], weightSum: null, weightNet: null,
     page: { limit: 20, offset: 0, total: null, server: false }, pinHeld: false, heldOnly: false
@@ -576,39 +579,211 @@
     state.filterSearch = val;
     renderMethodology();
     // DEV: renderMethodology replaces the input node; restore focus/caret so typing is not interrupted
-    const inp = document.querySelector('#ckMethContent input[type="text"]');
+    const inp = document.getElementById('ckLegacyFilterSearch');
     if (inp) { inp.focus(); try { inp.setSelectionRange(val.length, val.length); } catch (_) { /* ignore */ } }
+  }
+
+  function setDialCategory(cat) {
+    state.dialCategory = cat || 'ALL';
+    renderMethodology();
+  }
+
+  function setDialSearch(val) {
+    state.dialSearch = val;
+    renderMethodology();
+    const inp = document.getElementById('ckDialSearch');
+    if (inp) { inp.focus(); try { inp.setSelectionRange(val.length, val.length); } catch (_) { /* ignore */ } }
+  }
+
+  function setDialSort(sortKey) {
+    state.dialSort = sortKey || 'impact';
+    renderMethodology();
+  }
+
+  function dialCatBadgeCls(cat) {
+    if (cat === 'Price/Vol') return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+    if (cat === 'Volume') return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+    if (cat === 'L5 Book') return 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30';
+    if (cat === 'Sector') return 'bg-violet-500/15 text-violet-300 border-violet-500/30';
+    if (cat === 'Fundamental') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    if (cat === 'REG1 Surv') return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+    if (cat === 'Deals/Band') return 'bg-orange-500/15 text-orange-300 border-orange-500/30';
+    if (cat === 'Event') return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+    if (cat === 'League') return 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30';
+    return 'bg-obs-raised text-obs-t2 border-obs-borderHi';
+  }
+
+  function dialWeightCell(w, maxAbs, kind) {
+    if (w == null || !fin(w) || Math.abs(w) < 1e-9) {
+      return '<span class="text-obs-t3 text-[11px]">0.000</span>';
+    }
+    const pct = Math.min(100, Math.round((Math.abs(w) / Math.max(0.05, maxAbs)) * 100));
+    const good = kind === 'bag' ? (w < 0) : (w > 0);
+    const txtCls = good ? 'text-emerald-300' : 'text-red-400';
+    const barCls = good ? 'bg-emerald-400/75' : 'bg-red-400/75';
+    return `<div class="flex flex-col items-end gap-0.5"><span class="font-mono text-[11.5px] font-semibold ${txtCls}">${w > 0 ? '+' : ''}${Number(w).toFixed(3)}</span><div class="w-16 h-1 bg-obs-bg rounded-full overflow-hidden"><div class="h-full ${barCls}" style="width:${pct}%"></div></div></div>`;
   }
 
   function renderMethodology() {
     state.filters = liveFilters(); // DEV: live state, not a local mock copy
-    const q = (state.filterSearch || '').trim().toLowerCase();
     const activeCount = state.filters.filter(f => f.enabled).length;
     const reg1Count = state.filters.filter(f => f.group === 'REG1' && f.enabled).length;
     const uhfCount = state.filters.filter(f => f.group === 'Universal' && f.enabled).length;
+    const q = (state.filterSearch || '').trim().toLowerCase();
     const rows = state.filters.filter(f => !q || f.name.toLowerCase().includes(q) || f.desc.toLowerCase().includes(q) || f.group.toLowerCase().includes(q));
+
+    const board = (TOP10_DATA && Array.isArray(TOP10_DATA.dialBoard)) ? TOP10_DATA.dialBoard : [];
     const navBadge = document.getElementById('navMethCount');
-    if (navBadge) navBadge.textContent = String(activeCount);
+    if (navBadge) navBadge.textContent = String(board.length > 0 ? board.length : activeCount);
     const host = document.getElementById('ckMethContent'); // DEV: id renamed (app.js owns #methContent)
     if (!host) return;
     const money = v => (fin(v) ? (typeof fmtSignedINR === 'function' ? fmtSignedINR(v) : (v >= 0 ? '+' : '') + '₹' + inr(v)) : '&mdash;');
 
+    const catOrder = ['ALL', 'Price/Vol', 'Volume', 'L5 Book', 'Sector', 'Fundamental', 'REG1 Surv', 'Deals/Band', 'Event', 'League'];
+    const catCounts = { ALL: board.length };
+    let learnedCnt = 0, observingCnt = 0, maxAbsW = 0.05;
+    board.forEach(d => {
+      catCounts[d.category] = (catCounts[d.category] || 0) + 1;
+      if (d.status === 'LEARNED') learnedCnt++;
+      else observingCnt++;
+      const m = Math.max(Math.abs(d.rocketWeight || 0), Math.abs(d.bagWeight || 0), Math.abs(d.legacyWeight || 0));
+      if (m > maxAbsW) maxAbsW = m;
+    });
+
+    const dq = (state.dialSearch || '').trim().toLowerCase();
+    const dCat = state.dialCategory || 'ALL';
+    const dSort = state.dialSort || 'impact';
+    const filteredDials = board.filter(d => {
+      if (dCat !== 'ALL' && d.category !== dCat) return false;
+      if (dq && !d.key.toLowerCase().includes(dq) && !d.label.toLowerCase().includes(dq) && !d.category.toLowerCase().includes(dq)) return false;
+      return true;
+    }).slice();
+    filteredDials.sort((a, b) => {
+      if (dSort === 'rocket') return (Math.abs(b.rocketWeight || 0) - Math.abs(a.rocketWeight || 0)) || ((b.rocketWeight || 0) - (a.rocketWeight || 0));
+      if (dSort === 'bag') return (Math.abs(b.bagWeight || 0) - Math.abs(a.bagWeight || 0)) || ((b.bagWeight || 0) - (a.bagWeight || 0));
+      if (dSort === 'coverage') return (b.coverage || 0) - (a.coverage || 0);
+      if (dSort === 'name') return a.label.localeCompare(b.label);
+      const ma = Math.max(Math.abs(a.rocketWeight || 0), Math.abs(a.bagWeight || 0), Math.abs(a.legacyWeight || 0));
+      const mb = Math.max(Math.abs(b.rocketWeight || 0), Math.abs(b.bagWeight || 0), Math.abs(b.legacyWeight || 0));
+      return (mb - ma) || ((b.coverage || 0) - (a.coverage || 0)) || a.key.localeCompare(b.key);
+    });
+
+    const wSrc = (TOP10_DATA && TOP10_DATA.weightSource) || 'loading…';
+    const regId = (TOP10_DATA && TOP10_DATA.activeRegimeId) || state.activeRegimeId || '—';
+    const uCount = (TOP10_DATA && TOP10_DATA.universeStats && TOP10_DATA.universeStats.count) || 0;
+    const updatedIst = (TOP10_DATA && TOP10_DATA.liveUpdatedAtIst) || '';
+    const hasTwoHead = board.some(d => d.rocketWeight != null || d.bagWeight != null);
+
+    const pillsHtml = catOrder.filter(c => c === 'ALL' || (catCounts[c] || 0) > 0).map(c => {
+      const active = dCat === c;
+      const lbl = c === 'ALL' ? 'All' : c;
+      return `<button type="button" onclick="CK.setDialCategory('${c}')" class="px-2.5 py-1 rounded-lg text-[10.5px] font-mono border transition cursor-pointer ${active ? 'bg-amber-500/20 text-amber-300 border-amber-400/60 font-semibold' : 'bg-obs-bg text-obs-t2 border-obs-border hover:text-obs-t1'}">${lbl} <span class="opacity-70">${catCounts[c] || 0}</span></button>`;
+    }).join('');
+
+    const dialRowsHtml = board.length === 0
+      ? `<tr><td colspan="7" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">${TOP10_ERR ? 'Dial Board feed error: ' + escTop(TOP10_ERR) : 'Loading live Prediction Engine Dial Board…'}</td></tr>`
+      : (filteredDials.length === 0
+        ? `<tr><td colspan="7" class="px-4 py-6 text-center font-mono text-xs text-obs-t3">No dials match your filter.</td></tr>`
+        : filteredDials.map(d => {
+          const isSparse = d.norm === 'raw' && (d.key.startsWith('surv_') || d.key.startsWith('ev_') || d.key.startsWith('bulk_') || d.key.startsWith('block_') || d.key === 'band_change_delta' || d.key === 'is_no_band');
+          const univ = d.universeCount || uCount;
+          let covTxt;
+          if (isSparse) {
+            const noun = d.key.startsWith('surv_') ? 'flagged' : (d.key.startsWith('ev_') ? 'filed' : 'active');
+            covTxt = `<span class="${d.coverage > 0 ? 'text-amber-300' : 'text-obs-t3'}">${Number(d.coverage || 0).toLocaleString('en-IN')} ${noun}</span>`;
+          } else {
+            const pct = univ > 0 ? Math.round((d.coverage / univ) * 100) : 0;
+            covTxt = `<span class="text-obs-t1">${Number(d.coverage || 0).toLocaleString('en-IN')}</span> <span class="text-obs-t3">/ ${Number(univ || 0).toLocaleString('en-IN')} (${pct}%)</span>`;
+          }
+          const modeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded border ${d.norm === 'raw' ? 'bg-orange-500/10 text-orange-300 border-orange-500/30' : 'bg-obs-bg text-obs-t2 border-obs-border'}">${d.norm === 'raw' ? 'Raw' : 'Rank [-1,+1]'}</span>${(d.center != null && d.width != null) ? `<div class="text-[9px] text-sky-300 mt-0.5">Bell μ=${d.center} σ=${d.width}</div>` : ''}`;
+          const rW = hasTwoHead ? d.rocketWeight : d.legacyWeight;
+          const bW = hasTwoHead ? d.bagWeight : null;
+          return `<tr class="bg-obs-card hover:bg-obs-hover transition ${d.status === 'LEARNED' ? '' : 'opacity-80'}">
+            <td class="px-3 py-2"><div class="text-obs-t1 font-sans font-medium text-[12.5px]">${escTop(d.label)}</div><div class="text-[10px] font-mono text-obs-t3">${escTop(d.key)}</div></td>
+            <td class="px-3 py-2"><span class="text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap ${dialCatBadgeCls(d.category)}">${escTop(d.category)}</span></td>
+            <td class="px-3 py-2 font-mono whitespace-nowrap">${modeHtml}</td>
+            <td class="px-3 py-2 text-right">${dialWeightCell(rW, maxAbsW, 'rocket')}</td>
+            <td class="px-3 py-2 text-right">${dialWeightCell(bW, maxAbsW, 'bag')}</td>
+            <td class="px-3 py-2 text-right font-mono text-[11px] whitespace-nowrap">${covTxt}</td>
+            <td class="px-3 py-2 text-right"><span class="text-[10px] px-1.5 py-0.5 rounded border font-mono font-semibold ${d.status === 'LEARNED' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-sky-500/10 text-sky-300 border-sky-500/30'}">${d.status}</span></td>
+          </tr>`;
+        }).join(''));
+
     host.innerHTML = `
+      <div class="flex flex-col gap-4">
         <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
           <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2">
-                <span>🛡️</span>
-                <span>Active REG1 &amp; Universal Hard Filters (${activeCount})</span>
+              <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2 flex-wrap">
+                <span>🎛️</span>
+                <span>Prediction Engine Dial Board (${board.length})</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">0 Hard Filters</span>
               </h2>
-              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">Toggle rules directly &middot; ${reg1Count} REG1 active &middot; ${uhfCount} Universal active</p>
+              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">
+                Regime: <span class="text-obs-t1">${escTop(regId)}</span> &middot;
+                Weights: <span class="text-amber-300">${escTop(wSrc)}</span> &middot;
+                <span class="text-emerald-300">${learnedCnt} LEARNED</span> &middot;
+                <span class="text-sky-300">${observingCnt} OBSERVING</span>${updatedIst ? ` &middot; Updated ${escTop(updatedIst)}` : ''}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select onchange="CK.setDialSort(this.value)" class="bg-obs-bg border border-obs-borderHi focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-xs font-mono text-obs-t1 outline-none cursor-pointer">
+                <option value="impact" ${dSort === 'impact' ? 'selected' : ''}>Sort: Impact</option>
+                <option value="rocket" ${dSort === 'rocket' ? 'selected' : ''}>Sort: Rocket-5D</option>
+                <option value="bag" ${dSort === 'bag' ? 'selected' : ''}>Sort: Bag-Risk-5D</option>
+                <option value="coverage" ${dSort === 'coverage' ? 'selected' : ''}>Sort: Coverage</option>
+                <option value="name" ${dSort === 'name' ? 'selected' : ''}>Sort: Name</option>
+              </select>
+              <input
+                id="ckDialSearch"
+                type="text"
+                value="${escTop(state.dialSearch || '')}"
+                placeholder="Search dial or key..."
+                oninput="CK.setDialSearch(this.value)"
+                class="bg-obs-bg border border-obs-borderHi focus:border-amber-400 rounded-lg px-3 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-52 transition"
+              />
+            </div>
+          </div>
+          <div class="px-4 py-2.5 bg-[#080b12] border-b border-obs-border flex flex-wrap items-center gap-1.5">
+            ${pillsHtml}
+            <span class="ml-auto text-[10px] font-mono text-obs-t3">Showing ${filteredDials.length} of ${board.length} dials &middot; Negative Bag-Risk weight = safer stock</span>
+          </div>
+          <div class="w-full overflow-x-auto max-h-[620px] overflow-y-auto">
+            <table class="w-full border-collapse text-left">
+              <thead class="bg-[#080b12] sticky top-0 z-10 border-b border-obs-border text-[10.5px] font-mono uppercase text-obs-t2">
+                <tr>
+                  <th class="px-3 py-2.5 min-w-[230px]">Dial</th>
+                  <th class="px-3 py-2.5 w-28">Category</th>
+                  <th class="px-3 py-2.5 w-28">Mode</th>
+                  <th class="px-3 py-2.5 text-right w-32">${hasTwoHead ? 'Rocket-5D Wt' : 'Dial Wt'}</th>
+                  <th class="px-3 py-2.5 text-right w-32">Bag-Risk-5D Wt</th>
+                  <th class="px-3 py-2.5 text-right w-40">Today's Coverage</th>
+                  <th class="px-3 py-2.5 text-right w-24">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-obs-border/60 text-[12px]">
+                ${dialRowsHtml}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+          <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2 flex-wrap">
+                <span>🛡️</span>
+                <span>Legacy K=1 Live Auto-Buy Guardrails (${activeCount} active &middot; Transitional)</span>
+              </h2>
+              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">Applies ONLY to legacy K=1 live Auto-Buy while active capital migrates &middot; Zero effect on Prediction Engine (0 hard filters above) &middot; ${reg1Count} REG1 &middot; ${uhfCount} Universal</p>
             </div>
             <input
+              id="ckLegacyFilterSearch"
               type="text"
               value="${(state.filterSearch || '').replace(/"/g, '&quot;')}"
-              placeholder="Search filter rule..."
+              placeholder="Search legacy rule..."
               oninput="CK.setFilterSearch(this.value)"
-              class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg px-3 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-56 transition"
+              class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg px-3 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-52 transition"
             />
           </div>
           <div class="w-full overflow-x-auto">
@@ -651,7 +826,8 @@
             </table>
           </div>
         </section>
-      `;
+      </div>
+    `;
   }
 
   // -------------------------------------------------------------------------
@@ -984,7 +1160,7 @@
     renderAll();
     if (isGrid || isArena) fetchCockpit();
     if (isTop10) fetchTop10();
-    if (isMeth) { try { if (typeof METHODOLOGY_DIRTY === 'undefined' || METHODOLOGY_DIRTY || !METHODOLOGY_BUILT) window.renderMethodology(); } catch (_) {} }
+    if (isMeth) { if (!TOP10_DATA) fetchTop10(); try { if (typeof METHODOLOGY_DIRTY === 'undefined' || METHODOLOGY_DIRTY || !METHODOLOGY_BUILT) window.renderMethodology(); } catch (_) {} }
     if (isPerf) { try { window.schedulePerformanceRender(); } catch (_) {} }
   }
 
@@ -1253,7 +1429,7 @@
 
   window.CK = {
     search, clearSearch, gotoPage, setPageSize, setPinHeld, setHeldOnly, selectRegime, toggleSort, openModal, closeModal, stepModal, onBackdropClick,
-    toggleFilterRule, setFilterSearch, setPerfPeriod, setExecutionMode, openControls, _state: state, _applyPayload: applyPayload
+    toggleFilterRule, setFilterSearch, setDialCategory, setDialSearch, setDialSort, setPerfPeriod, setExecutionMode, openControls, _state: state, _applyPayload: applyPayload
   };
 
   // --- boot ---
@@ -1320,6 +1496,8 @@
         TOP10_ERR = null;
         const nav = document.getElementById('navTop10Count');
         if (nav) nav.textContent = String((d.liveTop10 && d.liveTop10.length) || 0);
+        const navMeth = document.getElementById('navMethCount');
+        if (navMeth && Array.isArray(d.dialBoard) && d.dialBoard.length) navMeth.textContent = String(d.dialBoard.length);
       } else {
         TOP10_ERR = (d && d.error) || 'Top-10 feed returned ok=false';
       }
@@ -1328,6 +1506,7 @@
     } finally {
       TOP10_FETCHING = false;
       if (state.activeTab === 'top10') renderTop10();
+      if (state.activeTab === 'meth') renderMethodology();
     }
   }
 
@@ -1353,7 +1532,7 @@
     const isFrozen = mode === 'FROZEN_EOD';
     const wSrc = TOP10_DATA.weightSource || 'bootstrap_uniform';
     const uStats = TOP10_DATA.universeStats || {};
-    const kpi = (lbl, val, sub, cls) => `<div class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
+    const kpi = (lbl, val, sub, cls, titleTxt) => `<div ${titleTxt ? `title="${escTop(titleTxt)}"` : ''} class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5${titleTxt ? ' cursor-help' : ''}"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
     const icTxt = sc.meanSpearmanIC != null ? (sc.meanSpearmanIC >= 0 ? '+' : '') + Number(sc.meanSpearmanIC).toFixed(3) : '—';
     const icCls = sc.meanSpearmanIC == null ? 'text-obs-t1' : sc.meanSpearmanIC > 0 ? 'text-emerald-300' : 'text-red-400';
     const exTxt = sc.avgExcessClosePct != null ? (sc.avgExcessClosePct >= 0 ? '+' : '') + Number(sc.avgExcessClosePct).toFixed(2) + '%' : '—';
@@ -1363,7 +1542,7 @@
     kEl.innerHTML = [
       kpi('Desk Status', isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING', `${isFrozen ? 'Locked 15:25 IST' : 'Freezes ' + (TOP10_DATA.freezeAtIst || '15:25 IST')} · ${escTop(wSrc)}`, isFrozen ? 'text-emerald-300' : 'text-sky-300'),
       kpi('Graded Picks', String(sc.totalGradedPicks || 0), `${sc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
-      kpi('Mean Rank IC', icTxt, pRankSub, icCls),
+      kpi('Mean Rank IC ⓘ', icTxt, pRankSub, icCls, "Information Coefficient: Spearman rank correlation (-1 to +1) between our predicted order and tomorrow's actual returns across 250 NSE stocks. 0 = random; +0.03 to +0.05 = institutional edge; +0.08+ = very strong."),
       kpi('Top Decile (≥ P90)', tdVal, 'Cross-section T+1 close', sc.topDecileRate != null && sc.topDecileRate >= 15 ? 'text-emerald-300' : 'text-amber-300'),
       kpi('Tail Trap (≤ P10)', bdVal, 'Bottom decile T+1 close', sc.bottomDecileRate != null && sc.bottomDecileRate > 12 ? 'text-red-400' : 'text-emerald-300'),
       kpi('Avg Excess vs NSE', exTxt, `Close: ${sc.avgRetClosePct != null ? (sc.avgRetClosePct >= 0 ? '+' : '') + sc.avgRetClosePct + '%' : '—'} · High: ${sc.avgRetHighPct != null ? (sc.avgRetHighPct >= 0 ? '+' : '') + sc.avgRetHighPct + '%' : '—'}`, sc.avgExcessClosePct == null ? 'text-obs-t1' : sc.avgExcessClosePct >= 0 ? 'text-emerald-300' : 'text-red-400'),
@@ -1411,7 +1590,7 @@
           <span class="text-sm font-bold text-obs-t1">🎯 Multi-Signal Prediction Engine (Top-10 Desk)</span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${isFrozen ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-sky-500/15 text-sky-300 border border-sky-400/40'}">${isFrozen ? 'FINAL FROZEN' : '● LIVE EVOLVING'}</span>
         </div>
-        <div class="text-[11px] font-mono text-obs-t3">Everything-Is-a-Dial (0 hard filters) · ${uStats.totalDialsTracked || uStats.signalFeaturesTotal || 26} dials (${uStats.reg1DialCols || 0} REG1 · ${uStats.bulkDeals || 0} bulk · ${uStats.blockDeals || 0} block) · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
+        <div class="text-[11px] font-mono text-obs-t3">Everything-Is-a-Dial (0 hard filters) · <button type="button" onclick="window.switchTab('meth')" class="text-amber-300 hover:text-amber-200 underline decoration-amber-400/50 underline-offset-2 cursor-pointer transition" title="Open Prediction Engine Dial Board in Methodology tab">${uStats.totalDialsTracked || uStats.signalFeaturesTotal || 26} dials (${uStats.reg1DialCols || 0} REG1 · ${uStats.bulkDeals || 0} bulk · ${uStats.blockDeals || 0} block) → View Dial Board</button> · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
       </div>
       <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
         <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/50">
