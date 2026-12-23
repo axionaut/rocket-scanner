@@ -1,10 +1,11 @@
-# Active Task: Deployed v2048 / Operational
+# Active Task: Deployed v2049 / Operational
 
-Rocket Scanner v2048 deployed at 2026-12-23 12:03 IST. System operational and in sync with origin/master.
+Rocket Scanner v2049 deployed at 2026-12-23 12:44 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2049:** 1 Rankings-to-AutoBuy parity: pin BUY/GO rows on top, GO badge, dim dormant preview scores
 - **v2048:** Induct MORNING_IGNITION_1000 & PURE_BEAR_ELASTIC_SPRING_0930 + per-regime Top-8 attribution & regime pill parity
 - **v2047:** Fix shadow model lazy-init & report() inclusion for FACTOR_2HEAD_EOD_1525_YOYPAT (0% weight, excluded from Active Grid)
 - **v2046:** Induct FACTOR_2HEAD_EOD_1525_YOYPAT (M113B 15/15 plateau, Paper-only shadow A/B challenger, 0% live weight)

@@ -178,7 +178,7 @@
     const dir = state.sortDir === 'asc' ? 1 : -1;
     const held = x => (state.pinHeld && x.held ? 1 : 0);
     const base = rows.filter(x => !state.heldOnly || x.held);
-    const buyRank = x => x.buyStatus === 'SKIP' ? 0 : 1;
+    const buyRank = x => x.buyStatus === 'BUY' ? 3 : x.buyStatus === 'GO' ? 2 : x.buyStatus === 'SKIP' ? 0 : 1;
     return base.sort((a, b) => {
       if (held(a) !== held(b)) return held(b) - held(a); // pinned held stocks first within the page
       if (state.sortCol === 'COMBINED' && state.sortDir === 'desc' && buyRank(a) !== buyRank(b)) return buyRank(b) - buyRank(a);
@@ -316,9 +316,12 @@
         ? `<span title="${String(row.buyReason || 'Held').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/35">HELD</span>`
         : row.buyStatus === 'BUY'
           ? `<span title="${String(row.buyReason || 'Funded for Auto-Buy').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">BUY</span>`
-          : row.buyStatus === 'SKIP'
-            ? `<span title="${String(row.buyReason || 'Skipped by allocator').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-obs-raised text-obs-t3 border border-obs-borderHi">SKIP</span>`
-            : '';
+          : row.buyStatus === 'GO'
+            ? `<span title="${String(row.buyReason || 'Executable GO — awaiting funding').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/50">GO</span>`
+            : row.buyStatus === 'SKIP'
+              ? `<span title="${String(row.buyReason || 'Skipped by allocator').replace(/"/g, '&quot;')}" class="ml-1.5 text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-obs-raised text-obs-t3 border border-obs-borderHi">SKIP</span>`
+              : '';
+      const rowActiveExec = row.buyStatus === 'BUY' || row.buyStatus === 'GO' || row.held;
       return `
           <tr onclick="CK.openModal('${row.symbol}')" class="group bg-obs-card hover:bg-obs-hover transition cursor-pointer">
             <td class="px-3.5 py-2.5 sticky left-0 bg-obs-card group-hover:bg-obs-hover z-10 border-r border-obs-border/50">
@@ -332,22 +335,26 @@
             <td class="px-2.5 py-2.5 text-right font-mono whitespace-nowrap border-r border-obs-border/50 ${(row.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(row.dayPct) ? (row.dayPct >= 0 ? '+' : '') + row.dayPct.toFixed(2) + '%' : '—'}</td>
             ${row.votes.map(v => {
               const sc = v.score == null ? null : v.score;
+              const isTrig = Boolean(v.triggered);
               const isNeg = sc != null && sc < 0;
               const barCls = sc == null ? 'bg-slate-700' : isNeg ? 'bg-red-500' : sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
               const txtCls = sc == null ? 'text-obs-t3' : isNeg ? 'text-red-400' : sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
               const lbl = sc == null ? '—' : (sc > 0 ? '+' : '') + sc + '%';
               const rawTxt = v.raw != null ? ` · Raw: ${v.raw > 0 ? '+' : ''}${v.raw}` : '';
-              const tip = `${v.name}: ${lbl}${rawTxt}`;
+              const trigPrefix = isTrig ? 'LIVE TRIGGER · ' : 'Preview only (not triggered / outside window) · ';
+              const tip = `${trigPrefix}${v.name}: ${lbl}${rawTxt}`;
+              const dimCls = isTrig ? '' : 'opacity-45';
+              const dot = isTrig ? `<span class="inline-block w-1.5 h-1.5 rounded-full ${isNeg ? 'bg-red-400' : 'bg-emerald-400'} mr-1 align-middle"></span>` : '';
               return `
-                <td class="px-2 py-2.5 text-right font-mono" title="${tip.replace(/"/g, '&quot;')}">
-                  <div class="text-[12.5px] font-medium ${txtCls}">${lbl}</div>
+                <td class="px-2 py-2.5 text-right font-mono ${dimCls}" title="${tip.replace(/"/g, '&quot;')}">
+                  <div class="text-[12.5px] font-medium ${txtCls}">${dot}${lbl}</div>
                   <div class="w-full h-1 bg-obs-bg rounded-full overflow-hidden mt-1">
                     <div class="h-full ${barCls} rounded-full" style="width:${sc == null ? 0 : Math.min(100, Math.abs(sc))}%"></div>
                   </div>
                 </td>
               `;
             }).join('')}
-            <td class="px-3.5 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522] border-l border-obs-border/70">
+            <td class="px-3.5 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522] border-l border-obs-border/70 ${rowActiveExec ? '' : 'opacity-55'}">
               <div class="text-sm font-bold ${combCls}">${sw(row.combinedScore)}%</div>
               <div class="w-full h-1.5 bg-obs-bg rounded-full overflow-hidden mt-1">
                 <div class="h-full ${combBar} rounded-full" style="width:${Math.min(100, Math.abs(row.combinedScore))}%"></div>
