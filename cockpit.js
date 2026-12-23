@@ -1408,7 +1408,7 @@
           <span class="text-sm font-bold text-obs-t1">🎯 Multi-Signal Prediction Engine (Top-10 Desk)</span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${isFrozen ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-sky-500/15 text-sky-300 border border-sky-400/40'}">${isFrozen ? 'FINAL FROZEN' : '● LIVE EVOLVING'}</span>
         </div>
-        <div class="text-[11px] font-mono text-obs-t3">Zero-hardcoding · ${uStats.signalFeaturesTotal || 24} signals · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
+        <div class="text-[11px] font-mono text-obs-t3">Everything-Is-a-Dial (0 hard filters) · ${uStats.totalDialsTracked || uStats.signalFeaturesTotal || 26} dials (${uStats.reg1DialCols || 0} REG1 · ${uStats.bulkDeals || 0} bulk · ${uStats.blockDeals || 0} block) · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
       </div>
       <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
         <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/50">
