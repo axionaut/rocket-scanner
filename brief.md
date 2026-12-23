@@ -1,10 +1,11 @@
-# Active Task: Deployed v2045 / Operational
+# Active Task: Deployed v2046 / Operational
 
-Rocket Scanner v2045 deployed at 2026-12-23 10:38 IST. System operational and in sync with origin/master.
+Rocket Scanner v2046 deployed at 2026-12-23 10:47 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2046:** Induct FACTOR_2HEAD_EOD_1525_YOYPAT (M113B 15/15 plateau, Paper-only shadow A/B challenger, 0% live weight)
 - **v2045:** P0 Socket Hardening: keepAliveTimeout=5s, headersTimeout=10s, requestTimeout=30s, maxConnections=64 + SSE close/error/setTimeout(0) cleanup
 - **v2044:** C1: Guard applyPositionTopUpReset against wiping legacy-wide stops, remove stopResetPending mask, and enforce pre-trade winner-pyramid newBE<=activeStop (v1983)
 - **v2043:** P0 Fix: Stop MINUTE_STORE queueUniverseRowReady feedback storm + disable single-model Auto-Regime switching in combined mode & exclude RETIRE models (MOM_ROT_15D)
