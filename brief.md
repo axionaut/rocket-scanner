@@ -1,10 +1,11 @@
-# Active Task: Deployed v2061 / Operational
+# Active Task: Deployed v2062 / Operational
 
-Rocket Scanner v2061 deployed at 2026-12-23 16:29 IST. System operational and in sync with origin/master.
+Rocket Scanner v2062 deployed at 2026-12-23 17:52 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2062:** M4 Pure-JS HistGBDT Shadow Engine (130 feats, bit-exact 1.39e-17, 0% live cash) + live ctx_* bar + Dial Board SHADOW_M4
 - **v2061:** Remove Vera-killed sweep_and_reclaim anti-signal (keep proven t1_lc_cascade_risk & 139 live dials)
 - **v2060:** SRE perf hotfix + dailyHistory requeue fix + Wave 1A NSE ZIP & anti-stop-hunt dials + visible-messages rule
 - **v2059:** Prediction Engine Dial Board UI in Methodology tab + live dialBoard API + IC tooltip

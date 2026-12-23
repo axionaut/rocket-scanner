@@ -644,7 +644,7 @@
     let learnedCnt = 0, observingCnt = 0, maxAbsW = 0.05;
     board.forEach(d => {
       catCounts[d.category] = (catCounts[d.category] || 0) + 1;
-      if (d.status === 'LEARNED') learnedCnt++;
+      if (d.status === 'LEARNED' || d.status === 'SHADOW_M4') learnedCnt++;
       else observingCnt++;
       const m = Math.max(Math.abs(d.rocketWeight || 0), Math.abs(d.bagWeight || 0), Math.abs(d.legacyWeight || 0));
       if (m > maxAbsW) maxAbsW = m;
@@ -705,7 +705,7 @@
             <td class="px-3 py-2 text-right">${dialWeightCell(rW, maxAbsW, 'rocket')}</td>
             <td class="px-3 py-2 text-right">${dialWeightCell(bW, maxAbsW, 'bag')}</td>
             <td class="px-3 py-2 text-right font-mono text-[11px] whitespace-nowrap">${covTxt}</td>
-            <td class="px-3 py-2 text-right"><span class="text-[10px] px-1.5 py-0.5 rounded border font-mono font-semibold ${d.status === 'LEARNED' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : 'bg-sky-500/10 text-sky-300 border-sky-500/30'}">${d.status}</span></td>
+            <td class="px-3 py-2 text-right"><span class="text-[10px] px-1.5 py-0.5 rounded border font-mono font-semibold ${d.status === 'LEARNED' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : (d.status === 'SHADOW_M4' ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40' : 'bg-sky-500/10 text-sky-300 border-sky-500/30')}">${d.status}</span></td>
           </tr>`;
         }).join(''));
 
@@ -1597,9 +1597,34 @@
           <th class="px-3 py-2">#</th><th class="px-2 py-2 text-center">Δ</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">5D %</th><th class="px-2.5 py-2 text-right">L5 Spd/OBI</th><th class="px-2.5 py-2">Signals</th><th class="px-2.5 py-2">Event/Fund</th><th class="px-2.5 py-2 text-right">Rank Score</th><th class="px-3 py-2">Top Drivers</th>
         </tr></thead><tbody>${bodyRows}</tbody></table></div>`;
 
+    const se = TOP10_DATA.shadowEngine || null;
+    const seHtml = (se && Array.isArray(se.top10) && se.top10.length)
+      ? (() => {
+          const ic = se.indexContext || {};
+          const fPct = v => fin(v) ? (v >= 0 ? '+' : '') + (Number(v) * 100).toFixed(2) + '%' : '—';
+          const ctxLine = `LC ${fPct(ic.ctx_lc_rcc)} · SC ${fPct(ic.ctx_sc_rcc)} · Spread ${fPct(ic.ctx_sp_sl_rcc)} · VIX(SC) ${fin(ic.ctx_vix_sc) ? (ic.ctx_vix_sc * 100).toFixed(1) + '%' : '—'} · Br ${fin(ic.ctx_breadth) ? (ic.ctx_breadth * 100).toFixed(0) + '%' : '—'}`;
+          const sr = se.top10.map(p => `<tr class="border-t border-obs-border/40 text-xs">
+            <td class="px-3 py-1.5 font-mono text-obs-t3">#${p.rank}</td>
+            <td class="px-3 py-1.5 font-mono font-bold text-obs-t1">${escTop(p.sym)}${renderZTButtons(p.sym)} <span class="text-[10px] font-normal text-obs-t3">${escTop(p.sector || '')}</span></td>
+            <td class="px-2 py-1.5 text-right font-mono text-obs-t1">${fin(p.liveLtp) ? '₹' + Number(p.liveLtp).toFixed(2) : '—'}</td>
+            <td class="px-2 py-1.5 text-right font-mono ${(p.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(p.dayPct) ? (p.dayPct >= 0 ? '+' : '') + p.dayPct.toFixed(2) + '%' : '—'}</td>
+            <td class="px-2 py-1.5 text-right font-mono text-emerald-400">${fin(p.pRocket5Pct) ? p.pRocket5Pct.toFixed(2) + '%' : '—'}</td>
+            <td class="px-2 py-1.5 text-right font-mono ${p.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${fin(p.pBag5Pct) ? p.pBag5Pct.toFixed(2) + '%' : '—'}</td>
+            <td class="px-3 py-1.5 text-right font-mono font-bold text-fuchsia-300">${fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—'}</td>
+          </tr>`).join('');
+          return `<div class="mt-4 bg-obs-card border border-fuchsia-500/35 rounded-2xl overflow-hidden shadow-lg">
+            <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2"><span class="text-xs font-bold text-obs-t1">🧪 M4 Pure-JS HistGBDT Shadow (0% Live Cash)</span><span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/40">${se.nFeatures} feats · ${se.latencyMs}ms</span></div>
+              <div class="text-[10px] font-mono text-obs-t3">${ctxLine} · Embargo ${se.embargoTradingDays}d</div>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+              <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/40"><th class="px-3 py-1.5">#</th><th class="px-3 py-1.5">Symbol</th><th class="px-2 py-1.5 text-right">LTP</th><th class="px-2 py-1.5 text-right">Day %</th><th class="px-2 py-1.5 text-right">P(Rocket5)</th><th class="px-2 py-1.5 text-right">P(Bag5)</th><th class="px-3 py-1.5 text-right">Skew</th></tr></thead>
+              <tbody>${sr}</tbody></table></div></div>`;
+        })()
+      : '';
     const batches = Array.isArray(TOP10_DATA.batches) ? TOP10_DATA.batches : [];
     if (!batches.length) {
-      bEl.innerHTML = `<div class="bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EOD batches yet — today's multi-signal Top-10 freezes server-side at <span class="text-amber-300">15:25 IST</span> (independent of browser polling) and grades automatically against the full NSE distribution at <span class="text-emerald-300">15:45 IST</span>.</div>`;
+      bEl.innerHTML = seHtml + `<div class="mt-4 bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EOD batches yet — today's multi-signal Top-10 freezes server-side at <span class="text-amber-300">15:25 IST</span> (independent of browser polling) and grades automatically against the full NSE distribution at <span class="text-emerald-300">15:45 IST</span>.</div>`;
       return;
     }
     const pill = out => {
@@ -1614,7 +1639,7 @@
       if (out === 'FLAT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">FLAT</span>';
       return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/35">PENDING</span>';
     };
-    bEl.innerHTML = batches.map(b => {
+    bEl.innerHTML = seHtml + batches.map(b => {
       const bm = b.batchMetrics || null;
       const bmBadge = bm ? ` · IC: ${bm.spearmanIC != null ? bm.spearmanIC : '—'} · Avg Rank: ${bm.top10AvgPctRank != null ? 'P' + bm.top10AvgPctRank : '—'}` : '';
       const pRows = (b.picks || []).map(pk => {
