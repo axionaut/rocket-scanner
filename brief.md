@@ -1,10 +1,11 @@
-# Active Task: Deployed v2049 / Operational
+# Active Task: Deployed v2050 / Operational
 
-Rocket Scanner v2049 deployed at 2026-12-23 12:44 IST. System operational and in sync with origin/master.
+Rocket Scanner v2050 deployed at 2026-12-23 12:49 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2050:** Fix dormant EOD preview veto on triggered intraday buys & guarantee Card-2 GO === top-row GO/BUY parity
 - **v2049:** 1 Rankings-to-AutoBuy parity: pin BUY/GO rows on top, GO badge, dim dormant preview scores
 - **v2048:** Induct MORNING_IGNITION_1000 & PURE_BEAR_ELASTIC_SPRING_0930 + per-regime Top-8 attribution & regime pill parity
 - **v2047:** Fix shadow model lazy-init & report() inclusion for FACTOR_2HEAD_EOD_1525_YOYPAT (0% weight, excluded from Active Grid)
