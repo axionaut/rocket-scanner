@@ -1124,7 +1124,7 @@
   // --- live switchTab understands the Founder tab ids; numeric ids from engine callers are mapped ---
   const legacySwitchTab = window.switchTab;
   const NUM_TO_ID = { 0: 'grid', 1: 'meth', 2: 'perf', 4: 'grid', 5: 'grid' };
-  const ID_TO_NUM = { grid: 0, arena: 0, meth: 1, perf: 2 };
+  const ID_TO_NUM = { grid: 0, arena: 0, meth: 1, perf: 2, top10: 0 };
   window.switchTab = function (t) {
     const id = typeof t === 'string' ? (ID_TO_NUM[t] != null ? t : 'grid') : (NUM_TO_ID[t] || 'grid');
     try { legacySwitchTab(ID_TO_NUM[id]); } catch (e) { console.warn('legacy switchTab failed', e); } // keeps engine dirty-rebuild logic and hidden tab state

@@ -1,10 +1,11 @@
-# Active Task: Deployed v2051 / Operational
+# Active Task: Deployed v2052 / Operational
 
-Rocket Scanner v2051 deployed at 2026-12-23 13:05 IST. System operational and in sync with origin/master.
+Rocket Scanner v2052 deployed at 2026-12-23 13:11 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2052:** Fix Top-10 tab click routing in cockpit.js ID_TO_NUM
 - **v2051:** Add Real-Time Evolving Top-10 Tomorrow's Gainers Desk tab, EoD auto-freeze, /api/top10-predictions API & grader
 - **v2050:** Fix dormant EOD preview veto on triggered intraday buys & guarantee Card-2 GO === top-row GO/BUY parity
 - **v2049:** 1 Rankings-to-AutoBuy parity: pin BUY/GO rows on top, GO badge, dim dormant preview scores
