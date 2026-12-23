@@ -1,10 +1,11 @@
-# Active Task: Deployed v2042 / Operational
+# Active Task: Deployed v2043 / Operational
 
-Rocket Scanner v2042 deployed at 2026-12-23 09:24 IST. System operational and in sync with origin/master.
+Rocket Scanner v2043 deployed at 2026-12-23 09:35 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2043:** P0 Fix: Stop MINUTE_STORE queueUniverseRowReady feedback storm + disable single-model Auto-Regime switching in combined mode & exclude RETIRE models (MOM_ROT_15D)
 - **v2042:** B1+B2: Unified Kite utilised.holding_sales*0.25 T+1 equity parity + capital_audit holding_sales logging + exact M109 cost_slip_bps & EOD minFreeze guard
 - **v2041:** Meeting #106 polish: vcpRatio atr5/atr14 & bagProb [0,1] clip parity, combined-mode scoring.state idle label, MEETINGS.jsonl cleanup, full chat-rotation teardown rule
 - **v2040:** Induct L-069 2-Head Continuous Factor models: FACTOR_2HEAD_EOD_1525 (M110B_EOD_L03) & FACTOR_2HEAD_OPEN_0916 (M110B_OPEN_L05)
