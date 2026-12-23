@@ -164,6 +164,15 @@
             <span>📈</span>
             <span>Performance</span>
           </button>
+          <button
+            id="tabBtnTop10"
+            onclick="switchTab('top10')"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
+          >
+            <span>🎯</span>
+            <span>Top-10</span>
+            <span id="navTop10Count" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35">10</span>
+          </button>
         </nav>
       </div>
 
@@ -333,7 +342,12 @@
     </section>
   </main>
 
-  <!-- ==================== STRIPPED-DOWN 4-BLOCK CENTERED TRADER MODAL ==================== -->
+  <!-- ==================== TAB 5: REAL-TIME EVOLVING TOP-10 TOMORROW'S GAINERS DESK ==================== -->
+  <main id="viewTop10" class="hidden w-full px-4 py-3.5 space-y-4">
+    <div id="top10Kpis" class="grid grid-cols-2 md:grid-cols-6 gap-2.5"></div>
+    <div id="top10LiveCard" class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl"></div>
+    <div id="top10Batches" class="space-y-4"></div>
+  </main>
   <div
     id="stockModal"
     onclick="CK.onBackdropClick(event)"

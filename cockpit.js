@@ -916,10 +916,13 @@
     const isArena = tab === 'arena';
     const isMeth = tab === 'meth';
     const isPerf = tab === 'perf';
+    const isTop10 = tab === 'top10';
     document.getElementById('viewGrid').classList.toggle('hidden', !isGrid);
     document.getElementById('viewArena').classList.toggle('hidden', !isArena);
     document.getElementById('viewMeth').classList.toggle('hidden', !isMeth);
     document.getElementById('viewPerf').classList.toggle('hidden', !isPerf);
+    const vTop10 = document.getElementById('viewTop10');
+    if (vTop10) vTop10.classList.toggle('hidden', !isTop10);
 
     const activeCls = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer bg-obs-raised text-obs-t1 border border-obs-borderHi shadow-sm';
     const idleCls = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent';
@@ -928,9 +931,12 @@
     document.getElementById('tabBtnArena').className = isArena ? activeCls : idleCls;
     document.getElementById('tabBtnMeth').className = isMeth ? activeCls : idleCls;
     document.getElementById('tabBtnPerf').className = isPerf ? activeCls : idleCls;
+    const bTop10 = document.getElementById('tabBtnTop10');
+    if (bTop10) bTop10.className = isTop10 ? activeCls : idleCls;
 
     renderAll();
     if (isGrid || isArena) fetchCockpit();
+    if (isTop10) fetchTop10();
     if (isMeth) { try { if (typeof METHODOLOGY_DIRTY === 'undefined' || METHODOLOGY_DIRTY || !METHODOLOGY_BUILT) window.renderMethodology(); } catch (_) {} }
     if (isPerf) { try { window.schedulePerformanceRender(); } catch (_) {} }
   }
@@ -987,6 +993,7 @@
     if (state.activeTab === 'arena') renderArena();
     if (state.activeTab === 'meth') renderMethodology();
     if (state.activeTab === 'perf') renderPerformance();
+    if (state.activeTab === 'top10') renderTop10();
     if (state.modalSymbol) renderModal();
   }
 
@@ -1251,6 +1258,137 @@
     }
   }
 
+  let TOP10_DATA = null;
+  let TOP10_FETCHING = false;
+  async function fetchTop10() {
+    if (TOP10_FETCHING) return;
+    TOP10_FETCHING = true;
+    try {
+      const r = await fetch('/api/top10-predictions', { cache: 'no-store' });
+      const d = await r.json();
+      if (d && d.ok) {
+        TOP10_DATA = d;
+        const nav = document.getElementById('navTop10Count');
+        if (nav) nav.textContent = String((d.liveTop10 && d.liveTop10.length) || 0);
+        if (state.activeTab === 'top10') renderTop10();
+      }
+    } catch (_) { /* ignore transient error */ }
+    finally { TOP10_FETCHING = false; }
+  }
+
+  function escTop(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderTop10() {
+    const kEl = document.getElementById('top10Kpis');
+    const lEl = document.getElementById('top10LiveCard');
+    const bEl = document.getElementById('top10Batches');
+    if (!kEl || !lEl || !bEl) return;
+    if (!TOP10_DATA) {
+      kEl.innerHTML = '';
+      lEl.innerHTML = '<div class="p-6 text-center font-mono text-xs text-obs-t3">Loading real-time Top-10 Tomorrow\'s Gainers Desk…</div>';
+      bEl.innerHTML = '';
+      return;
+    }
+    const sc = TOP10_DATA.scorecard || {};
+    const mode = TOP10_DATA.mode || 'LIVE_EVOLVING';
+    const isFrozen = mode === 'FROZEN_EOD';
+    const kpi = (lbl, val, sub, cls) => `<div class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
+    kEl.innerHTML = [
+      kpi('Desk Status', isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING', isFrozen ? 'Locked at 15:25 IST' : `Auto-freezes ${TOP10_DATA.freezeAtIst || '15:25 IST'}`, isFrozen ? 'text-emerald-300' : 'text-sky-300'),
+      kpi('Graded Picks', String(sc.totalGradedPicks || 0), `${sc.totalBatches || 0} frozen batch(es)`, 'text-obs-t1'),
+      kpi('Hit ≥ +5%', sc.hit5PctRate != null ? sc.hit5PctRate + '%' : '—', 'T+1 high ≥ +5%', (sc.hit5PctRate || 0) >= 35 ? 'text-emerald-300' : 'text-amber-300'),
+      kpi('Rocket ≥ +8%', sc.rocket8PctRate != null ? sc.rocket8PctRate + '%' : '—', 'T+1 high ≥ +8%', (sc.rocket8PctRate || 0) >= 15 ? 'text-emerald-300' : 'text-amber-300'),
+      kpi('Bag-Trap ≤ -8%', sc.bag8PctRate != null ? sc.bag8PctRate + '%' : '—', '5D min ≤ -8%', (sc.bag8PctRate || 0) > 10 ? 'text-red-400' : 'text-emerald-300'),
+      kpi('Avg T+1 High / Close', sc.avgRetHighPct != null ? `${sc.avgRetHighPct >= 0 ? '+' : ''}${sc.avgRetHighPct}%` : '—', `Close: ${sc.avgRetClosePct != null ? (sc.avgRetClosePct >= 0 ? '+' : '') + sc.avgRetClosePct + '%' : '—'}`, 'text-obs-t1'),
+    ].join('');
+
+    const liveRows = Array.isArray(TOP10_DATA.liveTop10) ? TOP10_DATA.liveTop10 : [];
+    const deltaBadge = d => {
+      if (d === 'NEW') return '<span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-sky-500/20 text-sky-300 border border-sky-400/40">NEW</span>';
+      const n = Number(d) || 0;
+      if (n > 0) return `<span class="text-emerald-400 font-mono text-[11px]">▲+${n}</span>`;
+      if (n < 0) return `<span class="text-red-400 font-mono text-[11px]">▼${n}</span>`;
+      return '<span class="text-obs-t3 font-mono text-[11px]">—</span>';
+    };
+    const bodyRows = liveRows.length ? liveRows.map(pk => {
+      const dp = fin(pk.dayPct) ? (pk.dayPct >= 0 ? '+' : '') + pk.dayPct.toFixed(2) + '%' : '—';
+      const dpCls = (pk.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
+      const r5 = fin(pk.ret5dPct) ? (pk.ret5dPct >= 0 ? '+' : '') + pk.ret5dPct.toFixed(1) + '%' : '—';
+      const r5Cls = (pk.ret5dPct || 0) <= -5 ? 'text-amber-300' : (pk.ret5dPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
+      return `<tr class="border-t border-obs-border/50 hover:bg-obs-hover transition">
+        <td class="px-3 py-2 font-mono font-bold text-obs-t2">#${pk.rank}</td>
+        <td class="px-2 py-2 text-center">${deltaBadge(pk.rankDelta)}</td>
+        <td class="px-3 py-2"><div class="flex items-center"><span class="font-mono font-bold text-obs-t1">${escTop(pk.sym)}</span>${renderZTButtons(pk.sym)}</div><div class="text-[10px] text-obs-t3">${escTop(pk.sector || '—')}</div></td>
+        <td class="px-2.5 py-2 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + pk.liveLtp.toFixed(2) : '—'}</td>
+        <td class="px-2.5 py-2 text-right font-mono ${dpCls}">${dp}</td>
+        <td class="px-2.5 py-2 text-right font-mono ${r5Cls}">${r5}</td>
+        <td class="px-2.5 py-2 text-right font-mono text-obs-t2">${fin(pk.cir1Pct) ? pk.cir1Pct.toFixed(0) + '%' : '—'}</td>
+        <td class="px-2.5 py-2 font-mono text-[10px]"><span class="px-1.5 py-0.5 rounded ${pk.triggered ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35' : 'bg-obs-raised text-obs-t2 border border-obs-border'}">${escTop(pk.setup)}</span></td>
+        <td class="px-2.5 py-2 text-[10px] text-obs-t2 max-w-[160px] truncate" title="${escTop(pk.catalyst)}">${escTop(pk.catalyst)}</td>
+        <td class="px-2.5 py-2 text-right font-mono font-bold text-amber-300">${fin(pk.confidence) ? pk.confidence.toFixed(1) : '—'}</td>
+        <td class="px-3 py-2 text-[11px] text-obs-t2">${escTop(pk.thesis)}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="11" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">Waiting for live universe snapshot to compute evolving Top-10…</td></tr>';
+
+    lEl.innerHTML = `<div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="text-sm font-bold text-obs-t1">🎯 Real-Time Evolving Top-10 (Tomorrow's Gainers Desk)</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${isFrozen ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-sky-500/15 text-sky-300 border border-sky-400/40'}">${isFrozen ? 'FINAL FROZEN' : '● LIVE EVOLVING'}</span>
+        </div>
+        <div class="text-[11px] font-mono text-obs-t3">Shadow Forward-Test (0% live cash) · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span> · Freezes at <span class="text-amber-300">${escTop(TOP10_DATA.freezeAtIst || '15:25 IST')}</span></div>
+      </div>
+      <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+        <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/50">
+          <th class="px-3 py-2">#</th><th class="px-2 py-2 text-center">Δ</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">5D %</th><th class="px-2.5 py-2 text-right">T-1 CIR</th><th class="px-2.5 py-2">Setup</th><th class="px-2.5 py-2">Catalyst</th><th class="px-2.5 py-2 text-right">Score</th><th class="px-3 py-2">Thesis</th>
+        </tr></thead><tbody>${bodyRows}</tbody></table></div>`;
+
+    const batches = Array.isArray(TOP10_DATA.batches) ? TOP10_DATA.batches : [];
+    if (!batches.length) {
+      bEl.innerHTML = `<div class="bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EoD batches yet — today's live evolving Top-10 automatically freezes at <span class="text-amber-300">15:25 IST</span> and auto-grades tomorrow at <span class="text-emerald-300">15:45 IST</span>.</div>`;
+      return;
+    }
+    const pill = out => {
+      if (out === 'ROCKET') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">ROCKET</span>';
+      if (out === 'HIT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">HIT +5%</span>';
+      if (out === 'BAG') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BAG -8%</span>';
+      if (out === 'FLAT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">FLAT</span>';
+      return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/35">PENDING</span>';
+    };
+    bEl.innerHTML = batches.map(b => {
+      const pRows = (b.picks || []).map(pk => {
+        const gr = pk.graded || {};
+        const lRet = fin(pk.liveRetPct) ? (pk.liveRetPct >= 0 ? '+' : '') + pk.liveRetPct.toFixed(2) + '%' : '—';
+        const lCls = (pk.liveRetPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
+        const hRet = fin(gr.retHighPct) ? (gr.retHighPct >= 0 ? '+' : '') + gr.retHighPct.toFixed(2) + '%' : '—';
+        return `<tr class="border-t border-obs-border/40 text-xs">
+          <td class="px-3 py-1.5 font-mono text-obs-t3">#${pk.rank || '—'}</td>
+          <td class="px-3 py-1.5 font-mono font-bold text-obs-t1">${escTop(pk.sym)}${renderZTButtons(pk.sym)}</td>
+          <td class="px-2 py-1.5 text-right font-mono text-obs-t2">${fin(pk.closePx) ? '₹' + Number(pk.closePx).toFixed(2) : '—'}</td>
+          <td class="px-2 py-1.5 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + Number(pk.liveLtp).toFixed(2) : (fin(gr.nextClose) ? '₹' + Number(gr.nextClose).toFixed(2) : '—')}</td>
+          <td class="px-2 py-1.5 text-right font-mono ${lCls}">${lRet}</td>
+          <td class="px-2 py-1.5 text-right font-mono text-amber-300">${hRet}</td>
+          <td class="px-2 py-1.5 font-mono text-[10px] text-obs-t2">${escTop(pk.setup || '—')}</td>
+          <td class="px-2 py-1.5 text-[11px] text-obs-t2">${escTop(pk.thesis || '—')}</td>
+          <td class="px-3 py-1.5 text-right">${pill(gr.outcome || 'PENDING')}</td>
+        </tr>`;
+      }).join('');
+      const missed = Array.isArray(b.actualTop10Missed) && b.actualTop10Missed.length
+        ? `<div class="px-4 py-2 bg-obs-bg/50 border-t border-obs-border/50 text-[10px] font-mono text-obs-t3">Actual Top-10 Gainers (${escTop(b.targetDate)}): ${b.actualTop10Missed.map(m => `<span class="${m.caught ? 'text-emerald-300 font-bold' : 'text-obs-t2'}">${escTop(m.sym)} +${m.dayPct}%${m.caught ? ' ✓' : ''}</span>`).join(' · ')}</div>`
+        : '';
+      return `<div class="bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-lg">
+        <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+          <div class="font-mono text-xs font-bold text-obs-t1">${escTop(b.batchId)} · Predict ${escTop(b.predictDate)} → Target ${escTop(b.targetDate)}</div>
+          <div class="font-mono text-[10px] text-obs-t3">Frozen: ${escTop(b.lockedAtIst)} · Regime: ${escTop(b.regime)} · ${escTop(b.version || '')}</div>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+          <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/40"><th class="px-3 py-1.5">#</th><th class="px-3 py-1.5">Symbol</th><th class="px-2 py-1.5 text-right">Lock Px</th><th class="px-2 py-1.5 text-right">Live / T+1</th><th class="px-2 py-1.5 text-right">Live %</th><th class="px-2 py-1.5 text-right">T+1 High %</th><th class="px-2 py-1.5">Setup</th><th class="px-2 py-1.5">Thesis</th><th class="px-3 py-1.5 text-right">Outcome</th></tr></thead>
+          <tbody>${pRows}</tbody></table></div>${missed}
+      </div>`;
+    }).join('');
+  }
+
   function init() {
     relabelFloor();
     mountLegacy();
@@ -1263,9 +1401,12 @@
     setInterval(syncHeader, 2000);
     renderAll();
     fetchCockpit();
+    fetchTop10();
     setInterval(() => {
       if (document.hidden) return;
-      if (state.activeTab === 'grid' || state.activeTab === 'arena') fetchCockpit(); else { renderFeed(); renderCounts(); }
+      if (state.activeTab === 'grid' || state.activeTab === 'arena') fetchCockpit();
+      else if (state.activeTab === 'top10') fetchTop10();
+      else { renderFeed(); renderCounts(); }
     }, 5000);
   }
   init();
