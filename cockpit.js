@@ -1612,9 +1612,13 @@
             <td class="px-2 py-1.5 text-right font-mono ${p.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${fin(p.pBag5Pct) ? p.pBag5Pct.toFixed(2) + '%' : '—'}</td>
             <td class="px-3 py-1.5 text-right font-mono font-bold text-fuchsia-300">${fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—'}</td>
           </tr>`).join('');
+          const shSc = se.scorecard || {};
+          const shScTxt = shSc.totalGradedPicks > 0
+            ? `Graded ${shSc.totalGradedPicks} · IC ${shSc.meanSpearmanIC != null ? (shSc.meanSpearmanIC >= 0 ? '+' : '') + Number(shSc.meanSpearmanIC).toFixed(3) : '—'} · P90 ${shSc.topDecileRate != null ? shSc.topDecileRate + '%' : '—'} · P10 ${shSc.bottomDecileRate != null ? shSc.bottomDecileRate + '%' : '—'} · Excess ${shSc.avgExcessClosePct != null ? (shSc.avgExcessClosePct >= 0 ? '+' : '') + Number(shSc.avgExcessClosePct).toFixed(2) + '%' : '—'}`
+            : 'Auto-freezes 15:25 IST · 0 graded yet';
           return `<div class="mt-4 bg-obs-card border border-fuchsia-500/35 rounded-2xl overflow-hidden shadow-lg">
             <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2"><span class="text-xs font-bold text-obs-t1">🧪 M4 Pure-JS HistGBDT Shadow (0% Live Cash)</span><span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/40">${se.nFeatures} feats · ${se.latencyMs}ms</span></div>
+              <div class="flex items-center gap-2"><span class="text-xs font-bold text-obs-t1">🧪 M4 Pure-JS HistGBDT Shadow (0% Live Cash)</span><span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/40">${se.nFeatures} feats · ${se.latencyMs}ms</span><span class="text-[10px] font-mono text-fuchsia-200/90">${escTop(shScTxt)}</span></div>
               <div class="text-[10px] font-mono text-obs-t3">${ctxLine} · Embargo ${se.embargoTradingDays}d</div>
             </div>
             <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
@@ -1663,6 +1667,38 @@
           <td class="px-3 py-1.5 text-right">${pill(gr.outcome || 'PENDING')}</td>
         </tr>`;
       }).join('');
+      const shPicks = Array.isArray(b.shadowPicks) ? b.shadowPicks : [];
+      const shBm = b.shadowBatchMetrics || null;
+      const shBmBadge = shBm ? ` · IC: ${shBm.spearmanIC != null ? shBm.spearmanIC : '—'} · Avg Rank: ${shBm.top10AvgPctRank != null ? 'P' + shBm.top10AvgPctRank : '—'}` : '';
+      const shSection = shPicks.length
+        ? `<div class="border-t border-fuchsia-500/30 bg-[#0b0a12]/60">
+            <div class="px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono border-b border-obs-border/40">
+              <span class="text-fuchsia-300 font-bold">🧪 M4 Shadow Frozen Top-10</span>
+              <span class="text-obs-t3">Side-by-side EOD lock${escTop(shBmBadge)}</span>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+              <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/30"><th class="px-3 py-1">#</th><th class="px-3 py-1">Symbol</th><th class="px-2 py-1 text-right">Lock Px</th><th class="px-2 py-1 text-right">Live / T+1</th><th class="px-2 py-1 text-right">Live %</th><th class="px-2 py-1 text-right">Excess / Rank</th><th class="px-2 py-1 text-right">P(R5)/P(B5)</th><th class="px-3 py-1 text-right">Outcome</th></tr></thead>
+              <tbody>${shPicks.map(pk => {
+                const gr = pk.graded || {};
+                const lRet = fin(pk.liveRetPct) ? (pk.liveRetPct >= 0 ? '+' : '') + pk.liveRetPct.toFixed(2) + '%' : '—';
+                const lCls = (pk.liveRetPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
+                const exRet = fin(gr.excessClosePct) ? (gr.excessClosePct >= 0 ? '+' : '') + gr.excessClosePct.toFixed(2) + '%' : (fin(gr.retHighPct) ? (gr.retHighPct >= 0 ? '+' : '') + gr.retHighPct.toFixed(2) + '%' : '—');
+                const pr = fin(gr.crossSectionPctRank) ? `P${gr.crossSectionPctRank}` : '';
+                const probTxt = (fin(pk.pRocket5Pct) && fin(pk.pBag5Pct))
+                  ? `<span class="text-emerald-400">${pk.pRocket5Pct.toFixed(1)}%</span> / <span class="${pk.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${pk.pBag5Pct.toFixed(1)}%</span>`
+                  : '—';
+                return `<tr class="border-t border-obs-border/30 text-xs">
+                  <td class="px-3 py-1 font-mono text-obs-t3">#${pk.rank || '—'}</td>
+                  <td class="px-3 py-1 font-mono font-bold text-obs-t1">${escTop(pk.sym)}${renderZTButtons(pk.sym)}</td>
+                  <td class="px-2 py-1 text-right font-mono text-obs-t2">${fin(pk.closePx) ? '₹' + Number(pk.closePx).toFixed(2) : '—'}</td>
+                  <td class="px-2 py-1 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + Number(pk.liveLtp).toFixed(2) : (fin(gr.nextClose) ? '₹' + Number(gr.nextClose).toFixed(2) : '—')}</td>
+                  <td class="px-2 py-1 text-right font-mono ${lCls}">${lRet}</td>
+                  <td class="px-2 py-1 text-right font-mono text-amber-300">${exRet}${pr ? ` <span class="text-[9px] text-obs-t3">${pr}</span>` : ''}</td>
+                  <td class="px-2 py-1 text-right font-mono text-[10px]">${probTxt}</td>
+                  <td class="px-3 py-1 text-right">${pill(gr.outcome || 'PENDING')}</td>
+                </tr>`;
+              }).join('')}</tbody></table></div></div>`
+        : '';
       const missed = Array.isArray(b.actualTop10Missed) && b.actualTop10Missed.length
         ? `<div class="px-4 py-2 bg-obs-bg/50 border-t border-obs-border/50 text-[10px] font-mono text-obs-t3">Actual Top-10 Gainers (${escTop(b.targetDate)}): ${b.actualTop10Missed.map(m => `<span class="${m.caught ? 'text-emerald-300 font-bold' : 'text-obs-t2'}">${escTop(m.sym)} +${m.dayPct}%${m.caught ? ' ✓' : ''}</span>`).join(' · ')}</div>`
         : '';
@@ -1673,7 +1709,7 @@
         </div>
         <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
           <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/40"><th class="px-3 py-1.5">#</th><th class="px-3 py-1.5">Symbol</th><th class="px-2 py-1.5 text-right">Lock Px</th><th class="px-2 py-1.5 text-right">Live / T+1</th><th class="px-2 py-1.5 text-right">Live %</th><th class="px-2 py-1.5 text-right">Excess / Rank</th><th class="px-2 py-1.5">Signals</th><th class="px-2 py-1.5">Top Drivers</th><th class="px-3 py-1.5 text-right">Outcome</th></tr></thead>
-          <tbody>${pRows}</tbody></table></div>${missed}
+          <tbody>${pRows}</tbody></table></div>${shSection}${missed}
       </div>`;
     }).join('');
   }

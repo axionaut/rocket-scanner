@@ -47,7 +47,7 @@ Work as a business and technical partner. Keep releases fast, scoped, and verifi
 
 ## 4. Lean 6-Role Firm & Token Optimization Protocol (`company/CHARTER.md`)
 
-- **Flagship Model Tier Always (`Model: "inherit"`):** Every firm role runs on the inherited flagship model — **never** downgrade specialist roles to `flash` or `flash_lite`.
+- **Real-Time Quota-Gated Subagent Tiering (`dev/quota_guard.py`, Founder Directive 24 Dec 2026):** Before spawning any subagent, run `python dev/quota_guard.py` (0 LLM tokens, reads UsageAtlas `history.sqlite` + `company/research/quota_anchor.json`). Follow its live `GREEN` / `YELLOW` / `RED` model+effort table (`GREEN` >= 1.05 pacing: Quinn/Vera Gemini Neon Medium, Paige Carbon Low, Sam/Tessa flash; `YELLOW` 0.70–1.04: Quinn/Vera Gemini Neon Low, Paige/Sam flash, Tessa flash_lite, routine crons Cole-only with 0 spawns; `RED` < 0.70 or < 15% left: Cole-only, flash strictly for P0s). Paige owns this policy and selects fresh-chat starting models on rotation.
 - **Consolidated 6-Role Lean Desk (Persistent Daily Reuse via `send_message` — Always Refer By Name):**
   - **Purple Team = Blue ↔ Red Loop (NOT one member):** Blue Team builders (**Cole**, **Quinn**, **Sam**) propose and build; Red Team attacker/verifier (**Vera**) adversarially breaks, stress-tests, and audits every proposal; together they iterate (propose → break → fix → re-attack) to ship robust, profitable systems. **Paige** and **Tessa** sit independently for truth parity, market/news intel, and meetings/timers/MoM accountability.
   1. **Cole — CEO (Main Agent, Blue Team Lead):** Orchestrator — execution, architecture, release accountability.

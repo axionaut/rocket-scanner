@@ -1,10 +1,11 @@
-# Active Task: Deployed v2062 / Operational
+# Active Task: Deployed v2063 / Operational
 
-Rocket Scanner v2062 deployed at 2026-12-23 17:52 IST. System operational and in sync with origin/master.
+Rocket Scanner v2063 deployed at 2026-12-24 09:03 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2063:** M4 Table-2 15:25 EOD freeze & side-by-side auto-grading + UsageAtlas 0-token quota_guard.py
 - **v2062:** M4 Pure-JS HistGBDT Shadow Engine (130 feats, bit-exact 1.39e-17, 0% live cash) + live ctx_* bar + Dial Board SHADOW_M4
 - **v2061:** Remove Vera-killed sweep_and_reclaim anti-signal (keep proven t1_lc_cascade_risk & 139 live dials)
 - **v2060:** SRE perf hotfix + dailyHistory requeue fix + Wave 1A NSE ZIP & anti-stop-hunt dials + visible-messages rule
