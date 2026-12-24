@@ -1,10 +1,11 @@
-# Active Task: Deployed v2073 / Operational
+# Active Task: Deployed v2074 / Operational
 
-Rocket Scanner v2073 deployed at 2026-12-24 17:24 IST. System operational and in sync with origin/master.
+Rocket Scanner v2074 deployed at 2026-12-24 17:42 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2074:** Cache /api/model-comparison and avoid blocking step + repeated arena reports (A-120.3)
 - **v2073:** Comb3_Uniform live 4-Dial Market Physics regime (live Kite VIX) + Frozen Top-10 Table 1 & M4 Table 2 restart fix
 - **v2072:** Persist closing regime across restarts, fix Market & Regime card labels, trim boot RAM & market-hours verify
 - **v2071:** Staggered 24/7-paced boot backfills, bounded RAM caches, O(N) live index context & chunked cold-boot
