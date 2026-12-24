@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-24 16:05 IST'; // release build date (IST)
-const APP_VERSION=2071;
+const BUILD_TS='2026-12-24 16:20 IST'; // release build date (IST)
+const APP_VERSION=2072;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9519,10 +9519,11 @@ function renderStats(){
     const regVal = dec?.ready
       ? `<span style="color:${regClr}">${escHtml(decShort7)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>${pctileBadge}`
       : (advPct!=null ? `${advPct}% <span style="font-size:13px;color:var(--t2)">advancing</span>` : 'Unavailable');
-    const tercStr = dec?.breadthP33!=null && dec?.breadthP67!=null ? ` · P33/P67 ${dec.breadthP33}/${dec.breadthP67}%` : '';
-    const deltaStr = dec?.ready && dec.breadthDelta15m!=null ? ` · Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%` : '';
-    const vwapStr = dec?.ready && dec.pctAboveVwap!=null ? ` · ${dec.pctAboveVwap}% &gt; VWAP` : '';
-    const regSub = `${advPct!=null?`${advPct}% &gt; prev close (${bull}/${ALL.length})`:''}${tercStr}${deltaStr}${vwapStr} · ${sessLbl}`;
+    const tercStr = dec?.ready && dec?.breadthP33!=null && dec?.breadthP67!=null ? `&gt;open P33/P67 ${dec.breadthP33}/${dec.breadthP67}%` : '';
+    const deltaStr = dec?.ready && dec.breadthDelta15m!=null ? `Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%` : '';
+    const vwapStr = dec?.ready && dec.pctAboveVwap!=null ? `${dec.pctAboveVwap}% &gt; VWAP` : '';
+    const prevStr = advPct!=null ? `${advPct}% &gt; prev close (${bull}/${ALL.length})` : '';
+    const regSub = [tercStr, deltaStr, vwapStr, prevStr, sessLbl].filter(Boolean).join(' · ');
     cards.push(`<div class="st" title="Live intraday regime (% trading above today's 09:15 open classified by continuous online 250-session P33/P67 terciles) alongside advancing breadth (% above yesterday's close).">
       <div class="st-l">Market &amp; Regime</div>
       <div class="st-v">${regVal}</div>
