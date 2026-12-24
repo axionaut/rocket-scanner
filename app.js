@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-24 16:20 IST'; // release build date (IST)
-const APP_VERSION=2072;
+const BUILD_TS='2026-12-24 17:24 IST'; // release build date (IST)
+const APP_VERSION=2073;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9516,15 +9516,34 @@ function renderStats(){
     const sessLbl = isEquitySession(Date.now()) ? 'session open' : 'closed';
     const pctileBadge = dec?.ready && dec.breadthPercentile!=null ? ` <span style="font-size:12px;color:var(--t2)">(P${Math.round(dec.breadthPercentile)})</span>` : '';
     const decShort7 = dec?.regime === 'BEAR_TO_BULL' ? 'Neutral → Bull' : dec?.regime === 'BULL_TO_BEAR' ? 'Neutral → Bear' : dec?.short;
+    const mp = dec?.marketPhysics || null;
+    const mpV = mp?.vitals || {};
+    const mpBadge = mp?.panicShield
+      ? ` <span style="font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(239,68,68,.18);color:var(--red);border:1px solid rgba(239,68,68,.45);vertical-align:middle">🛡 PANIC ${Math.round((mp.exposureMultiplier||0.55)*100)}%</span>`
+      : (mp?.vacuumRelax
+        ? ` <span style="font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(16,185,129,.18);color:var(--green);border:1px solid rgba(16,185,129,.45);vertical-align:middle">🌿 RELAX ${Math.round((mp.exposureMultiplier||0.90)*100)}%</span>`
+        : '');
     const regVal = dec?.ready
-      ? `<span style="color:${regClr}">${escHtml(decShort7)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>${pctileBadge}`
+      ? `<span style="color:${regClr}">${escHtml(decShort7)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>${pctileBadge}${mpBadge}`
       : (advPct!=null ? `${advPct}% <span style="font-size:13px;color:var(--t2)">advancing</span>` : 'Unavailable');
     const tercStr = dec?.ready && dec?.breadthP33!=null && dec?.breadthP67!=null ? `&gt;open P33/P67 ${dec.breadthP33}/${dec.breadthP67}%` : '';
     const deltaStr = dec?.ready && dec.breadthDelta15m!=null ? `Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%` : '';
     const vwapStr = dec?.ready && dec.pctAboveVwap!=null ? `${dec.pctAboveVwap}% &gt; VWAP` : '';
     const prevStr = advPct!=null ? `${advPct}% &gt; prev close (${bull}/${ALL.length})` : '';
-    const regSub = [tercStr, deltaStr, vwapStr, prevStr, sessLbl].filter(Boolean).join(' · ');
-    cards.push(`<div class="st" title="Live intraday regime (% trading above today's 09:15 open classified by continuous online 250-session P33/P67 terciles) alongside advancing breadth (% above yesterday's close).">
+    const physStr = mp?.ready
+      ? [
+          mpV.vixClose!=null ? `VIX ${mpV.vixClose}${mpV.vixRetPct!=null?` (${mpV.vixRetPct>=0?'+':''}${mpV.vixRetPct}%)`:''}` : '',
+          mpV.csDispPct!=null ? `Disp ${mpV.csDispPct}%` : '',
+          mp.pct4DialPct!=null ? `4D P${Math.round(mp.pct4DialPct)}` : '',
+        ].filter(Boolean).join(' · ')
+      : '';
+    const mpTip = mp?.ready
+      ? `\nComb3_Uniform 4-Dial Market Physics (${mp.mode}, Exp Cap ${Math.round((mp.exposureMultiplier||1)*100)}%): ` +
+        `Disp=${mpV.csDispPct??'—'}% (P${mp.dispPctRank??'—'}), VIX=${mpV.vixClose??'—'} (${mpV.vixRetPct!=null?(mpV.vixRetPct>=0?'+':'')+mpV.vixRetPct+'%':'—'}, ${mpV.vixSource||'—'}), ` +
+        `Breadth>PrevClose=${mpV.breadthCcPct??'—'}%, TailAsym(P98-|P02|)=${mpV.tailAsymPct??'—'}%, 4-Dial Danger=P${mp.pct4DialPct??'—'} (Shield ≥P80, Relax: N→B & VIX≤0 & Disp≥P50 & <P70).`
+      : '';
+    const regSub = [tercStr, deltaStr, vwapStr, prevStr, physStr, sessLbl].filter(Boolean).join(' · ');
+    cards.push(`<div class="st" title="${escHtml('Live intraday regime (% trading above today\'s 09:15 open classified by continuous online 250-session P33/P67 terciles) alongside advancing breadth (% above yesterday\'s close).' + mpTip)}">
       <div class="st-l">Market &amp; Regime</div>
       <div class="st-v">${regVal}</div>
       <div class="st-d">${regSub}</div></div>`);
