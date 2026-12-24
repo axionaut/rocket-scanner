@@ -1,10 +1,11 @@
-# Active Task: Deployed v2070 / Operational
+# Active Task: Deployed v2071 / Operational
 
-Rocket Scanner v2070 deployed at 2026-12-24 15:54 IST. System operational and in sync with origin/master.
+Rocket Scanner v2071 deployed at 2026-12-24 16:05 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2071:** Staggered 24/7-paced boot backfills, bounded RAM caches, O(N) live index context & chunked cold-boot
 - **v2070:** D-015 Top-2% (P98) rocket grading + P1 event-loop async atomic-writer cleanup
 - **v2069:** Sir-approved Bear-only TS90 flat exit (PURE_BEAR/NEUTRAL_TO_BEAR) with 1% daily cap & L5 bid-depth guard (D-011)
 - **v2068:** Log 5-level order-book telemetry (l2Telemetry) on 100% of combined buys and idle top-ups
