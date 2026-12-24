@@ -1,10 +1,11 @@
-# Active Task: Deployed v2066 / Operational
+# Active Task: Deployed v2067 / Operational
 
-Rocket Scanner v2066 deployed at 2026-12-24 11:55 IST. System operational and in sync with origin/master.
+Rocket Scanner v2067 deployed at 2026-12-24 12:46 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2067:** Upgrade live green trailing stop to Vera-approved DYN_CLV_ADAPTIVE (0.30/0.30) + EX2_SWING Score<=0 parity
 - **v2066:** P0 fix: enforce Combined Score <= 0% gate on Server-SL/Bridge loss-trim path (prevents HINDUNILVR-style sell after GTT cancel)
 - **v2065:** Block same-day CNC top-up loss-trim GTTs + permanent cross-chat memory (DECISIONS.jsonl + recall.py)
 - **v2064:** Preserve exact active model/effort on chat rotation (quota_guard --current-model)
