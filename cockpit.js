@@ -1537,13 +1537,13 @@
     const icCls = sc.meanSpearmanIC == null ? 'text-obs-t1' : sc.meanSpearmanIC > 0 ? 'text-emerald-300' : 'text-red-400';
     const exTxt = sc.avgExcessClosePct != null ? (sc.avgExcessClosePct >= 0 ? '+' : '') + Number(sc.avgExcessClosePct).toFixed(2) + '%' : '—';
     const pRankSub = sc.meanPctRank != null ? `Mean NSE rank: P${sc.meanPctRank}` : `${sc.totalCheckpoints || 0} intraday cp`;
-    const tdVal = sc.topDecileRate != null ? sc.topDecileRate + '%' : (sc.hit5PctRate != null ? sc.hit5PctRate + '%' : '—');
+    const t2Val = sc.top2PctRate != null ? sc.top2PctRate + '%' : (sc.topDecileRate != null ? sc.topDecileRate + '%' : (sc.hit5PctRate != null ? sc.hit5PctRate + '%' : '—'));
     const bdVal = sc.bottomDecileRate != null ? sc.bottomDecileRate + '%' : (sc.bag8PctRate != null ? sc.bag8PctRate + '%' : '—');
     kEl.innerHTML = [
       kpi('Desk Status', isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING', `${isFrozen ? 'Locked 15:25 IST' : 'Freezes ' + (TOP10_DATA.freezeAtIst || '15:25 IST')} · ${escTop(wSrc)}`, isFrozen ? 'text-emerald-300' : 'text-sky-300'),
       kpi('Graded Picks', String(sc.totalGradedPicks || 0), `${sc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
       kpi('Mean Rank IC ⓘ', icTxt, pRankSub, icCls, "Information Coefficient: Spearman rank correlation (-1 to +1) between our predicted order and tomorrow's actual returns across 250 NSE stocks. 0 = random; +0.03 to +0.05 = institutional edge; +0.08+ = very strong."),
-      kpi('Top Decile (≥ P90)', tdVal, 'Cross-section T+1 close', sc.topDecileRate != null && sc.topDecileRate >= 15 ? 'text-emerald-300' : 'text-amber-300'),
+      kpi('Top 2% (≥ P98)', t2Val, 'Cross-section T+1 close', sc.top2PctRate != null && sc.top2PctRate >= 10 ? 'text-emerald-300' : 'text-amber-300'),
       kpi('Tail Trap (≤ P10)', bdVal, 'Bottom decile T+1 close', sc.bottomDecileRate != null && sc.bottomDecileRate > 12 ? 'text-red-400' : 'text-emerald-300'),
       kpi('Avg Excess vs NSE', exTxt, `Close: ${sc.avgRetClosePct != null ? (sc.avgRetClosePct >= 0 ? '+' : '') + sc.avgRetClosePct + '%' : '—'} · High: ${sc.avgRetHighPct != null ? (sc.avgRetHighPct >= 0 ? '+' : '') + sc.avgRetHighPct + '%' : '—'}`, sc.avgExcessClosePct == null ? 'text-obs-t1' : sc.avgExcessClosePct >= 0 ? 'text-emerald-300' : 'text-red-400'),
     ].join('');
@@ -1614,7 +1614,7 @@
           </tr>`).join('');
           const shSc = se.scorecard || {};
           const shScTxt = shSc.totalGradedPicks > 0
-            ? `Graded ${shSc.totalGradedPicks} · IC ${shSc.meanSpearmanIC != null ? (shSc.meanSpearmanIC >= 0 ? '+' : '') + Number(shSc.meanSpearmanIC).toFixed(3) : '—'} · P90 ${shSc.topDecileRate != null ? shSc.topDecileRate + '%' : '—'} · P10 ${shSc.bottomDecileRate != null ? shSc.bottomDecileRate + '%' : '—'} · Excess ${shSc.avgExcessClosePct != null ? (shSc.avgExcessClosePct >= 0 ? '+' : '') + Number(shSc.avgExcessClosePct).toFixed(2) + '%' : '—'}`
+            ? `Graded ${shSc.totalGradedPicks} · IC ${shSc.meanSpearmanIC != null ? (shSc.meanSpearmanIC >= 0 ? '+' : '') + Number(shSc.meanSpearmanIC).toFixed(3) : '—'} · P98 ${shSc.top2PctRate != null ? shSc.top2PctRate + '%' : '—'} · P10 ${shSc.bottomDecileRate != null ? shSc.bottomDecileRate + '%' : '—'} · Excess ${shSc.avgExcessClosePct != null ? (shSc.avgExcessClosePct >= 0 ? '+' : '') + Number(shSc.avgExcessClosePct).toFixed(2) + '%' : '—'}`
             : 'Auto-freezes 15:25 IST · 0 graded yet';
           return `<div class="mt-4 bg-obs-card border border-fuchsia-500/35 rounded-2xl overflow-hidden shadow-lg">
             <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
@@ -1632,11 +1632,12 @@
       return;
     }
     const pill = out => {
-      if (out === 'TOP_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">TOP P90</span>';
+      if (out === 'TOP_2PCT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">TOP 2%</span>';
       if (out === 'TOP_QUARTILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">TOP P75</span>';
       if (out === 'BOTTOM_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BOT P10</span>';
       if (out === 'MID_PACK') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">MID</span>';
       // Backward compatibility for legacy batches
+      if (out === 'TOP_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">TOP P90</span>';
       if (out === 'ROCKET') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">ROCKET</span>';
       if (out === 'HIT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">HIT</span>';
       if (out === 'BAG') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BAG</span>';
