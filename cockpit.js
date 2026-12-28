@@ -649,6 +649,7 @@
 
     const catOrder = ['ALL', 'Price/Vol', 'Volume', 'L5 Book', 'Sector', 'Fundamental', 'REG1 Surv', 'Deals/Band', 'Event', 'League'];
     const catCounts = { ALL: board.length };
+    const m4IsLive = (state.executionMode || 'm4_dialwave1') === 'm4_dialwave1';
     let learnedCnt = 0, observingCnt = 0, maxAbsW = 0.05;
     board.forEach(d => {
       catCounts[d.category] = (catCounts[d.category] || 0) + 1;
@@ -706,14 +707,23 @@
           const modeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded border ${d.norm === 'raw' ? 'bg-orange-500/10 text-orange-300 border-orange-500/30' : 'bg-obs-bg text-obs-t2 border-obs-border'}">${d.norm === 'raw' ? 'Raw' : 'Rank [-1,+1]'}</span>${(d.center != null && d.width != null) ? `<div class="text-[9px] text-sky-300 mt-0.5">Bell μ=${d.center} σ=${d.width}</div>` : ''}`;
           const rW = hasTwoHead ? d.rocketWeight : d.legacyWeight;
           const bW = hasTwoHead ? d.bagWeight : null;
-          return `<tr class="bg-obs-card hover:bg-obs-hover transition ${d.status === 'LEARNED' ? '' : 'opacity-80'}">
+          const isM4Dial = d.status === 'SHADOW_M4';
+          const isActiveDial = d.status === 'LEARNED' || (isM4Dial && m4IsLive);
+          const statusLbl = isM4Dial ? (m4IsLive ? 'LIVE_M4' : 'SHADOW_M4') : (d.status === 'LEARNED' ? 'LEARNED' : 'OBSERVING (0 wt)');
+          const statusCls = isActiveDial
+            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+            : (isM4Dial ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40' : 'bg-sky-500/10 text-sky-300 border-sky-500/30');
+          const statusTip = isM4Dial
+            ? (m4IsLive ? 'Active feature inside live M4_DialWave1_All5 model (15:20–15:25 IST Auto-Buy)' : 'Shadow feature inside M4_DialWave1_All5 model (0% live cash)')
+            : (d.status === 'LEARNED' ? 'Active learned dial weight' : 'Collected raw signal (0.000 weight) — tracked for research, not currently feeding M4 live score');
+          return `<tr class="bg-obs-card hover:bg-obs-hover transition ${isActiveDial ? '' : 'opacity-80'}">
             <td class="px-3 py-2"><div class="text-obs-t1 font-sans font-medium text-[12.5px]">${escTop(d.label)}</div><div class="text-[10px] font-mono text-obs-t3">${escTop(d.key)}</div></td>
             <td class="px-3 py-2"><span class="text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap ${dialCatBadgeCls(d.category)}">${escTop(d.category)}</span></td>
             <td class="px-3 py-2 font-mono whitespace-nowrap">${modeHtml}</td>
             <td class="px-3 py-2 text-right">${dialWeightCell(rW, maxAbsW, 'rocket')}</td>
             <td class="px-3 py-2 text-right">${dialWeightCell(bW, maxAbsW, 'bag')}</td>
             <td class="px-3 py-2 text-right font-mono text-[11px] whitespace-nowrap">${covTxt}</td>
-            <td class="px-3 py-2 text-right"><span class="text-[10px] px-1.5 py-0.5 rounded border font-mono font-semibold ${d.status === 'LEARNED' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' : (d.status === 'SHADOW_M4' ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40' : 'bg-sky-500/10 text-sky-300 border-sky-500/30')}">${d.status}</span></td>
+            <td class="px-3 py-2 text-right"><span title="${statusTip}" class="text-[10px] px-1.5 py-0.5 rounded border font-mono font-semibold whitespace-nowrap ${statusCls}">${statusLbl}</span></td>
           </tr>`;
         }).join(''));
 
@@ -730,8 +740,8 @@
               <p class="text-[11px] font-mono text-obs-t3 mt-0.5">
                 Regime: <span class="text-obs-t1">${escTop(regId)}</span> &middot;
                 Weights: <span class="text-amber-300">${escTop(wSrc)}</span> &middot;
-                <span class="text-emerald-300">${learnedCnt} LEARNED</span> &middot;
-                <span class="text-sky-300">${observingCnt} OBSERVING</span>${updatedIst ? ` &middot; Updated ${escTop(updatedIst)}` : ''}
+                <span class="text-emerald-300">${learnedCnt} ${m4IsLive ? 'LIVE_M4 / LEARNED' : 'LEARNED'}</span> &middot;
+                <span class="text-sky-300" title="Collected raw signals with 0.000 weight — not currently feeding M4 live score">${observingCnt} OBSERVING (0 wt)</span>${updatedIst ? ` &middot; Updated ${escTop(updatedIst)}` : ''}
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -1427,10 +1437,10 @@
   }
   async function setExecutionMode(mode) {
     if (mode !== 'm4_dialwave1' && mode !== 'combined' && mode !== 'single') return;
-    state.executionMode = mode; renderExecModeBar();
+    state.executionMode = mode; renderExecModeBar(); renderMethodology(); renderTop10();
     try {
       const r = await fetch(HELPER + '/api/execution-controls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ executionMode: mode }) });
-      if (r.ok) { const j = await r.json(); if (j?.controls?.executionMode) { state.executionMode = j.controls.executionMode; renderExecModeBar(); } }
+      if (r.ok) { const j = await r.json(); if (j?.controls?.executionMode) { state.executionMode = j.controls.executionMode; renderExecModeBar(); renderMethodology(); renderTop10(); } }
     } catch (e) { console.warn('setExecutionMode failed', e); }
   }
 
@@ -1609,6 +1619,7 @@
           <th class="px-3 py-2">#</th><th class="px-2 py-2 text-center">Δ</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">5D %</th><th class="px-2.5 py-2 text-right">L5 Spd/OBI</th><th class="px-2.5 py-2">Signals</th><th class="px-2.5 py-2">Event/Fund</th><th class="px-2.5 py-2 text-right">Rank Score</th><th class="px-3 py-2">Top Drivers</th>
         </tr></thead><tbody>${bodyRows}</tbody></table></div>`;
 
+    const m4IsLive = (state.executionMode || 'm4_dialwave1') === 'm4_dialwave1';
     const se = TOP10_DATA.shadowEngine || null;
     const seHtml = (se && Array.isArray(se.top10) && se.top10.length)
       ? (() => {
@@ -1622,15 +1633,15 @@
             <td class="px-2 py-1.5 text-right font-mono ${(p.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(p.dayPct) ? (p.dayPct >= 0 ? '+' : '') + p.dayPct.toFixed(2) + '%' : '—'}</td>
             <td class="px-2 py-1.5 text-right font-mono text-emerald-400">${fin(p.pRocket5Pct) ? p.pRocket5Pct.toFixed(2) + '%' : '—'}</td>
             <td class="px-2 py-1.5 text-right font-mono ${p.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${fin(p.pBag5Pct) ? p.pBag5Pct.toFixed(2) + '%' : '—'}</td>
-            <td class="px-3 py-1.5 text-right font-mono font-bold text-fuchsia-300">${fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—'}</td>
+            <td class="px-3 py-1.5 text-right font-mono font-bold ${m4IsLive ? 'text-emerald-300' : 'text-fuchsia-300'}">${fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—'}</td>
           </tr>`).join('');
           const shSc = se.scorecard || {};
           const shScTxt = shSc.totalGradedPicks > 0
             ? `Graded ${shSc.totalGradedPicks} · IC ${shSc.meanSpearmanIC != null ? (shSc.meanSpearmanIC >= 0 ? '+' : '') + Number(shSc.meanSpearmanIC).toFixed(3) : '—'} · P98 ${shSc.top2PctRate != null ? shSc.top2PctRate + '%' : '—'} · P10 ${shSc.bottomDecileRate != null ? shSc.bottomDecileRate + '%' : '—'} · Excess ${shSc.avgExcessClosePct != null ? (shSc.avgExcessClosePct >= 0 ? '+' : '') + Number(shSc.avgExcessClosePct).toFixed(2) + '%' : '—'}`
             : 'Auto-freezes 15:25 IST · 0 graded yet';
-          return `<div class="mt-4 bg-obs-card border border-fuchsia-500/35 rounded-2xl overflow-hidden shadow-lg">
+          return `<div class="mt-4 bg-obs-card border ${m4IsLive ? 'border-emerald-500/40' : 'border-fuchsia-500/35'} rounded-2xl overflow-hidden shadow-lg">
             <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2"><span class="text-xs font-bold text-obs-t1">🧪 M4 Pure-JS HistGBDT Shadow (0% Live Cash)</span><span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/40">${se.nFeatures} feats · ${se.latencyMs}ms</span><span class="text-[10px] font-mono text-fuchsia-200/90">${escTop(shScTxt)}</span></div>
+              <div class="flex items-center gap-2"><span class="text-xs font-bold text-obs-t1">${m4IsLive ? '🚀 M4 DialWave1 Live Top-10 (LIVE AUTO-BUY)' : '🧪 M4 Pure-JS HistGBDT Shadow (0% Live Cash)'}</span><span class="px-1.5 py-0.5 rounded text-[9px] font-mono ${m4IsLive ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/40'}">${se.nFeatures} feats · ${se.latencyMs}ms</span><span class="text-[10px] font-mono ${m4IsLive ? 'text-emerald-200/90' : 'text-fuchsia-200/90'}">${escTop(shScTxt)}</span></div>
               <div class="text-[10px] font-mono text-obs-t3">${ctxLine} · Embargo ${se.embargoTradingDays}d</div>
             </div>
             <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
@@ -1684,9 +1695,9 @@
       const shBm = b.shadowBatchMetrics || null;
       const shBmBadge = shBm ? ` · IC: ${shBm.spearmanIC != null ? shBm.spearmanIC : '—'} · Avg Rank: ${shBm.top10AvgPctRank != null ? 'P' + shBm.top10AvgPctRank : '—'}` : '';
       const shSection = shPicks.length
-        ? `<div class="border-t border-fuchsia-500/30 bg-[#0b0a12]/60">
+        ? `<div class="border-t ${m4IsLive ? 'border-emerald-500/35 bg-[#07110d]/60' : 'border-fuchsia-500/30 bg-[#0b0a12]/60'}">
             <div class="px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono border-b border-obs-border/40">
-              <span class="text-fuchsia-300 font-bold">🧪 M4 Shadow Frozen Top-10</span>
+              <span class="${m4IsLive ? 'text-emerald-300' : 'text-fuchsia-300'} font-bold">${m4IsLive ? '🚀 M4 DialWave1 Live Top-10' : '🧪 M4 Shadow Frozen Top-10'}</span>
               <span class="text-obs-t3">Side-by-side EOD lock${escTop(shBmBadge)}</span>
             </div>
             <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
