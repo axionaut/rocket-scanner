@@ -1,10 +1,11 @@
-# Active Task: Deployed v2097 / Operational
+# Active Task: Deployed v2098 / Operational
 
-Rocket Scanner v2097 deployed at 2026-12-28 13:22 IST. System operational and in sync with origin/master.
+Rocket Scanner v2098 deployed at 2026-12-28 13:57 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2098:** Company-wide 8/8 Consensus Audit — P0 exit/cap safety, <80ms event loop, 4-Dial Comb3 UI, shift-left QA gates
 - **v2097:** P0 Fix: Remove duplicate icTxt declaration in cockpit.js
 - **v2096:** Declutter Top 10 tab (2 crisp sections) + Maya Full-Stack Parity 0-FAIL 0-WARN sweep (D-025)
 - **v2095:** P0 EOD-6% greenArmed fix + Full-Stack UI/API Parity sweep (D-025)

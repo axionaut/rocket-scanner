@@ -71,6 +71,7 @@
     if (!p || typeof p !== 'object') return;
     const skipStocks = !!(opts && opts.skipStocks);
     if (p.executionMode === 'm4_dialwave1' || p.executionMode === 'combined' || p.executionMode === 'single') { state.executionMode = p.executionMode; renderExecModeBar(); }
+    if (p.marketPhysics && typeof p.marketPhysics === 'object') state.marketPhysics = p.marketPhysics;
     if (Array.isArray(p.regimes)) {
       for (const r of REGIMES) {
         const src = p.regimes.find(x => x && x.id === r.id);
@@ -217,31 +218,15 @@
   // 7A. RENDER: 7-REGIME STRIP, RANKINGS GRID & ARENA
   // -------------------------------------------------------------------------
   function renderRegimeStrip() {
-    const strip = document.getElementById('regimeStrip');
-    if (!strip) return;
-    strip.innerHTML = REGIMES.map(r => {
-      const isActive = r.id === state.activeRegimeId;
-      return `
-          <button
-            onclick="CK.selectRegime('${r.id}')"
-            class="px-3 py-1.5 rounded-lg border text-[11px] font-mono font-medium transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-              isActive
-                ? 'bg-obs-raised border-orange-400/60 text-obs-t1 shadow-sm'
-                : 'bg-obs-card border-obs-border text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi'
-            }"
-          >
-            <span class="w-1.5 h-1.5 rounded-full ${r.dot} ${r.live ? 'pulse-soft' : ''}"></span>
-            <span>${r.label}</span>
-            <span class="text-[10px] ${isActive ? 'text-orange-300' : 'text-obs-t3'}">${fin(r.breadthPct) ? r.breadthPct + '%' : '—'}</span>
-            ${r.live ? '<span class="text-[9px] px-1 py-0.2 rounded bg-red-500/20 text-red-300 border border-red-500/30">LIVE</span>' : ''}
-          </button>
-        `;
-    }).join('');
-
+    const mp = state.marketPhysics || (typeof AUTO_REGIME_STATE !== 'undefined' && AUTO_REGIME_STATE?.lastDecision?.marketPhysics) || null;
+    const expPct = mp?.ready ? Math.round((mp.exposureMultiplier != null ? mp.exposureMultiplier : 1) * 100) : null;
+    const physLbl = mp?.ready
+      ? `${mp.panicShield ? 'PANIC SHIELD' : (mp.vacuumRelax ? 'VACUUM RELAX' : 'NORMAL')} ${expPct}%${mp.pct4DialPct != null ? ` (4D P${Math.round(mp.pct4DialPct)})` : ''}`
+      : (state.activeRegimeId || '4-Dial Comb3');
     const lblReg = document.getElementById('lblActiveRegime');
-    if (lblReg) lblReg.textContent = state.activeRegimeId;
+    if (lblReg) lblReg.textContent = physLbl;
     const lblArenaReg = document.getElementById('lblActiveTableRegime');
-    if (lblArenaReg) lblArenaReg.textContent = state.activeRegimeId;
+    if (lblArenaReg) lblArenaReg.textContent = physLbl;
   }
 
   // DEV: dynamic counts (Founder fixed them at 8 / 6 / 14 / 12)
@@ -1124,25 +1109,8 @@
           <!-- BLOCK 4: Actions -->
           <div class="pt-1 flex flex-wrap items-center justify-between gap-3">
             <p class="text-xs text-obs-t2 font-mono">
-              ${isStrong ? `${firingCount}/${nModels} active models above rolling fee-adjusted hurdle.` : `Combined score below rolling regime buy hurdle.`}
+              ${isStrong ? `${firingCount}/${nModels} active model signal above hurdle.` : `Score below active buy hurdle.`}
             </p>
-            <div class="flex items-center gap-2 shrink-0">
-              <!-- DEV: Watch / Queue buttons are not wired to any order or alert path; disabled with an explanation (no order path invented) -->
-              <button
-                disabled
-                title="Not wired in this build"
-                class="px-4 py-2 rounded-xl text-xs font-semibold bg-obs-raised border border-obs-borderHi text-obs-t3 opacity-50 cursor-not-allowed"
-              >
-                Set Watch Alert
-              </button>
-              <button
-                disabled
-                title="Not wired: orders are placed only by the existing Auto-Buy path"
-                class="px-4 py-2 rounded-xl text-xs font-bold bg-obs-raised border border-obs-borderHi text-obs-t3 opacity-50 cursor-not-allowed"
-              >
-                Queue IOC Buy (not wired)
-              </button>
-            </div>
           </div>
         </div>
       `;
@@ -1159,7 +1127,8 @@
     const isPerf = tab === 'perf';
     const isTop10 = tab === 'top10';
     document.getElementById('viewGrid').classList.toggle('hidden', !isGrid);
-    document.getElementById('viewArena').classList.toggle('hidden', !isArena);
+    const vArena = document.getElementById('viewArena');
+    if (vArena) vArena.classList.toggle('hidden', !isArena);
     document.getElementById('viewMeth').classList.toggle('hidden', !isMeth);
     document.getElementById('viewPerf').classList.toggle('hidden', !isPerf);
     const vTop10 = document.getElementById('viewTop10');
@@ -1558,19 +1527,21 @@
     const m4IsLive = (state.executionMode || 'm4_dialwave1') === 'm4_dialwave1';
     const se = TOP10_DATA.shadowEngine || null;
     const shScTop = (se && se.scorecard) || TOP10_DATA.shadowScorecard || {};
-    const perfSc = (m4IsLive && (shScTop.totalGradedPicks > 0 || sc.totalGradedPicks === 0)) ? shScTop : sc;
+    // Strict M4 truth: NEVER fall back to legacy m121c scorecard when M4 DIALWAVE1 is live!
+    const perfSc = m4IsLive ? shScTop : sc;
     const icVal = perfSc.meanSpearmanIC != null ? Number(perfSc.meanSpearmanIC) : null;
     const icTxt = icVal != null ? (icVal >= 0 ? '+' : '') + icVal.toFixed(3) : '—';
     const icCls = icVal == null ? 'text-obs-t1' : (icVal >= 0.03 ? 'text-emerald-300' : icVal >= 0 ? 'text-amber-300' : 'text-red-400');
     const exTxt = perfSc.avgExcessClosePct != null ? (perfSc.avgExcessClosePct >= 0 ? '+' : '') + Number(perfSc.avgExcessClosePct).toFixed(2) + '%' : '—';
-    const pRankSub = perfSc.meanPctRank != null ? `Mean NSE rank: P${perfSc.meanPctRank}` : `${sc.totalCheckpoints || 0} intraday cp`;
+    const m4ZeroGraded = m4IsLive && !(perfSc.totalGradedPicks > 0);
+    const pRankSub = perfSc.meanPctRank != null ? `Mean NSE rank: P${perfSc.meanPctRank}` : (m4ZeroGraded ? 'Grades today 15:45 IST' : `${sc.totalCheckpoints || 0} intraday cp`);
     const t2Val = perfSc.top2PctRate != null ? perfSc.top2PctRate + '%' : (perfSc.topDecileRate != null ? perfSc.topDecileRate + '%' : '—');
     const bdVal = perfSc.bottomDecileRate != null ? perfSc.bottomDecileRate + '%' : '—';
     const dialArr = Array.isArray(TOP10_DATA.dialBoard) ? TOP10_DATA.dialBoard : [];
     const liveM4Dials = dialArr.filter(d => d && (d.status === 'LIVE_M4' || d.status === 'SHADOW_M4' || d.status === 'LEARNED')).length || (se && se.nFeatures) || 135;
     kEl.innerHTML = [
       kpi('Live Model', m4IsLive ? 'M4 DIALWAVE1' : (isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING'), `${isFrozen ? 'Frozen 15:25 IST' : 'Buys 15:20–15:25 IST'} · ${liveM4Dials} LIVE_M4 Dials`, 'text-emerald-300'),
-      kpi('Graded Picks', String(perfSc.totalGradedPicks || 0), `${perfSc.totalBatches || sc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
+      kpi('Graded Picks', String(perfSc.totalGradedPicks || 0), m4ZeroGraded ? '0 graded M4 picks yet (grades today 15:45 IST)' : `${perfSc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
       kpi('Top 2% (≥ P98)', t2Val, 'Rolling rocket capture', perfSc.top2PctRate != null && perfSc.top2PctRate >= 10 ? 'text-emerald-300' : 'text-amber-300'),
       kpi('Avg Excess vs NSE', exTxt, `Close: ${perfSc.avgRetClosePct != null ? (perfSc.avgRetClosePct >= 0 ? '+' : '') + perfSc.avgRetClosePct + '%' : '—'} · High: ${perfSc.avgRetHighPct != null ? (perfSc.avgRetHighPct >= 0 ? '+' : '') + perfSc.avgRetHighPct + '%' : '—'}`, perfSc.avgExcessClosePct == null ? 'text-obs-t1' : perfSc.avgExcessClosePct >= 0 ? 'text-emerald-300' : 'text-red-400'),
       kpi('Mean Rank IC ⓘ', icTxt, pRankSub, icCls, "Information Coefficient: Spearman rank correlation (-1 to +1) between predicted order and tomorrow's actual returns. +0.03 to +0.05 = institutional edge."),
