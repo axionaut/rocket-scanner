@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 12:59 IST'; // release build date (IST)
-const APP_VERSION=2094;
+const BUILD_TS='2026-12-28 13:07 IST'; // release build date (IST)
+const APP_VERSION=2095;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8804,7 +8804,7 @@ function applyExecutionControls(controls){
     }else if(!executionControlDirty.has(key)&&document.activeElement!==el){
       el.value=key==='screenerMaxPrice'?(controls[key]??1200):(key==='dayChangeMinPct'||key==='dayChangeMaxPct')?(controls[key]??''):controls[key];
       if((key==='minPositionRs'||key==='maxPositionRs')&&controls.positionSizingSource==='equity-proportional'){
-        el.title=`EXP-030 Auto Equity-Proportional Sizing (8.33%–11.67% of ₹${(controls.sizingEquityRs||0).toLocaleString('en-IN')} session-open equity). Type a value to override, or clear to revert to Auto.`;
+        el.title=`Auto Equity-Proportional Sizing (8.33%–11.67% of ₹${(controls.sizingEquityRs||0).toLocaleString('en-IN')}) + smooth 2%–5% ADV capacity cap (D-018) & M4_DialWave1 ≤20% per-stock / max 8-slot cap (D-022). Type a value to override, or clear to revert to Auto.`;
       }else if(key==='minPositionRs'||key==='maxPositionRs'){
         el.title='Manual position rupee bound. Clear field to revert to EXP-030 Auto Equity-Proportional Sizing.';
       }
@@ -11518,7 +11518,7 @@ function _renderMethodologyInner(){
   const _prevQ=document.getElementById('mrmrFeatSearch')?.value||'';
   const ec=executionControls||{};
   const sizingTxt=ec.positionSizingSource==='equity-proportional'
-    ?`Auto 8.33%–11.67% of ₹${(ec.sizingEquityRs||0).toLocaleString('en-IN')} (${fmtINR(ec.minPositionRs)}–${fmtINR(ec.maxPositionRs)}; Pyramid +${fmtINR(ec.pyramidAddRs||0)} / Cap ${fmtINR(ec.pyramidCapRs||0)}, Calm PDR<3% Cap ${fmtINR(ec.pyramidCalmCapRs||0)})`
+    ?`Auto 8.33%–11.67% of ₹${(ec.sizingEquityRs||0).toLocaleString('en-IN')} (${fmtINR(ec.minPositionRs)}–${fmtINR(ec.maxPositionRs)}) + smooth 2%–5% ADV capacity cap (D-018) & M4_DialWave1 ≤20% per-stock / max 8-slot cap (D-022)`
     :`${fmtINR(ec.minPositionRs||25000)}–${fmtINR(ec.maxPositionRs||35000)} (manual/saved)`;
   const lu=PROFIT_LOCK_STATUS?.legacyUnwind;
   const luTxt=lu?`Hybrid CLE_75 intraday (09:20–15:09) + CLE_100 EOD sweep (15:10–15:20) · Pool ${fmtINR(lu.availableNetPool||0)} (${lu.eligibleCount||0} legacy bags)`:'Hybrid CLE_75 intraday + CLE_100 EOD sweep (profit-funded only)';
@@ -17475,7 +17475,7 @@ function renderRegimeTelemetryPanel(cols){
   const winDays=dec?.winnerLiveDays!=null?dec.winnerLiveDays:(winRow?.liveDays??dec?.regimeDays??0);
   const fbLbl=dec?.routingFallbackLevel?` · ${dec.routingFallbackLevel}`:'';
   const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
-    +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 7-Regime Real-Time Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
+    +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 Comb3_Uniform 4-Dial Physics &amp; Legacy Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
     +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?`, P${Math.round(dec.breadthPercentile)}`:''}${dec.breadthP33!=null&&dec.breadthP67!=null?`, P33/P67 ${dec.breadthP33}/${dec.breadthP67}%`:''}${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · P33/P67 ${p33}/${p67}%)`:`Pre-open (awaiting 09:15 · P33/P67 ${p33}/${p67}%)`))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Entry-Regime ${mcFmtPct(winScore,true)}/tr · ${winDays}d${escHtml(fbLbl)})</span>`:'')
     +`</div>`
     +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
@@ -17498,8 +17498,8 @@ function renderRegimeTelemetryPanel(cols){
   }).join('')||`<tr><td colspan="7" style="text-align:center;color:var(--t3)">No regime checkpoints captured yet — next capture fires at 09:20 / 10:15 / 11:30 / 13:00 / 15:25 IST</td></tr>`;
 
   return `<div class="mc-card" style="margin-top:14px">`
-    +`<h3><span>📊 7-Regime Entry Attribution Ledger (Parallel Multi-Model Tracking)</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked${firstDay?` (since ${escHtml(firstDay)})`:''} · ${rows.length} checkpoints · Real-Time Entry-Regime #1 Winner</span></h3>`
-    +`<div class="mc-sub" style="margin:-4px 0 10px">Entry-Regime P&amp;L across all 7 transition regimes (each trade's realized P&amp;L is credited to the regime in which the model bought it). When Auto-Regime is ON, new entries route in real time to the #1 winner across all active models (open positions are never force-sold).</div>`
+    +`<h3><span>📊 Comb3_Uniform 4-Dial Physics &amp; Legacy Entry Attribution Ledger</span><span style="font-size:12px;font-weight:700;color:var(--green)">${days.length} sessions banked${firstDay?` (since ${escHtml(firstDay)})`:''} · ${rows.length} checkpoints · Active M4_DialWave1 + Legacy Compare</span></h3>`
+    +`<div class="mc-sub" style="margin:-4px 0 10px">Live exposure is governed by Comb3_Uniform 4-Dial continuous Market Physics (VIX, Dispersion, Breadth, Tail Asym); legacy 7-box attribution is retained read-only for Compare &amp; D-011 Bear TS90.</div>`
     +rtrBar
     +`<div style="overflow-x:auto;margin-bottom:12px"><table class="mc-mini"><thead><tr><th>Market Regime</th><th>Days</th>${modelIds.map(id=>`<th>${escHtml(shortOf(id))}</th>`).join('')}<th>Raw Leader</th></tr></thead><tbody>${bucketRows}</tbody></table></div>`
     +`<div style="overflow-x:auto"><table class="mc-mini"><thead><tr><th>Session · Slot</th><th>NIFTY</th><th>&gt;Open / &gt;VWAP</th><th>Med Gap</th><th>Dispersion (IQR)</th><th>+2%/-2% Adv/Dec</th><th>Checkpoint Leader (EqRet · Net)</th></tr></thead><tbody>${recentRows}</tbody></table></div>`

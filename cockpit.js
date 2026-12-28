@@ -653,7 +653,7 @@
     let learnedCnt = 0, observingCnt = 0, maxAbsW = 0.05;
     board.forEach(d => {
       catCounts[d.category] = (catCounts[d.category] || 0) + 1;
-      if (d.status === 'LEARNED' || d.status === 'SHADOW_M4') learnedCnt++;
+      if (d.status === 'LEARNED' || d.status === 'SHADOW_M4' || d.status === 'LIVE_M4') learnedCnt++;
       else observingCnt++;
       const m = Math.max(Math.abs(d.rocketWeight || 0), Math.abs(d.bagWeight || 0), Math.abs(d.legacyWeight || 0));
       if (m > maxAbsW) maxAbsW = m;
@@ -707,7 +707,7 @@
           const modeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded border ${d.norm === 'raw' ? 'bg-orange-500/10 text-orange-300 border-orange-500/30' : 'bg-obs-bg text-obs-t2 border-obs-border'}">${d.norm === 'raw' ? 'Raw' : 'Rank [-1,+1]'}</span>${(d.center != null && d.width != null) ? `<div class="text-[9px] text-sky-300 mt-0.5">Bell μ=${d.center} σ=${d.width}</div>` : ''}`;
           const rW = hasTwoHead ? d.rocketWeight : d.legacyWeight;
           const bW = hasTwoHead ? d.bagWeight : null;
-          const isM4Dial = d.status === 'SHADOW_M4';
+          const isM4Dial = d.status === 'SHADOW_M4' || d.status === 'LIVE_M4';
           const isActiveDial = d.status === 'LEARNED' || (isM4Dial && m4IsLive);
           const statusLbl = isM4Dial ? (m4IsLive ? 'LIVE_M4' : 'SHADOW_M4') : (d.status === 'LEARNED' ? 'LEARNED' : 'OBSERVING (0 wt)');
           const statusCls = isActiveDial
@@ -1074,7 +1074,7 @@
                 <div class="text-[11px] text-cyan-300 mt-0.5">${row.totalTicketRs == null ? '—' : '₹' + row.totalTicketRs.toLocaleString('en-IN')}</div>
               </div>
               <div class="bg-obs-bg border border-obs-border rounded-xl p-3">
-                <div class="text-[10px] text-obs-t3">Profit-Funded Partial SL</div>
+                <div class="text-[10px] text-obs-t3">B0 EOD -6% Loss Cut (2% Cap / Max 2/d)</div>
                 <div class="text-sm font-medium text-red-400 mt-1">${row.slPx == null ? '—' : '₹' + row.slPx.toFixed(2)}</div>
                 <div class="text-[11px] text-obs-t2 mt-0.5">${row.slPctDisplay == null ? '—' : '-' + row.slPctDisplay + '% risk'}</div>
               </div>
