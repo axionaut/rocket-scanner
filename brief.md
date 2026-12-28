@@ -1,10 +1,11 @@
-# Active Task: Deployed v2078 / Operational
+# Active Task: Deployed v2079 / Operational
 
-Rocket Scanner v2078 deployed at 2026-12-28 09:19 IST. System operational and in sync with origin/master.
+Rocket Scanner v2079 deployed at 2026-12-28 09:24 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2079:** Add promoted RSI3_SNAP_15 option to index.html #fModel for UI/QA parity
 - **v2078:** Fix stuck No-data-loaded banner, cold-boot Top-10 fallback, and pre-open event-loop stalls
 - **v2077:** Make /api/regime-router non-blocking (async refresh + cached model report)
 - **v2076:** P0 fix: score full ~2,580-stock A-Z NSE universe in Prediction Engine Table 1 & M4 Table 2 (prevent 601-stock partial startup slice)
