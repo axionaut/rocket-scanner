@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 12:48 IST'; // release build date (IST)
-const APP_VERSION=2093;
+const BUILD_TS='2026-12-28 12:59 IST'; // release build date (IST)
+const APP_VERSION=2094;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9512,44 +9512,42 @@ function renderStats(){
   const cards = [];
 
   if(mv.nse){
-    // Card 1: Market & Live Intraday Regime (combines online P33/P67 >open regime + >prev close breadth cleanly)
+    // Card 1: Market Physics (4-Dial Comb3_Uniform primary headline, legacy 7-box demoted to muted D-011 footnote)
     const bull = ALL.filter(s=>(s.priceChange||0)>0).length;
     const advPct = ALL.length ? Math.round((100*bull)/ALL.length) : null;
     const dec = (typeof AUTO_REGIME_STATE!=='undefined' && AUTO_REGIME_STATE?.lastDecision) || null;
     const baseRg = dec?.baseRegime || dec?.regime;
     const regClr = baseRg==='UP' ? 'var(--green)' : baseRg==='DOWN' ? 'var(--red)' : 'var(--amber)';
     const sessLbl = isEquitySession(Date.now()) ? 'session open' : 'closed';
-    const pctileBadge = dec?.ready && dec.breadthPercentile!=null ? ` <span style="font-size:12px;color:var(--t2)">(P${Math.round(dec.breadthPercentile)})</span>` : '';
     const decShort7 = dec?.regime === 'BEAR_TO_BULL' ? 'Neutral → Bull' : dec?.regime === 'BULL_TO_BEAR' ? 'Neutral → Bear' : dec?.short;
     const mp = dec?.marketPhysics || null;
     const mpV = mp?.vitals || {};
-    const mpBadge = mp?.panicShield
-      ? ` <span style="font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(239,68,68,.18);color:var(--red);border:1px solid rgba(239,68,68,.45);vertical-align:middle">🛡 PANIC ${Math.round((mp.exposureMultiplier||0.55)*100)}%</span>`
-      : (mp?.vacuumRelax
-        ? ` <span style="font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(16,185,129,.18);color:var(--green);border:1px solid rgba(16,185,129,.45);vertical-align:middle">🌿 RELAX ${Math.round((mp.exposureMultiplier||0.90)*100)}%</span>`
-        : '');
-    const regVal = dec?.ready
-      ? `<span style="color:${regClr}">${escHtml(decShort7)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>${pctileBadge}${mpBadge}`
-      : (advPct!=null ? `${advPct}% <span style="font-size:13px;color:var(--t2)">advancing</span>` : 'Unavailable');
-    const tercStr = dec?.ready && dec?.breadthP33!=null && dec?.breadthP67!=null ? `&gt;open P33/P67 ${dec.breadthP33}/${dec.breadthP67}%` : '';
-    const deltaStr = dec?.ready && dec.breadthDelta15m!=null ? `Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%` : '';
-    const vwapStr = dec?.ready && dec.pctAboveVwap!=null ? `${dec.pctAboveVwap}% &gt; VWAP` : '';
-    const prevStr = advPct!=null ? `${advPct}% &gt; prev close (${bull}/${ALL.length})` : '';
-    const physStr = mp?.ready
-      ? [
-          mpV.vixClose!=null ? `VIX ${mpV.vixClose}${mpV.vixRetPct!=null?` (${mpV.vixRetPct>=0?'+':''}${mpV.vixRetPct}%)`:''}` : '',
-          mpV.csDispPct!=null ? `Disp ${mpV.csDispPct}%` : '',
-          mp.pct4DialPct!=null ? `4D P${Math.round(mp.pct4DialPct)}` : '',
-        ].filter(Boolean).join(' · ')
+    const expPct = mp?.ready ? Math.round((mp.exposureMultiplier != null ? mp.exposureMultiplier : 1) * 100) : null;
+    const mpClr = mp?.panicShield ? 'var(--red)' : (mp?.vacuumRelax ? 'var(--green)' : (expPct != null && expPct < 90 ? 'var(--amber)' : 'var(--green)'));
+    const mpModeLbl = mp?.panicShield ? '🛡 PANIC SHIELD' : (mp?.vacuumRelax ? '🌿 VACUUM RELAX' : 'NORMAL');
+    const pct4Badge = mp?.ready && mp.pct4DialPct != null
+      ? ` <span style="font-size:12px;padding:1px 6px;border-radius:4px;background:rgba(148,163,184,.14);color:var(--t1);border:1px solid rgba(148,163,184,.28);vertical-align:middle">4D P${Math.round(mp.pct4DialPct)}</span>`
       : '';
+    const regVal = mp?.ready
+      ? `<span style="color:${mpClr}">${mpModeLbl} · ${expPct}% EXP</span>${pct4Badge}`
+      : (dec?.ready
+        ? `<span style="color:${regClr}">${escHtml(decShort7)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>`
+        : (advPct!=null ? `${advPct}% <span style="font-size:13px;color:var(--t2)">advancing</span>` : 'Unavailable'));
+    const vixStr = mp?.ready && mpV.vixClose!=null ? `VIX ${mpV.vixClose}${mpV.vixRetPct!=null?` (${mpV.vixRetPct>=0?'+':''}${mpV.vixRetPct}%)`:''}` : '';
+    const dispStr = mp?.ready && mpV.csDispPct!=null ? `Disp ${mpV.csDispPct}%` : '';
+    const brOpenStr = dec?.ready && dec.pctAboveOpen!=null ? `Breadth ${dec.pctAboveOpen}% &gt; open` : (advPct!=null ? `${advPct}% &gt; prev close` : '');
+    const tailStr = mp?.ready && mpV.tailAsymPct!=null ? `Tail Asym ${mpV.tailAsymPct>=0?'+':''}${mpV.tailAsymPct}%` : '';
+    const legacyNote = dec?.ready && decShort7 ? `<span style="opacity:.65">7-box: ${escHtml(decShort7)}</span>` : '';
     const mpTip = mp?.ready
-      ? `\nComb3_Uniform 4-Dial Market Physics (${mp.mode}, Exp Cap ${Math.round((mp.exposureMultiplier||1)*100)}%): ` +
-        `Disp=${mpV.csDispPct??'—'}% (P${mp.dispPctRank??'—'}), VIX=${mpV.vixClose??'—'} (${mpV.vixRetPct!=null?(mpV.vixRetPct>=0?'+':'')+mpV.vixRetPct+'%':'—'}, ${mpV.vixSource||'—'}), ` +
-        `Breadth>PrevClose=${mpV.breadthCcPct??'—'}%, TailAsym(P98-|P02|)=${mpV.tailAsymPct??'—'}%, 4-Dial Danger=P${mp.pct4DialPct??'—'} (Shield ≥P80, Relax: N→B & VIX≤0 & Disp≥P50 & <P70).`
-      : '';
-    const regSub = [tercStr, deltaStr, vwapStr, prevStr, physStr, sessLbl].filter(Boolean).join(' · ');
-    cards.push(`<div class="st" title="${escHtml('Live intraday regime (% trading above today\'s 09:15 open classified by continuous online 250-session P33/P67 terciles) alongside advancing breadth (% above yesterday\'s close).' + mpTip)}">
-      <div class="st-l">Market &amp; Regime</div>
+      ? `Comb3_Uniform 4-Dial Market Physics (${mp.mode}, Exp Cap ${expPct}%): ` +
+        `VIX=${mpV.vixClose??'—'} (${mpV.vixRetPct!=null?(mpV.vixRetPct>=0?'+':'')+mpV.vixRetPct+'%':'—'}, ${mpV.vixSource||'—'}), ` +
+        `Disp=${mpV.csDispPct??'—'}% (P${mp.dispPctRank??'—'}), ` +
+        `Breadth>Open=${dec?.pctAboveOpen??'—'}% / >PrevClose=${mpV.breadthCcPct??'—'}%, ` +
+        `TailAsym(P98-|P02|)=${mpV.tailAsymPct??'—'}%, 4-Dial Danger=P${mp.pct4DialPct??'—'} (Shield ≥P80, Relax: N→B & VIX≤0 & Disp≥P50 & <P70).`
+      : 'Live 4-Dial Market Physics & breadth.';
+    const regSub = [vixStr, dispStr, brOpenStr, tailStr, legacyNote, sessLbl].filter(Boolean).join(' · ');
+    cards.push(`<div class="st" title="${escHtml(mpTip)}">
+      <div class="st-l">Market Physics (4-Dial)</div>
       <div class="st-v">${regVal}</div>
       <div class="st-d">${regSub}</div></div>`);
 
