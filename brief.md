@@ -1,10 +1,11 @@
-# Active Task: Deployed v2080 / Operational
+# Active Task: Deployed v2081 / Operational
 
-Rocket Scanner v2080 deployed at 2026-12-28 09:26 IST. System operational and in sync with origin/master.
+Rocket Scanner v2081 deployed at 2026-12-28 09:44 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2081:** A-123.3: Cache readBtstModel() off hot WebSocket ticks + hoist tickDayStr + rolling 60s eventLoop window
 - **v2080:** Eliminate live >5s event-loop freezes (async atomic writes, sliced step loop, 15ms-chunked prediction engine)
 - **v2079:** Add promoted RSI3_SNAP_15 option to index.html #fModel for UI/QA parity
 - **v2078:** Fix stuck No-data-loaded banner, cold-boot Top-10 fallback, and pre-open event-loop stalls
