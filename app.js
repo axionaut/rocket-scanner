@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 11:35 IST'; // release build date (IST)
-const APP_VERSION=2089;
+const BUILD_TS='2026-12-28 11:56 IST'; // release build date (IST)
+const APP_VERSION=2090;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8870,13 +8870,18 @@ async function loadProfitLockStatus(){
   if(changed&&typeof renderBooked==='function')try{renderBooked();}catch(e){}
   try{if(typeof renderStats==='function'&&document.getElementById('statsBar'))renderStats();if(typeof renderStatusBar==='function')renderStatusBar();}catch(e){}
   const mu=j.mlotHistory?.updatedAt;
-  if(mu&&typeof MLOT_SESSIONS==="object"&&mu!==MLOT_SESSIONS.updatedAt){
-    MLOT_SESSIONS.updatedAt=mu;
-    readHelperResponse('/api/mlot/history',{timeout:5000}).then(r=>{
+  const needMlot=(mu&&typeof MLOT_SESSIONS==="object"&&mu!==MLOT_SESSIONS.updatedAt)||(typeof MLOT_SESSIONS==="object"&&(!Array.isArray(MLOT_SESSIONS.sessions)||!MLOT_SESSIONS.sessions.length));
+  if(needMlot&&!MLOT_SESSIONS._loading){
+    MLOT_SESSIONS._loading=true;
+    if(mu)MLOT_SESSIONS.updatedAt=mu;
+    readHelperResponse('/api/mlot/history',{timeout:12000}).then(r=>{
+      MLOT_SESSIONS._loading=false;
       if(!r?.ok||!Array.isArray(r.sessions)){MLOT_SESSIONS.updatedAt=null;return;}
       MLOT_SESSIONS.sessions=r.sessions;
-      renderRankingsPanels();
-    }).catch(()=>{MLOT_SESSIONS.updatedAt=null;});
+      if(r.updatedAt)MLOT_SESSIONS.updatedAt=r.updatedAt;
+      try{if(typeof renderBooked==='function')renderBooked();}catch(_){}
+      try{if(typeof renderRankingsPanels==='function')renderRankingsPanels();}catch(_){}
+    }).catch(()=>{MLOT_SESSIONS._loading=false;MLOT_SESSIONS.updatedAt=null;});
   }
 }
 // v1602 (owner 30 Oct): the helper's day-by-day MLoT record, shown under Latest Session. Review only.
