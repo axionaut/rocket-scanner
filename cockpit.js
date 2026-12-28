@@ -1555,8 +1555,6 @@
     const wSrc = TOP10_DATA.weightSource || 'bootstrap_uniform';
     const uStats = TOP10_DATA.universeStats || {};
     const kpi = (lbl, val, sub, cls, titleTxt) => `<div ${titleTxt ? `title="${escTop(titleTxt)}"` : ''} class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5${titleTxt ? ' cursor-help' : ''}"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
-    const icTxt = sc.meanSpearmanIC != null ? (sc.meanSpearmanIC >= 0 ? '+' : '') + Number(sc.meanSpearmanIC).toFixed(3) : '—';
-    const icCls = sc.meanSpearmanIC == null ? 'text-obs-t1' : sc.meanSpearmanIC > 0 ? 'text-emerald-300' : 'text-red-400';
     const m4IsLive = (state.executionMode || 'm4_dialwave1') === 'm4_dialwave1';
     const se = TOP10_DATA.shadowEngine || null;
     const shScTop = (se && se.scorecard) || TOP10_DATA.shadowScorecard || {};
