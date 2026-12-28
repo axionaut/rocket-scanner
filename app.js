@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 13:07 IST'; // release build date (IST)
-const APP_VERSION=2095;
+const BUILD_TS='2026-12-28 13:14 IST'; // release build date (IST)
+const APP_VERSION=2096;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8804,7 +8804,7 @@ function applyExecutionControls(controls){
     }else if(!executionControlDirty.has(key)&&document.activeElement!==el){
       el.value=key==='screenerMaxPrice'?(controls[key]??1200):(key==='dayChangeMinPct'||key==='dayChangeMaxPct')?(controls[key]??''):controls[key];
       if((key==='minPositionRs'||key==='maxPositionRs')&&controls.positionSizingSource==='equity-proportional'){
-        el.title=`Auto Equity-Proportional Sizing (8.33%–11.67% of ₹${(controls.sizingEquityRs||0).toLocaleString('en-IN')}) + smooth 2%–5% ADV capacity cap (D-018) & M4_DialWave1 ≤20% per-stock / max 8-slot cap (D-022). Type a value to override, or clear to revert to Auto.`;
+        el.title=`Auto Equity-Proportional Sizing (of ₹${(controls.sizingEquityRs||0).toLocaleString('en-IN')}) + smooth 2%–5% ADV capacity cap (D-018) & M4_DialWave1 ≤20% per-stock / max 8-slot cap (D-022). Type a value to override, or clear to revert to Auto.`;
       }else if(key==='minPositionRs'||key==='maxPositionRs'){
         el.title='Manual position rupee bound. Clear field to revert to EXP-030 Auto Equity-Proportional Sizing.';
       }
@@ -10572,7 +10572,7 @@ function buildOpenPositionsPanel(query=''){
           const sign=v>0?'+':'';
           const rk=row.rank!=null?`<span style="font-size:11px;color:var(--t3)"> #${row.rank}</span>`:'';
           const trimTag=(v<=0&&row.ltp!=null&&row.avg!=null&&row.ltp<row.avg)
-            ?`<div style="font-size:10px;font-weight:700;color:var(--red);margin-top:2px" title="Underwater + Combined Score <= 0%: eligible for profit-funded partial SL trim (lowest score first)">TRIM ELIGIBLE</div>`:'';
+            ?`<div style="font-size:10px;font-weight:700;color:var(--red);margin-top:2px" title="Carried underwater <= -6%: governed by B0_NoBudget_EOD_6pct (15:18–15:26 IST · 2% daily cap / max 2 cuts/day)">EOD -6% WATCH</div>`:'';
           return `<span style="color:${clr};font-weight:700" title="Live Combined Score from Top-8 Capital-Velocity-weighted Active League (rank #${row.rank??'—'})">${sign}${v.toFixed(1)}%</span>${rk}${trimTag}`;
         },
         clrFn:()=>'var(--t1)'},
@@ -10617,14 +10617,14 @@ function buildOpenPositionsPanel(query=''){
     ?'Radar context is built from the live Kite tape. Click a symbol for its scoring breakdown.'
     :'Start the helper and log in to Kite to add Radar score, rank, setup, day change.';
   const luInfo=PROFIT_LOCK_STATUS?.legacyUnwind;
-  const luBanner=luInfo&&luInfo.eligibleCount>0?` · <span style="color:var(--amber);font-weight:700" title="EXP-028 Hybrid CLE_75 Intraday (09:20–15:09) + CLE_100 EOD Sweep (15:10–15:20). Strictly funded by today's net realized profit (${fmtINR(luInfo.dailyNet||0)}).">Unwind Pool (${Math.round((luInfo.tier||0)*100)}%): ${fmtINR(luInfo.availableNetPool||0)}</span>`:'';
+  const luBanner=luInfo&&luInfo.eligibleCount>0?` · <span style="color:var(--amber);font-weight:700" title="B0_NoBudget_EOD_6pct (15:18–15:26 IST · 2% daily equity cap / max 2 cuts/day) governs carried <= -6% losers.">EOD -6% Cap Active (2% / Max 2/d)</span>`:'';
   const html=`<div id="rank-open-positions-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden">
     <div style="padding:12px 16px;border-bottom:1px solid var(--border)">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px">
         <span style="font-size:13px;font-weight:800;color:var(--t1);text-transform:uppercase;letter-spacing:.08em">Open Positions${panelFilterTag(rows,shown,query)}</span>
         <span style="font-size:14px;font-weight:700;color:${pnlColor}">${rows.length} live position${rows.length===1?'':'s'} · ${fmtINR(totalCapital)} deployed · ${fmtSignedINR(totalPnl)}${luBanner}</span>
       </div>
-      <div style="font-size:14px;color:var(--t2);line-height:1.5">Live merge of Holdings, Positions, and today's net buys. Each position's SL ratchets normally; profit-funded loss trims target underwater positions with Combined Score &le; 0% (lowest score first) using reserved booked profit. Broker-confirmed stops show their covered quantity. No holding-age deadline. Exit advice requires fresh live prices. During the session, the helper checks positions every 10 seconds and refreshes on order updates, even with this page closed. ${escHtml(bracketLearningStatusText())}.</div>
+      <div style="font-size:14px;color:var(--t2);line-height:1.5">Live merge of Holdings, Positions, and today's net buys. Green positions ratchet upward via Kite GTT; carried losers &le; &minus;6.0% are governed by <b>B0_NoBudget_EOD_6pct</b> (15:18–15:26 IST · 2% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails). Broker-confirmed stops show their covered quantity. During the session, the helper checks positions every 10 seconds and refreshes on order updates, even with this page closed. ${escHtml(bracketLearningStatusText())}.</div>
     </div>
     ${shown.length?`<div class="scroll-x">${table.getHtml()}</div>`:panelNoMatchHtml(query,'open position')}
   </div>`;
@@ -11518,14 +11518,14 @@ function _renderMethodologyInner(){
   const _prevQ=document.getElementById('mrmrFeatSearch')?.value||'';
   const ec=executionControls||{};
   const sizingTxt=ec.positionSizingSource==='equity-proportional'
-    ?`Auto 8.33%–11.67% of ₹${(ec.sizingEquityRs||0).toLocaleString('en-IN')} (${fmtINR(ec.minPositionRs)}–${fmtINR(ec.maxPositionRs)}) + smooth 2%–5% ADV capacity cap (D-018) & M4_DialWave1 ≤20% per-stock / max 8-slot cap (D-022)`
+    ?`Auto equity-proportional sizing of ₹${(ec.sizingEquityRs||0).toLocaleString('en-IN')} (${fmtINR(ec.minPositionRs)}–${fmtINR(ec.maxPositionRs)}) + smooth 2%–5% ADV capacity cap (D-018) & M4_DialWave1 ≤20% per-stock / max 8-slot cap (D-022)`
     :`${fmtINR(ec.minPositionRs||25000)}–${fmtINR(ec.maxPositionRs||35000)} (manual/saved)`;
   const lu=PROFIT_LOCK_STATUS?.legacyUnwind;
-  const luTxt=lu?`Hybrid CLE_75 intraday (09:20–15:09) + CLE_100 EOD sweep (15:10–15:20) · Pool ${fmtINR(lu.availableNetPool||0)} (${lu.eligibleCount||0} legacy bags)`:'Hybrid CLE_75 intraday + CLE_100 EOD sweep (profit-funded only)';
+  const luTxt='B0_NoBudget_EOD_6pct (15:18–15:26 IST · carried <= -6% losers, 2% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails)';
   const activeSummary=`<section id="meth-live-rules" style="margin:12px 0 18px;padding:14px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
       <h3 style="margin:0;font-size:14px;text-transform:uppercase;letter-spacing:.06em">Live Active System Rules (v${APP_VERSION})</h3>
-      <span style="font-size:11px;color:var(--green);font-weight:700">MARKOV_3PCT LIVE · Paper Compare Fallback when Auto-Buy/Sell OFF</span>
+      <span style="font-size:11px;color:var(--green);font-weight:700">M4_DIALWAVE1_ALL5 LIVE (D-022) · B0_NoBudget_EOD_6pct (D-018)</span>
     </div>
     <div class="m-grid">
       <div class="m-card"><h4>Entry &amp; Universe</h4><p><b>Markov · mRMR · Ensemble:</b> Green prior week + &ge;2 red days (&ge;3% drop), signed mRMR weights (<code>mrmr-prior-close-return-v2</code>), Top-5 strictly positive Ensemble scores, live session VWAP reclaim (no 5m SMC veto, no 14:30 cutoff). Hard gates: <b>NSE EQ &ge;20% / No Band</b>, saved REG1 surveillance rules, and live liquidity/impact cap.</p></div>

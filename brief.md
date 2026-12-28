@@ -1,10 +1,11 @@
-# Active Task: Deployed v2095 / Operational
+# Active Task: Deployed v2096 / Operational
 
-Rocket Scanner v2095 deployed at 2026-12-28 13:07 IST. System operational and in sync with origin/master.
+Rocket Scanner v2096 deployed at 2026-12-28 13:14 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2096:** Declutter Top 10 tab (2 crisp sections) + Maya Full-Stack Parity 0-FAIL 0-WARN sweep (D-025)
 - **v2095:** P0 EOD-6% greenArmed fix + Full-Stack UI/API Parity sweep (D-025)
 - **v2094:** UI Truth: Promote 4-Dial Market Physics to primary headline on Market card
 - **v2093:** UI Truth: LIVE_M4 badges + OBSERVING (0 wt) + silence [Perf] console spam (<10s)

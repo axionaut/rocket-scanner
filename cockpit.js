@@ -1557,18 +1557,115 @@
     const kpi = (lbl, val, sub, cls, titleTxt) => `<div ${titleTxt ? `title="${escTop(titleTxt)}"` : ''} class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5${titleTxt ? ' cursor-help' : ''}"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
     const icTxt = sc.meanSpearmanIC != null ? (sc.meanSpearmanIC >= 0 ? '+' : '') + Number(sc.meanSpearmanIC).toFixed(3) : '—';
     const icCls = sc.meanSpearmanIC == null ? 'text-obs-t1' : sc.meanSpearmanIC > 0 ? 'text-emerald-300' : 'text-red-400';
-    const exTxt = sc.avgExcessClosePct != null ? (sc.avgExcessClosePct >= 0 ? '+' : '') + Number(sc.avgExcessClosePct).toFixed(2) + '%' : '—';
-    const pRankSub = sc.meanPctRank != null ? `Mean NSE rank: P${sc.meanPctRank}` : `${sc.totalCheckpoints || 0} intraday cp`;
-    const t2Val = sc.top2PctRate != null ? sc.top2PctRate + '%' : (sc.topDecileRate != null ? sc.topDecileRate + '%' : (sc.hit5PctRate != null ? sc.hit5PctRate + '%' : '—'));
-    const bdVal = sc.bottomDecileRate != null ? sc.bottomDecileRate + '%' : (sc.bag8PctRate != null ? sc.bag8PctRate + '%' : '—');
+    const m4IsLive = (state.executionMode || 'm4_dialwave1') === 'm4_dialwave1';
+    const se = TOP10_DATA.shadowEngine || null;
+    const shScTop = (se && se.scorecard) || TOP10_DATA.shadowScorecard || {};
+    const perfSc = (m4IsLive && (shScTop.totalGradedPicks > 0 || sc.totalGradedPicks === 0)) ? shScTop : sc;
+    const icVal = perfSc.meanSpearmanIC != null ? Number(perfSc.meanSpearmanIC) : null;
+    const icTxt = icVal != null ? (icVal >= 0 ? '+' : '') + icVal.toFixed(3) : '—';
+    const icCls = icVal == null ? 'text-obs-t1' : (icVal >= 0.03 ? 'text-emerald-300' : icVal >= 0 ? 'text-amber-300' : 'text-red-400');
+    const exTxt = perfSc.avgExcessClosePct != null ? (perfSc.avgExcessClosePct >= 0 ? '+' : '') + Number(perfSc.avgExcessClosePct).toFixed(2) + '%' : '—';
+    const pRankSub = perfSc.meanPctRank != null ? `Mean NSE rank: P${perfSc.meanPctRank}` : `${sc.totalCheckpoints || 0} intraday cp`;
+    const t2Val = perfSc.top2PctRate != null ? perfSc.top2PctRate + '%' : (perfSc.topDecileRate != null ? perfSc.topDecileRate + '%' : '—');
+    const bdVal = perfSc.bottomDecileRate != null ? perfSc.bottomDecileRate + '%' : '—';
+    const dialArr = Array.isArray(TOP10_DATA.dialBoard) ? TOP10_DATA.dialBoard : [];
+    const liveM4Dials = dialArr.filter(d => d && (d.status === 'LIVE_M4' || d.status === 'SHADOW_M4' || d.status === 'LEARNED')).length || (se && se.nFeatures) || 135;
     kEl.innerHTML = [
-      kpi('Desk Status', isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING', `${isFrozen ? 'Locked 15:25 IST' : 'Freezes ' + (TOP10_DATA.freezeAtIst || '15:25 IST')} · ${escTop(wSrc)}`, isFrozen ? 'text-emerald-300' : 'text-sky-300'),
-      kpi('Graded Picks', String(sc.totalGradedPicks || 0), `${sc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
-      kpi('Mean Rank IC ⓘ', icTxt, pRankSub, icCls, "Information Coefficient: Spearman rank correlation (-1 to +1) between our predicted order and tomorrow's actual returns across 250 NSE stocks. 0 = random; +0.03 to +0.05 = institutional edge; +0.08+ = very strong."),
-      kpi('Top 2% (≥ P98)', t2Val, 'Cross-section T+1 close', sc.top2PctRate != null && sc.top2PctRate >= 10 ? 'text-emerald-300' : 'text-amber-300'),
-      kpi('Tail Trap (≤ P10)', bdVal, 'Bottom decile T+1 close', sc.bottomDecileRate != null && sc.bottomDecileRate > 12 ? 'text-red-400' : 'text-emerald-300'),
-      kpi('Avg Excess vs NSE', exTxt, `Close: ${sc.avgRetClosePct != null ? (sc.avgRetClosePct >= 0 ? '+' : '') + sc.avgRetClosePct + '%' : '—'} · High: ${sc.avgRetHighPct != null ? (sc.avgRetHighPct >= 0 ? '+' : '') + sc.avgRetHighPct + '%' : '—'}`, sc.avgExcessClosePct == null ? 'text-obs-t1' : sc.avgExcessClosePct >= 0 ? 'text-emerald-300' : 'text-red-400'),
+      kpi('Live Model', m4IsLive ? 'M4 DIALWAVE1' : (isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING'), `${isFrozen ? 'Frozen 15:25 IST' : 'Buys 15:20–15:25 IST'} · ${liveM4Dials} LIVE_M4 Dials`, 'text-emerald-300'),
+      kpi('Graded Picks', String(perfSc.totalGradedPicks || 0), `${perfSc.totalBatches || sc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
+      kpi('Top 2% (≥ P98)', t2Val, 'Rolling rocket capture', perfSc.top2PctRate != null && perfSc.top2PctRate >= 10 ? 'text-emerald-300' : 'text-amber-300'),
+      kpi('Avg Excess vs NSE', exTxt, `Close: ${perfSc.avgRetClosePct != null ? (perfSc.avgRetClosePct >= 0 ? '+' : '') + perfSc.avgRetClosePct + '%' : '—'} · High: ${perfSc.avgRetHighPct != null ? (perfSc.avgRetHighPct >= 0 ? '+' : '') + perfSc.avgRetHighPct + '%' : '—'}`, perfSc.avgExcessClosePct == null ? 'text-obs-t1' : perfSc.avgExcessClosePct >= 0 ? 'text-emerald-300' : 'text-red-400'),
+      kpi('Mean Rank IC ⓘ', icTxt, pRankSub, icCls, "Information Coefficient: Spearman rank correlation (-1 to +1) between predicted order and tomorrow's actual returns. +0.03 to +0.05 = institutional edge."),
+      kpi('Tail Trap (≤ P10)', bdVal, 'Bottom decile T+1 close', perfSc.bottomDecileRate != null && perfSc.bottomDecileRate > 12 ? 'text-red-400' : 'text-emerald-300'),
     ].join('');
+
+    const batches = Array.isArray(TOP10_DATA.batches) ? TOP10_DATA.batches : [];
+    const pill = out => {
+      if (out === 'TOP_2PCT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">TOP 2%</span>';
+      if (out === 'TOP_QUARTILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">TOP P75</span>';
+      if (out === 'BOTTOM_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BOT P10</span>';
+      if (out === 'MID_PACK') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">MID</span>';
+      if (out === 'TOP_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">TOP P90</span>';
+      if (out === 'ROCKET') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">ROCKET</span>';
+      if (out === 'HIT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">HIT</span>';
+      if (out === 'BAG') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BAG</span>';
+      if (out === 'FLAT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">FLAT</span>';
+      return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/35">PENDING</span>';
+    };
+
+    if (m4IsLive) {
+      // Decluttered 2-section Top-10 view (Sir's directive, v2096):
+      // Section 1: Our Live Model (M4 DialWave1 Live Top-10 + compact Dial Board strip)
+      // Section 2: How It Is Performing (Frozen EOD batches tracking live T+1 & graded history)
+      const ic = (se && se.indexContext) || {};
+      const fPct = v => fin(v) ? (v >= 0 ? '+' : '') + (Number(v) * 100).toFixed(2) + '%' : '—';
+      const ctxLine = `LC ${fPct(ic.ctx_lc_rcc)} · SC ${fPct(ic.ctx_sc_rcc)} · VIX(SC) ${fin(ic.ctx_vix_sc) ? (ic.ctx_vix_sc * 100).toFixed(1) + '%' : '—'} · Br ${fin(ic.ctx_breadth) ? (ic.ctx_breadth * 100).toFixed(0) + '%' : '—'}`;
+      const m4LiveRows = (se && Array.isArray(se.top10) && se.top10.length)
+        ? se.top10.map(p => `<tr class="border-t border-obs-border/40 hover:bg-obs-hover transition text-xs">
+            <td class="px-3 py-2 font-mono font-bold text-obs-t2">#${p.rank}</td>
+            <td class="px-3 py-2"><div class="flex items-center"><span class="font-mono font-bold text-obs-t1">${escTop(p.sym)}</span>${renderZTButtons(p.sym)}</div><div class="text-[10px] text-obs-t3">${escTop(p.sector || '—')}</div></td>
+            <td class="px-2.5 py-2 text-right font-mono text-obs-t1">${fin(p.liveLtp) ? '₹' + Number(p.liveLtp).toFixed(2) : '—'}</td>
+            <td class="px-2.5 py-2 text-right font-mono ${(p.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(p.dayPct) ? (p.dayPct >= 0 ? '+' : '') + p.dayPct.toFixed(2) + '%' : '—'}</td>
+            <td class="px-2.5 py-2 text-right font-mono text-emerald-400">${fin(p.pRocket5Pct) ? p.pRocket5Pct.toFixed(2) + '%' : '—'}</td>
+            <td class="px-2.5 py-2 text-right font-mono ${p.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${fin(p.pBag5Pct) ? p.pBag5Pct.toFixed(2) + '%' : '—'}</td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-300">${fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—'}</td>
+          </tr>`).join('')
+        : '<tr><td colspan="7" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">Warming up M4 DialWave1 live Top-10…</td></tr>';
+      lEl.innerHTML = `<div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <span class="text-sm font-bold text-obs-t1">🚀 1. Our Live Model — M4 DialWave1 Top-10</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">${isFrozen ? 'FINAL FROZEN' : '● LIVE (15:20–15:25 T-1)'}</span>
+            <button type="button" onclick="window.switchTab('meth')" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-obs-bg text-amber-300 border border-amber-400/40 hover:text-amber-200 cursor-pointer transition" title="Inspect all dials in Methodology tab">${liveM4Dials} LIVE_M4 Dials Active · 0 Hard Filters →</button>
+          </div>
+          <div class="text-[11px] font-mono text-obs-t3">${ctxLine} · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+          <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/50">
+            <th class="px-3 py-2">#</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">P(Rocket5)</th><th class="px-2.5 py-2 text-right">P(Bag5)</th><th class="px-3 py-2 text-right">M4 Skew</th>
+          </tr></thead><tbody>${m4LiveRows}</tbody></table></div>`;
+
+      const m4BatchesHtml = batches.length
+        ? batches.map(b => {
+            const m4Picks = (Array.isArray(b.shadowPicks) && b.shadowPicks.length) ? b.shadowPicks : (Array.isArray(b.picks) ? b.picks : []);
+            const bm = b.shadowBatchMetrics || b.batchMetrics || null;
+            const bmBadge = bm ? ` · IC ${bm.spearmanIC != null ? bm.spearmanIC : '—'} · Avg Rank ${bm.top10AvgPctRank != null ? 'P' + bm.top10AvgPctRank : '—'}` : '';
+            const rowsHtml = m4Picks.map(pk => {
+              const gr = pk.graded || {};
+              const lRet = fin(pk.liveRetPct) ? (pk.liveRetPct >= 0 ? '+' : '') + pk.liveRetPct.toFixed(2) + '%' : '—';
+              const lCls = (pk.liveRetPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400';
+              const exRet = fin(gr.excessClosePct) ? (gr.excessClosePct >= 0 ? '+' : '') + gr.excessClosePct.toFixed(2) + '%' : (fin(gr.retHighPct) ? (gr.retHighPct >= 0 ? '+' : '') + gr.retHighPct.toFixed(2) + '%' : '—');
+              const pr = fin(gr.crossSectionPctRank) ? `P${gr.crossSectionPctRank}` : '';
+              const probTxt = (fin(pk.pRocket5Pct) && fin(pk.pBag5Pct))
+                ? `<span class="text-emerald-400">${pk.pRocket5Pct.toFixed(1)}%</span> / <span class="${pk.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${pk.pBag5Pct.toFixed(1)}%</span>`
+                : '—';
+              return `<tr class="border-t border-obs-border/40 text-xs">
+                <td class="px-3 py-1.5 font-mono text-obs-t3">#${pk.rank || '—'}</td>
+                <td class="px-3 py-1.5 font-mono font-bold text-obs-t1">${escTop(pk.sym)}${renderZTButtons(pk.sym)}</td>
+                <td class="px-2 py-1.5 text-right font-mono text-obs-t2">${fin(pk.closePx) ? '₹' + Number(pk.closePx).toFixed(2) : '—'}</td>
+                <td class="px-2 py-1.5 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + Number(pk.liveLtp).toFixed(2) : (fin(gr.nextClose) ? '₹' + Number(gr.nextClose).toFixed(2) : '—')}</td>
+                <td class="px-2 py-1.5 text-right font-mono ${lCls}">${lRet}</td>
+                <td class="px-2 py-1.5 text-right font-mono text-amber-300">${exRet}${pr ? ` <span class="text-[9px] text-obs-t3">${pr}</span>` : ''}</td>
+                <td class="px-2 py-1.5 text-right font-mono text-[10px]">${probTxt}</td>
+                <td class="px-3 py-1.5 text-right">${pill(gr.outcome || 'PENDING')}</td>
+              </tr>`;
+            }).join('');
+            const missed = Array.isArray(b.actualTop10Missed) && b.actualTop10Missed.length
+              ? `<div class="px-4 py-2 bg-obs-bg/50 border-t border-obs-border/50 text-[10px] font-mono text-obs-t3">Actual NSE Top-10 Gainers (${escTop(b.targetDate)}): ${b.actualTop10Missed.map(m => `<span class="${m.caught ? 'text-emerald-300 font-bold' : 'text-obs-t2'}">${escTop(m.sym)} +${m.dayPct}%${m.caught ? ' ✓' : ''}</span>`).join(' · ')}</div>`
+              : '';
+            return `<div class="bg-obs-card border border-emerald-500/30 rounded-2xl overflow-hidden shadow-lg">
+              <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+                <div class="font-mono text-xs font-bold text-obs-t1">📊 2. How It Is Performing — ${escTop(b.predictDate)} → ${escTop(b.targetDate)}</div>
+                <div class="font-mono text-[10px] text-obs-t3">Frozen ${escTop(b.lockedAtIst)}${escTop(bmBadge)}</div>
+              </div>
+              <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+                <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/40"><th class="px-3 py-1.5">#</th><th class="px-3 py-1.5">Symbol</th><th class="px-2 py-1.5 text-right">Lock Px</th><th class="px-2 py-1.5 text-right">Live / T+1</th><th class="px-2 py-1.5 text-right">Live %</th><th class="px-2 py-1.5 text-right">Excess / Rank</th><th class="px-2 py-1.5 text-right">P(R5)/P(B5)</th><th class="px-3 py-1.5 text-right">Outcome</th></tr></thead>
+                <tbody>${rowsHtml}</tbody></table></div>${missed}
+            </div>`;
+          }).join('')
+        : `<div class="bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EOD batches yet — today's M4 DialWave1 Top-10 freezes at <span class="text-emerald-300">15:25 IST</span> and grades automatically against NSE's Top 2% (P98) rockets at <span class="text-amber-300">15:45 IST</span>.</div>`;
+      bEl.innerHTML = m4BatchesHtml;
+      return;
+    }
 
     const liveRows = Array.isArray(TOP10_DATA.liveTop10) ? TOP10_DATA.liveTop10 : [];
     const deltaBadge = d => {
@@ -1612,15 +1709,13 @@
           <span class="text-sm font-bold text-obs-t1">🎯 Multi-Signal Prediction Engine (Top-10 Desk)</span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${isFrozen ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-sky-500/15 text-sky-300 border border-sky-400/40'}">${isFrozen ? 'FINAL FROZEN' : '● LIVE EVOLVING'}</span>
         </div>
-        <div class="text-[11px] font-mono text-obs-t3">Everything-Is-a-Dial (0 hard filters) · <button type="button" onclick="window.switchTab('meth')" class="text-amber-300 hover:text-amber-200 underline decoration-amber-400/50 underline-offset-2 cursor-pointer transition" title="Open Prediction Engine Dial Board in Methodology tab">${uStats.totalDialsTracked || uStats.signalFeaturesTotal || 26} dials (${uStats.reg1DialCols || 0} REG1 · ${uStats.bulkDeals || 0} bulk · ${uStats.blockDeals || 0} block) → View Dial Board</button> · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
+        <div class="text-[11px] font-mono text-obs-t3">Everything-Is-a-Dial (0 hard filters) · <button type="button" onclick="window.switchTab('meth')" class="text-amber-300 hover:text-amber-200 underline decoration-amber-400/50 underline-offset-2 cursor-pointer transition" title="Open Prediction Engine Dial Board in Methodology tab">${uStats.totalDialsTracked || uStats.signalFeaturesTotal || 26} dials → View Dial Board</button> · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
       </div>
       <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
         <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/50">
           <th class="px-3 py-2">#</th><th class="px-2 py-2 text-center">Δ</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">5D %</th><th class="px-2.5 py-2 text-right">L5 Spd/OBI</th><th class="px-2.5 py-2">Signals</th><th class="px-2.5 py-2">Event/Fund</th><th class="px-2.5 py-2 text-right">Rank Score</th><th class="px-3 py-2">Top Drivers</th>
         </tr></thead><tbody>${bodyRows}</tbody></table></div>`;
 
-    const m4IsLive = (state.executionMode || 'm4_dialwave1') === 'm4_dialwave1';
-    const se = TOP10_DATA.shadowEngine || null;
     const seHtml = (se && Array.isArray(se.top10) && se.top10.length)
       ? (() => {
           const ic = se.indexContext || {};
@@ -1633,15 +1728,15 @@
             <td class="px-2 py-1.5 text-right font-mono ${(p.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(p.dayPct) ? (p.dayPct >= 0 ? '+' : '') + p.dayPct.toFixed(2) + '%' : '—'}</td>
             <td class="px-2 py-1.5 text-right font-mono text-emerald-400">${fin(p.pRocket5Pct) ? p.pRocket5Pct.toFixed(2) + '%' : '—'}</td>
             <td class="px-2 py-1.5 text-right font-mono ${p.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${fin(p.pBag5Pct) ? p.pBag5Pct.toFixed(2) + '%' : '—'}</td>
-            <td class="px-3 py-1.5 text-right font-mono font-bold ${m4IsLive ? 'text-emerald-300' : 'text-fuchsia-300'}">${fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—'}</td>
+            <td class="px-3 py-1.5 text-right font-mono font-bold text-fuchsia-300">${fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—'}</td>
           </tr>`).join('');
           const shSc = se.scorecard || {};
           const shScTxt = shSc.totalGradedPicks > 0
             ? `Graded ${shSc.totalGradedPicks} · IC ${shSc.meanSpearmanIC != null ? (shSc.meanSpearmanIC >= 0 ? '+' : '') + Number(shSc.meanSpearmanIC).toFixed(3) : '—'} · P98 ${shSc.top2PctRate != null ? shSc.top2PctRate + '%' : '—'} · P10 ${shSc.bottomDecileRate != null ? shSc.bottomDecileRate + '%' : '—'} · Excess ${shSc.avgExcessClosePct != null ? (shSc.avgExcessClosePct >= 0 ? '+' : '') + Number(shSc.avgExcessClosePct).toFixed(2) + '%' : '—'}`
             : 'Auto-freezes 15:25 IST · 0 graded yet';
-          return `<div class="mt-4 bg-obs-card border ${m4IsLive ? 'border-emerald-500/40' : 'border-fuchsia-500/35'} rounded-2xl overflow-hidden shadow-lg">
+          return `<div class="mt-4 bg-obs-card border border-fuchsia-500/35 rounded-2xl overflow-hidden shadow-lg">
             <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2"><span class="text-xs font-bold text-obs-t1">${m4IsLive ? '🚀 M4 DialWave1 Live Top-10 (LIVE AUTO-BUY)' : '🧪 M4 Pure-JS HistGBDT Shadow (0% Live Cash)'}</span><span class="px-1.5 py-0.5 rounded text-[9px] font-mono ${m4IsLive ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/40'}">${se.nFeatures} feats · ${se.latencyMs}ms</span><span class="text-[10px] font-mono ${m4IsLive ? 'text-emerald-200/90' : 'text-fuchsia-200/90'}">${escTop(shScTxt)}</span></div>
+              <div class="flex items-center gap-2"><span class="text-xs font-bold text-obs-t1">🧪 M4 Pure-JS HistGBDT Shadow (0% Live Cash)</span><span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/40">${se.nFeatures} feats · ${se.latencyMs}ms</span><span class="text-[10px] font-mono text-fuchsia-200/90">${escTop(shScTxt)}</span></div>
               <div class="text-[10px] font-mono text-obs-t3">${ctxLine} · Embargo ${se.embargoTradingDays}d</div>
             </div>
             <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
@@ -1649,24 +1744,10 @@
               <tbody>${sr}</tbody></table></div></div>`;
         })()
       : '';
-    const batches = Array.isArray(TOP10_DATA.batches) ? TOP10_DATA.batches : [];
     if (!batches.length) {
       bEl.innerHTML = seHtml + `<div class="mt-4 bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EOD batches yet — today's multi-signal Top-10 freezes server-side at <span class="text-amber-300">15:25 IST</span> (independent of browser polling) and grades automatically against the full NSE distribution at <span class="text-emerald-300">15:45 IST</span>.</div>`;
       return;
     }
-    const pill = out => {
-      if (out === 'TOP_2PCT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">TOP 2%</span>';
-      if (out === 'TOP_QUARTILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">TOP P75</span>';
-      if (out === 'BOTTOM_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BOT P10</span>';
-      if (out === 'MID_PACK') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">MID</span>';
-      // Backward compatibility for legacy batches
-      if (out === 'TOP_DECILE') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">TOP P90</span>';
-      if (out === 'ROCKET') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">ROCKET</span>';
-      if (out === 'HIT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-400/50">HIT</span>';
-      if (out === 'BAG') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-400/50">BAG</span>';
-      if (out === 'FLAT') return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-raised text-obs-t2 border border-obs-border">FLAT</span>';
-      return '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/35">PENDING</span>';
-    };
     bEl.innerHTML = seHtml + batches.map(b => {
       const bm = b.batchMetrics || null;
       const bmBadge = bm ? ` · IC: ${bm.spearmanIC != null ? bm.spearmanIC : '—'} · Avg Rank: ${bm.top10AvgPctRank != null ? 'P' + bm.top10AvgPctRank : '—'}` : '';
