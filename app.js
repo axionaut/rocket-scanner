@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 14:52 IST'; // release build date (IST)
-const APP_VERSION=2099;
+const BUILD_TS='2026-12-28 14:54 IST'; // release build date (IST)
+const APP_VERSION=2100;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9519,7 +9519,6 @@ function renderStats(){
     const baseRg = dec?.baseRegime || dec?.regime;
     const regClr = baseRg==='UP' ? 'var(--green)' : baseRg==='DOWN' ? 'var(--red)' : 'var(--amber)';
     const sessLbl = isEquitySession(Date.now()) ? 'session open' : 'closed';
-    const decShort7 = dec?.regime === 'BEAR_TO_BULL' ? 'Neutral → Bull' : dec?.regime === 'BULL_TO_BEAR' ? 'Neutral → Bear' : dec?.short;
     const mp = dec?.marketPhysics || null;
     const mpV = mp?.vitals || {};
     const expPct = mp?.ready ? Math.round((mp.exposureMultiplier != null ? mp.exposureMultiplier : 1) * 100) : null;
@@ -9531,7 +9530,7 @@ function renderStats(){
     const regVal = mp?.ready
       ? `<span style="color:${mpClr}">${mpModeLbl} · ${expPct}% EXP</span>${pct4Badge}`
       : (dec?.ready
-        ? `<span style="color:${regClr}">${escHtml(decShort7)}</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>`
+        ? `<span style="color:${regClr}">4-Dial Comb3</span> <span style="font-size:14px;color:var(--t1)">${dec.pctAboveOpen}% &gt; open</span>`
         : (advPct!=null ? `${advPct}% <span style="font-size:13px;color:var(--t2)">advancing</span>` : 'Unavailable'));
     const vixStr = mp?.ready && mpV.vixClose!=null ? `VIX ${mpV.vixClose}${mpV.vixRetPct!=null?` (${mpV.vixRetPct>=0?'+':''}${mpV.vixRetPct}%)`:''}` : '';
     const dispStr = mp?.ready && mpV.csDispPct!=null ? `Disp ${mpV.csDispPct}%` : '';
@@ -11529,7 +11528,7 @@ function _renderMethodologyInner(){
     <div class="m-grid">
       <div class="m-card"><h4>Entry &amp; Universe</h4><p><b>Markov · mRMR · Ensemble:</b> Green prior week + &ge;2 red days (&ge;3% drop), signed mRMR weights (<code>mrmr-prior-close-return-v2</code>), Top-5 strictly positive Ensemble scores, live session VWAP reclaim (no 5m SMC veto, no 14:30 cutoff). Hard gates: <b>NSE EQ &ge;20% / No Band</b>, saved REG1 surveillance rules, and live liquidity/impact cap.</p></div>
       <div class="m-card"><h4>Dynamic Sizing (EXP-030)</h4><p>${escHtml(sizingTxt)}. Winner Pyramiding adds 1× in <code>RUNNER_TRAIL</code> (&ge;+2%) with Base-Anchored stop protection and immediate GTT resize.</p></div>
-      <div class="m-card"><h4>Exits, Ratchet &amp; Profit-Shield</h4><p><b>Regime Hard SL:</b> Broad Up &minus;1.50% / Chop &minus;1.75% / Broad Down &minus;2.50%. <b>Regime-Scaled BE Lock:</b> ₹75 (Pure Bear) → ₹300 (Pure Bull) with <b>0.29% CNC+DP floor</b>. <b>Dynamic Gain-Retention Ratchet (v1958):</b> Single parameter-free trail <code>max(min_gap, (G_cur / G_peak) × σ_t)</code> — breathes at each stock&apos;s own realized volatility while accelerating, tightens automatically to broker minimum as gain fades (upward-only GTT), backed by <b>&minus;0.50% Profit-Shield</b> IOC.</p></div>
+      <div class="m-card"><h4>Exits, B0 EOD &minus;6% &amp; Ratchet</h4><p><b>B0_NoBudget_EOD_6pct (D-018):</b> Cuts carried losers &le; &minus;6.0% during 15:18–15:26 IST under a unified disk-persisted <b>2.0% daily equity cap / max 2 cuts/day</b> with L5 depth, spread &le;1%, and LC-lock guardrails. <b>Green BE Lock:</b> ₹75–₹300 (<b>0.29% CNC+DP floor</b>) + upward-only Dynamic Gain-Retention Ratchet (Kite GTT).</p></div>
       <div class="m-card"><h4>Legacy Unwind (EXP-028)</h4><p>${escHtml(luTxt)}. Ranked by Capital Liberation Efficiency (<code>valueFreed / realizedLoss</code>), strictly zero net principal loss, never touches active Hard-SL runners.</p></div>
     </div>
   </section>`;
@@ -12142,8 +12141,8 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       stopPct: 0,
       viable: true,
       targetPolicy: 'rs-hardsl175-runner-v1',
-      targetSource: 'Wide Runner: regime-scaled BE lock (₹75 Pure Bear → ₹300 Pure Bull, min 0.29% floor) + +0.25% step ratchet + 1.50% trail @ +2.00%.',
-      stopSource: 'Unconditional Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) on new buys; earlier carried holdings retain legacy protection.',
+      targetSource: 'Wide Runner: BE lock (₹75–₹300, min 0.29% floor) + upward-only step ratchet + trail.',
+      stopSource: 'B0_NoBudget_EOD_6pct (15:18–15:26 IST · 2% daily cap / max 2 cuts/day) + L5 guardrails.',
       rewardRisk: null
     };
   }
@@ -12155,8 +12154,8 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       stopPct: 0,
       viable: true,
       targetPolicy: 'rs-hardsl175-runner-v1',
-      targetSource: 'Regime Hard SL + Wide Runner: regime-scaled BE lock (₹75 Pure Bear → ₹300 Pure Bull, min 0.29% floor) + +0.25% step ratchet + 1.50% trail @ +2.00%.',
-      stopSource: 'Unconditional Regime Hard SL (UP -1.5% / CHOP -1.75% / DOWN -2.5%) on new buys; upward-only ratchet; earlier holdings retain legacy protection.',
+      targetSource: 'B0_NoBudget_EOD_6pct + Wide Runner: BE lock (₹75–₹300, min 0.29% floor) + upward-only ratchet.',
+      stopSource: 'B0_NoBudget_EOD_6pct (15:18–15:26 IST · 2% daily cap / max 2 cuts/day); upward-only ratchet on green winners.',
       rewardRisk: null
     };
   }
@@ -17475,7 +17474,7 @@ function renderRegimeTelemetryPanel(cols){
   const fbLbl=dec?.routingFallbackLevel?` · ${dec.routingFallbackLevel}`:'';
   const rtrBar=`<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 12px;margin:0 0 10px;background:rgba(16,185,129,${rtrOn?'.08':'.03'});border:1px solid ${rtrOn?'rgba(16,185,129,.35)':'var(--border)'};border-radius:8px;font-size:12px">`
     +`<div><b style="color:${rtrOn?'var(--green)':'var(--t2)'}">🤖 Comb3_Uniform 4-Dial Physics &amp; Legacy Router: ${rtrOn?'ACTIVE':'PAUSED'}</b>`
-    +(dec?` · Regime: <b>${escHtml(dec.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?`, P${Math.round(dec.breadthPercentile)}`:''}${dec.breadthP33!=null&&dec.breadthP67!=null?`, P33/P67 ${dec.breadthP33}/${dec.breadthP67}%`:''}${dec.breadthDelta15m!=null?`, Δ15m ${dec.breadthDelta15m>=0?'+':''}${dec.breadthDelta15m}%`:''})`:(dec.pctGapUp!=null?`Pre-open (${dec.pctGapUp}% gapping up · P33/P67 ${p33}/${p67}%)`:`Pre-open (awaiting 09:15 · P33/P67 ${p33}/${p67}%)`))}</b> · Active Call: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(Entry-Regime ${mcFmtPct(winScore,true)}/tr · ${winDays}d${escHtml(fbLbl)})</span>`:'')
+    +(dec?` · Physics: <b>${escHtml(dec.marketPhysics?.ready?`${dec.marketPhysics.mode||'NORMAL'} (${Math.round((dec.marketPhysics.exposureMultiplier??1)*100)}% EXP · 4D P${Math.round(dec.marketPhysics.pct4DialPct??0)} · ${dec.pctAboveOpen}% > open)`:(dec.ready?`4-Dial Comb3 (${dec.pctAboveOpen}% > open)`:'Pre-open (awaiting 09:15)'))}</b> · Legacy Compare #1: <b style="color:var(--green)">${escHtml(shortOf(dec.winner))}</b> <span class="mc-muted">(${mcFmtPct(winScore,true)}/tr · ${winDays}d${escHtml(fbLbl)})</span>`:'')
     +`</div>`
     +`<button class="btn" onclick="toggleAutoRegime()" style="padding:4px 10px;font-size:11px;font-weight:700;color:${rtrOn?'var(--amber)':'var(--green)'}">${rtrOn?'Pause Router':'Enable Router'}</button>`
     +`</div>`;
@@ -17580,7 +17579,7 @@ function renderModelComparison(){
   };
 
   // Top Router Decision Banner (plain-English "Why this model is LIVE right now")
-  const rgTitle=dec?.ready?`${dec.short} (${dec.pctAboveOpen}% > open${dec.breadthPercentile!=null?` · P${Math.round(dec.breadthPercentile)}`:''})`:'Pre-Open (awaiting 09:15)';
+  const rgTitle=dec?.marketPhysics?.ready?`${dec.marketPhysics.mode||'NORMAL'} · ${Math.round((dec.marketPhysics.exposureMultiplier??1)*100)}% EXP · 4D P${Math.round(dec.marketPhysics.pct4DialPct??0)}`:(dec?.ready?`4-Dial Comb3 (${dec.pctAboveOpen}% > open)`:'Pre-Open (awaiting 09:15)');
   const tercStr=(dec?.breadthP33!=null&&dec?.breadthP67!=null)?`P33=${dec.breadthP33}% / P67=${dec.breadthP67}%`:'';
   let whyStr='Awaiting live regime telemetry...';
   if(dec&&winnerId){

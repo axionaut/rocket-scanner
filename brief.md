@@ -1,10 +1,11 @@
-# Active Task: Deployed v2099 / Operational
+# Active Task: Deployed v2100 / Operational
 
-Rocket Scanner v2099 deployed at 2026-12-28 14:52 IST. System operational and in sync with origin/master.
+Rocket Scanner v2100 deployed at 2026-12-28 14:54 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2100:** Complete 7-box UI/API purge (49/49 Maya Parity) + 4-Dial Comb3 Active Exit Rule
 - **v2099:** UI Truth: Purge all remaining 7-box labels (Active Exit Rule + Dial Board + Modal) + trim /api/top10-predictions <=80KB
 - **v2098:** Company-wide 8/8 Consensus Audit — P0 exit/cap safety, <80ms event loop, 4-Dial Comb3 UI, shift-left QA gates
 - **v2097:** P0 Fix: Remove duplicate icTxt declaration in cockpit.js

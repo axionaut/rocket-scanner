@@ -21,16 +21,8 @@
   // -------------------------------------------------------------------------
   // 1. CORE DATA (live): 7 regimes, grid + arena models, stocks, filters. Arrays are mutated in place.
   // -------------------------------------------------------------------------
-  // DEV: REGIMES carry live breadth (null until the feed lands) instead of mock numbers.
-  const REGIMES = [
-    { id: 'PURE_BULL',       label: 'PURE BULL',       breadthPct: null, dot: 'bg-emerald-400', live: false },
-    { id: 'NEUTRAL_TO_BULL', label: 'NEUTRAL → BULL',  breadthPct: null, dot: 'bg-emerald-300', live: false },
-    { id: 'BULL_TO_NEUTRAL', label: 'BULL → NEUTRAL',  breadthPct: null, dot: 'bg-amber-300',   live: false },
-    { id: 'PURE_NEUTRAL',    label: 'PURE NEUTRAL',    breadthPct: null, dot: 'bg-slate-400',   live: false },
-    { id: 'BEAR_TO_NEUTRAL', label: 'BEAR → NEUTRAL',  breadthPct: null, dot: 'bg-amber-400',   live: false },
-    { id: 'NEUTRAL_TO_BEAR', label: 'NEUTRAL → BEAR',  breadthPct: null, dot: 'bg-orange-400',  live: false },
-    { id: 'PURE_BEAR',       label: 'PURE BEAR',       breadthPct: null, dot: 'bg-red-400',     live: false }
-  ];
+  // 4-Dial Comb3 continuous Market Physics replaces legacy 7-box regime labels.
+  const REGIMES = [];
   const ACTIVE_IDS = [];
   const SHADOW_IDS = [];
   const MODELS = {};
@@ -39,7 +31,7 @@
 
   const state = {
     activeTab: 'grid',
-    activeRegimeId: 'PURE_NEUTRAL',
+    activeRegimeId: 'COMB3_4DIAL',
     liveRegimeId: null,
     sortCol: 'COMBINED',
     sortDir: 'desc',
