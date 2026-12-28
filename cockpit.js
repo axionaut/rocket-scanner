@@ -1209,6 +1209,10 @@
 
   function renderAll() {
     // DEV: only the visible view is rendered (Founder rendered all four every time); Methodology/Performance do real work.
+    if ((state.stocks && state.stocks.length > 0) || Number(state.total) > 0) {
+      const nd = $('noDataBanner');
+      if (nd) nd.style.display = 'none';
+    }
     renderRegimeStrip();
     renderCounts();
     renderFeed();
