@@ -1,10 +1,11 @@
-# Active Task: Deployed v2088 / Operational
+# Active Task: Deployed v2089 / Operational
 
-Rocket Scanner v2088 deployed at 2026-12-28 11:21 IST. System operational and in sync with origin/master.
+Rocket Scanner v2089 deployed at 2026-12-28 11:35 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2089:** UI Polish: Show zero-anchored signed tanh % + raw M4 score in Rankings Grid
 - **v2088:** UI Parity: Display M4_DialWave1_All5 in Rankings grid & top card when executionMode=m4_dialwave1
 - **v2087:** D-022: Switch Live Auto-Buy to M4_DialWave1_All5_Comb3 (15:20-15:25 T-1 + Vera guardrails)
 - **v2086:** Fix MLoT truth bug: track true full-session post-sell High (remove asymmetric -0.25% freeze)

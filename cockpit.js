@@ -147,15 +147,21 @@
     const activeModels = getWeightedActiveModels();
     return STOCKS.map(st => {
       const trigSet = new Set(Array.isArray(st.triggeredModels) ? st.triggeredModels : []);
-      const votes = activeModels.map(m => ({
-        id: m.id,
-        name: m.name,
-        color: m.color,
-        weightPct: m.weightPct,
-        score: fin(st.scores && st.scores[m.id]) ? Math.round(st.scores[m.id]) : null, // signed zero-anchored tanh score (-100..+100)
-        raw: fin(st.rawScores && st.rawScores[m.id]) ? st.rawScores[m.id] : null,
-        triggered: trigSet.has(m.id)
-      }));
+      const votes = activeModels.map(m => {
+        const rawVal = fin(st.rawScores && st.rawScores[m.id]) ? st.rawScores[m.id] : (fin(st.scores && st.scores[m.id]) ? st.scores[m.id] : null);
+        const normSc = m.id === 'M4_DIALWAVE1_ALL5'
+          ? (rawVal != null ? Math.round(Math.tanh(rawVal / 6.0) * 1000) / 10 : null)
+          : (fin(st.scores && st.scores[m.id]) ? Math.round(st.scores[m.id]) : null);
+        return {
+          id: m.id,
+          name: m.name,
+          color: m.color,
+          weightPct: m.weightPct,
+          score: normSc, // signed zero-anchored tanh score (-100..+100)
+          raw: rawVal,
+          triggered: trigSet.has(m.id)
+        };
+      });
       const useClientComb = state.activeRegimeId && state.liveRegimeId && state.activeRegimeId !== state.liveRegimeId;
       const combinedScore = (!useClientComb && fin(st.combined)) ? st.combined : votes.reduce((s, v) => s + (v.score || 0) * (v.weightPct / 100), 0);
       const totalTicketRs = fin(st.ticketRs) ? Math.round(st.ticketRs) : (fin(st.qty) && fin(st.ltp) ? Math.round(st.qty * st.ltp) : null);
@@ -394,7 +400,9 @@
               const isNeg = sc != null && sc < 0;
               const barCls = sc == null ? 'bg-slate-700' : isNeg ? 'bg-red-500' : sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
               const txtCls = sc == null ? 'text-obs-t3' : isNeg ? 'text-red-400' : sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
-              const lbl = sc == null ? '—' : (sc > 0 ? '+' : '') + sc + '%';
+              const isM4 = v.id === 'M4_DIALWAVE1_ALL5';
+              const lbl = sc == null ? '—' : (sc > 0 ? '+' : '') + (isM4 ? sc.toFixed(1) : sc) + '%';
+              const subScoreHtml = (isM4 && v.raw != null) ? `<span class="ml-1 text-[10px] text-obs-t3">(${Number(v.raw).toFixed(2)})</span>` : '';
               const rawTxt = v.raw != null ? ` · Raw: ${v.raw > 0 ? '+' : ''}${v.raw}` : '';
               const trigPrefix = isTrig ? 'LIVE TRIGGER · ' : 'Preview only (not triggered / outside window) · ';
               const tip = `${trigPrefix}${v.name}: ${lbl}${rawTxt}`;
@@ -402,7 +410,7 @@
               const dot = isTrig ? `<span class="inline-block w-1.5 h-1.5 rounded-full ${isNeg ? 'bg-red-400' : 'bg-emerald-400'} mr-1 align-middle"></span>` : '';
               return `
                 <td class="px-2 py-2.5 text-right font-mono ${dimCls}" title="${tip.replace(/"/g, '&quot;')}">
-                  <div class="text-[12.5px] font-medium ${txtCls}">${dot}${lbl}</div>
+                  <div class="text-[12.5px] font-medium ${txtCls}">${dot}${lbl}${subScoreHtml}</div>
                   <div class="w-full h-1 bg-obs-bg rounded-full overflow-hidden mt-1">
                     <div class="h-full ${barCls} rounded-full" style="width:${sc == null ? 0 : Math.min(100, Math.abs(sc))}%"></div>
                   </div>
