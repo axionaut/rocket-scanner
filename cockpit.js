@@ -62,7 +62,7 @@
   function applyPayload(p, opts) {
     if (!p || typeof p !== 'object') return;
     const skipStocks = !!(opts && opts.skipStocks);
-    if (p.executionMode === 'm4_dialwave1' || p.executionMode === 'combined' || p.executionMode === 'single') { state.executionMode = p.executionMode; renderExecModeBar(); }
+    if (['blend50_m4_m6', 'm4_dialwave1', 'combined', 'single'].includes(p.executionMode)) { state.executionMode = p.executionMode; renderExecModeBar(); }
     if (p.marketPhysics && typeof p.marketPhysics === 'object') state.marketPhysics = p.marketPhysics;
     if (Array.isArray(p.regimes)) {
       for (const r of REGIMES) {
@@ -142,7 +142,7 @@
       const trigSet = new Set(Array.isArray(st.triggeredModels) ? st.triggeredModels : []);
       const votes = activeModels.map(m => {
         const rawVal = fin(st.rawScores && st.rawScores[m.id]) ? st.rawScores[m.id] : (fin(st.scores && st.scores[m.id]) ? st.scores[m.id] : null);
-        const normSc = m.id === 'M4_DIALWAVE1_ALL5'
+        const normSc = (m.id === 'M4_DIALWAVE1_ALL5' || m.id === 'BLEND50_M4_M6')
           ? (rawVal != null ? Math.round(Math.tanh(rawVal / 6.0) * 1000) / 10 : null)
           : (fin(st.scores && st.scores[m.id]) ? Math.round(st.scores[m.id]) : null);
         return {
@@ -231,7 +231,7 @@
     set('lblLeagueCount', String(nGrid + nShadow));
     set('lblGridCount', String(nGrid));
     set('lblShadowCount', String(nShadow));
-    set('lblActiveGrid', state.executionMode === 'm4_dialwave1' ? 'M4 DialWave1 (Live)' : `${nGrid} Models`);
+    set('lblActiveGrid', state.executionMode === 'blend50_m4_m6' ? 'Blend50 M4+M6 (Live)' : (state.executionMode === 'm4_dialwave1' ? 'M4 DialWave1 (Live)' : `${nGrid} Models`));
     try { state.filters = liveFilters(); } catch (_) { /* engine rules not loaded yet */ }
     set('navMethCount', String(state.filters.filter(f => f.enabled).length));
   }
@@ -360,12 +360,22 @@
             <td class="px-3 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522]">${slHtml}</td>
             <td class="px-3 py-2.5 text-right font-mono bg-[#0a0f18] group-hover:bg-[#0e1522]">${armHtml}</td>`;
       })();
+      const prevRkBadge = (() => {
+        const pr = row.prevRank, rd = row.rankDelta;
+        if (rd === 'NEW') return '<span class="ml-1.5 px-1 py-0.2 rounded text-[9px] font-mono bg-sky-500/20 text-sky-300 border border-sky-400/40" title="New Top Rank entry (unranked yesterday)">NEW</span>';
+        if (fin(pr) && fin(rd)) {
+          const dCls = rd > 0 ? 'text-emerald-400' : (rd < 0 ? 'text-red-400' : 'text-obs-t3');
+          const dTxt = rd > 0 ? `▲+${rd}` : (rd < 0 ? `▼${rd}` : '—');
+          return `<span class="ml-1.5 text-[9.5px] font-mono text-obs-t3" title="Yesterday's 15:25 IST rank: #${pr}">prev #${pr} <span class="${dCls}">${dTxt}</span></span>`;
+        }
+        return '';
+      })();
       return `
           <tr onclick="CK.openModal('${row.symbol}')" class="group bg-obs-card hover:bg-obs-hover transition cursor-pointer">
             <td class="px-3.5 py-2.5 sticky left-0 bg-obs-card group-hover:bg-obs-hover z-10 border-r border-obs-border/50">
-              <div class="flex items-center">
+              <div class="flex items-center flex-wrap">
                 <span class="font-mono font-bold text-obs-t1">${row.symbol}</span>
-                ${renderZTButtons(row.symbol)}${stBadge}
+                ${renderZTButtons(row.symbol)}${stBadge}${prevRkBadge}
               </div>
               <div class="text-[10px] text-obs-t3 truncate max-w-[190px]">${row.sector}</div>
             </td>
@@ -377,7 +387,7 @@
               const isNeg = sc != null && sc < 0;
               const barCls = sc == null ? 'bg-slate-700' : isNeg ? 'bg-red-500' : sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
               const txtCls = sc == null ? 'text-obs-t3' : isNeg ? 'text-red-400' : sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
-              const isM4 = v.id === 'M4_DIALWAVE1_ALL5';
+              const isM4 = v.id === 'M4_DIALWAVE1_ALL5' || v.id === 'BLEND50_M4_M6';
               const lbl = sc == null ? '—' : (sc > 0 ? '+' : '') + (isM4 ? sc.toFixed(1) : sc) + '%';
               const subScoreHtml = (isM4 && v.raw != null) ? `<span class="ml-1 text-[10px] text-obs-t3">(${Number(v.raw).toFixed(2)})</span>` : '';
               const rawTxt = v.raw != null ? ` · Raw: ${v.raw > 0 ? '+' : ''}${v.raw}` : '';
@@ -626,7 +636,7 @@
 
     const catOrder = ['ALL', 'Price/Vol', 'Volume', 'L5 Book', 'Sector', 'Fundamental', 'REG1 Surv', 'Deals/Band', 'Event', 'League'];
     const catCounts = { ALL: board.length };
-    const m4IsLive = (state.executionMode || 'm4_dialwave1') === 'm4_dialwave1';
+    const m4IsLive = ['blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend50_m4_m6');
     let learnedCnt = 0, observingCnt = 0, maxAbsW = 0.05;
     board.forEach(d => {
       catCounts[d.category] = (catCounts[d.category] || 0) + 1;
@@ -1395,12 +1405,12 @@
 
   function renderExecModeBar() {
     const bar = $('ckExecModeBar'); if (!bar) return;
-    const mode = state.executionMode || 'm4_dialwave1';
+    const mode = state.executionMode || 'blend50_m4_m6';
     const btn = (m, lbl) => `<button type="button" onclick="CK.setExecutionMode('${m}')" class="px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold transition-all ${mode === m ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300' : 'bg-obs-surface border-obs-border text-obs-t2 hover:text-obs-t1'}">${lbl}</button>`;
-    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">M4 DialWave1 buys Top-ranked 135-dial T-1 rockets at 15:20–15:25 IST (Comb3 + 2% ADV cap); Combined/Single revert to legacy modes.</span></div><div class="flex items-center gap-1.5">${btn('m4_dialwave1', 'M4 DialWave1 (Live)')}${btn('combined', 'Combined')}${btn('single', 'Single Model')}</div>`;
+    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">Blend50 M4+M6+PH22 buys Top-4 T-1 rockets at 15:20–15:25 IST (≤30% cap + 2% ADV + T18 trail); 1-click rollback to M4 DialWave1 / Combined / Single.</span></div><div class="flex items-center gap-1.5 flex-wrap">${btn('blend50_m4_m6', 'Blend50 M4+M6 (Live)')}${btn('m4_dialwave1', 'M4 DialWave1')}${btn('combined', 'Combined')}${btn('single', 'Single Model')}</div>`;
   }
   async function setExecutionMode(mode) {
-    if (mode !== 'm4_dialwave1' && mode !== 'combined' && mode !== 'single') return;
+    if (!['blend50_m4_m6', 'm4_dialwave1', 'combined', 'single'].includes(mode)) return;
     state.executionMode = mode; renderExecModeBar(); renderMethodology(); renderTop10();
     try {
       const r = await fetch(HELPER + '/api/execution-controls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ executionMode: mode }) });
@@ -1519,7 +1529,7 @@
     const wSrc = TOP10_DATA.weightSource || 'bootstrap_uniform';
     const uStats = TOP10_DATA.universeStats || {};
     const kpi = (lbl, val, sub, cls, titleTxt) => `<div ${titleTxt ? `title="${escTop(titleTxt)}"` : ''} class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5${titleTxt ? ' cursor-help' : ''}"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
-    const m4IsLive = (state.executionMode || 'm4_dialwave1') === 'm4_dialwave1';
+    const m4IsLive = ['blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend50_m4_m6');
     const se = TOP10_DATA.shadowEngine || null;
     const shScTop = (se && se.scorecard) || TOP10_DATA.shadowScorecard || {};
     // Strict M4 truth: NEVER fall back to legacy m121c scorecard when M4 DIALWAVE1 is live!
@@ -1564,20 +1574,32 @@
       const ic = (se && se.indexContext) || {};
       const fPct = v => fin(v) ? (v >= 0 ? '+' : '') + (Number(v) * 100).toFixed(2) + '%' : '—';
       const ctxLine = `LC ${fPct(ic.ctx_lc_rcc)} · SC ${fPct(ic.ctx_sc_rcc)} · VIX(SC) ${fin(ic.ctx_vix_sc) ? (ic.ctx_vix_sc * 100).toFixed(1) + '%' : '—'} · Br ${fin(ic.ctx_breadth) ? (ic.ctx_breadth * 100).toFixed(0) + '%' : '—'}`;
-      const m4LiveRows = (se && Array.isArray(se.top10) && se.top10.length)
-        ? se.top10.map(p => `<tr class="border-t border-obs-border/40 hover:bg-obs-hover transition text-xs">
+      const isBlendLive = (state.executionMode || 'blend50_m4_m6') === 'blend50_m4_m6';
+      const be = TOP10_DATA.blend50Engine || null;
+      const topList = (isBlendLive && be && Array.isArray(be.top10) && be.top10.length) ? be.top10 : (se && Array.isArray(se.top10) ? se.top10 : []);
+      const fmtDelta = p => {
+        if (p.rankDelta === 'NEW') return '<span class="px-1 py-0.5 rounded text-[9px] font-mono bg-sky-500/20 text-sky-300 border border-sky-400/40">NEW</span>';
+        if (fin(p.prevRank) && fin(p.rankDelta)) {
+          const cls = p.rankDelta > 0 ? 'text-emerald-400' : (p.rankDelta < 0 ? 'text-red-400' : 'text-obs-t3');
+          return `<span class="text-obs-t3">#${p.prevRank}</span> <span class="${cls}">${p.rankDelta > 0 ? '▲+' + p.rankDelta : (p.rankDelta < 0 ? '▼' + p.rankDelta : '—')}</span>`;
+        }
+        return '<span class="text-obs-t3">—</span>';
+      };
+      const m4LiveRows = topList.length
+        ? topList.map(p => `<tr class="border-t border-obs-border/40 hover:bg-obs-hover transition text-xs">
             <td class="px-3 py-2 font-mono font-bold text-obs-t2">#${p.rank}</td>
+            <td class="px-2 py-2 font-mono text-[10.5px] whitespace-nowrap">${fmtDelta(p)}</td>
             <td class="px-3 py-2"><div class="flex items-center"><span class="font-mono font-bold text-obs-t1">${escTop(p.sym)}</span>${renderZTButtons(p.sym)}</div><div class="text-[10px] text-obs-t3">${escTop(p.sector || '—')}</div></td>
             <td class="px-2.5 py-2 text-right font-mono text-obs-t1">${fin(p.liveLtp) ? '₹' + Number(p.liveLtp).toFixed(2) : '—'}</td>
             <td class="px-2.5 py-2 text-right font-mono ${(p.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(p.dayPct) ? (p.dayPct >= 0 ? '+' : '') + p.dayPct.toFixed(2) + '%' : '—'}</td>
             <td class="px-2.5 py-2 text-right font-mono text-emerald-400">${fin(p.pRocket5Pct) ? p.pRocket5Pct.toFixed(2) + '%' : '—'}</td>
             <td class="px-2.5 py-2 text-right font-mono ${p.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${fin(p.pBag5Pct) ? p.pBag5Pct.toFixed(2) + '%' : '—'}</td>
-            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-300">${fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—'}</td>
+            <td class="px-3 py-2 text-right font-mono font-bold text-emerald-300">${fin(p.blendScore) ? p.blendScore.toFixed(3) : (fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—')}</td>
           </tr>`).join('')
-        : '<tr><td colspan="7" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">Warming up M4 DialWave1 live Top-10…</td></tr>';
+        : '<tr><td colspan="8" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">Warming up live Top-10…</td></tr>';
       lEl.innerHTML = `<div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 flex-wrap">
-            <span class="text-sm font-bold text-obs-t1">🚀 1. Our Live Model — M4 DialWave1 Top-10</span>
+            <span class="text-sm font-bold text-obs-t1">🚀 1. Our Live Model — ${isBlendLive ? 'Blend50 M4+M6 + PH-022 Top-10' : 'M4 DialWave1 Top-10'}</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">${isFrozen ? 'FINAL FROZEN' : '● LIVE (15:20–15:25 T-1)'}</span>
             <button type="button" onclick="window.switchTab('meth')" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-obs-bg text-amber-300 border border-amber-400/40 hover:text-amber-200 cursor-pointer transition" title="Inspect all dials in Methodology tab">${liveM4Dials} LIVE_M4 Dials Active · 0 Hard Filters →</button>
           </div>
@@ -1585,7 +1607,7 @@
         </div>
         <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
           <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/50">
-            <th class="px-3 py-2">#</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">P(Rocket5)</th><th class="px-2.5 py-2 text-right">P(Bag5)</th><th class="px-3 py-2 text-right">M4 Skew</th>
+            <th class="px-3 py-2">#</th><th class="px-2 py-2">Prev / ΔRank</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">P(Rocket5)</th><th class="px-2.5 py-2 text-right">P(Bag5)</th><th class="px-3 py-2 text-right">${isBlendLive ? 'Blend50' : 'M4 Skew'}</th>
           </tr></thead><tbody>${m4LiveRows}</tbody></table></div>`;
 
       const m4BatchesHtml = batches.length

@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 14:54 IST'; // release build date (IST)
-const APP_VERSION=2100;
+const BUILD_TS='2026-12-28 15:33 IST'; // release build date (IST)
+const APP_VERSION=2101;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9551,10 +9551,11 @@ function renderStats(){
 
     // Card 2: Signals & Capital (1:1 parity with live M4 DialWave1, Combined Auto-Buy, or Single-Model plan)
     const ec = (typeof executionControls !== 'undefined' && executionControls) ? executionControls : null;
-    const execMode = ec?.executionMode || 'm4_dialwave1';
+    const execMode = ec?.executionMode || 'blend50_m4_m6';
+    const isBlendMode = execMode === 'blend50_m4_m6';
     const isM4Mode = execMode === 'm4_dialwave1';
     const isCombinedMode = execMode === 'combined';
-    const useCkExec = isM4Mode || isCombinedMode;
+    const useCkExec = isBlendMode || isM4Mode || isCombinedMode;
     const abDiag = (typeof AUTO_BUY_STATUS !== 'undefined' && AUTO_BUY_STATUS?.lastAutoBuyDiag) ? AUTO_BUY_STATUS.lastAutoBuyDiag : null;
     const boughtToday = (typeof AUTO_BUY_STATUS !== 'undefined' && Number(AUTO_BUY_STATUS?.countToday)) ? Number(AUTO_BUY_STATUS.countToday) : 0;
     const ckExec = (typeof window !== 'undefined' && window.__CK_EXEC) ? window.__CK_EXEC : null;
@@ -9575,7 +9576,7 @@ function renderStats(){
     const posMin = Number(ec?.minPositionRs) || 0, posMax = Number(ec?.maxPositionRs) || 0;
     const fmtK = v => v >= 1000 ? '₹' + (v % 1000 === 0 ? (v / 1000).toFixed(0) : (v / 1000).toFixed(1)) + 'K' : fmtINR(v);
     const posStr = posMax > 0 ? ` · Pos ${fmtK(posMin)}–${fmtK(posMax)}` : '';
-    const modeTag = isM4Mode ? 'M4 DialWave1' : (isCombinedMode ? 'Combined' : 'Single');
+    const modeTag = isBlendMode ? 'Blend50 M4+M6' : (isM4Mode ? 'M4 DialWave1' : (isCombinedMode ? 'Combined' : 'Single'));
     const ctrlLink = ` · <a href="javascript:void(0)" onclick="if(window.CK&&CK.openControls)CK.openControls()" style="color:var(--cyan);text-decoration:none;font-weight:600" title="Open Execution Controls &amp; Settings (Capital, Min/Max Position, Day % band, Loss Trim %)">⚙ Controls</a>`;
     cards.push(`<div class="st" title="Live ${modeTag} GO signals, funded order count, free Kite cash, active position size bounds (${posMax>0?fmtINR(posMin)+'–'+fmtINR(posMax):'auto'}), and currently held NSE positions.">
       <div class="st-l">Signals &amp; Cash · ${modeTag}</div>

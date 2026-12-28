@@ -1,10 +1,11 @@
-# Active Task: Deployed v2100 / Operational
+# Active Task: Deployed v2101 / Operational
 
-Rocket Scanner v2100 deployed at 2026-12-28 14:54 IST. System operational and in sync with origin/master.
+Rocket Scanner v2101 deployed at 2026-12-28 15:33 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2101:** D-027 Option B: Blend50_M4_M6_SmR40_Deliv + PH-022 live + 5 P0 bridge/cap/freeze fixes + Prev Rank UI badge
 - **v2100:** Complete 7-box UI/API purge (49/49 Maya Parity) + 4-Dial Comb3 Active Exit Rule
 - **v2099:** UI Truth: Purge all remaining 7-box labels (Active Exit Rule + Dial Board + Modal) + trim /api/top10-predictions <=80KB
 - **v2098:** Company-wide 8/8 Consensus Audit — P0 exit/cap safety, <80ms event loop, 4-Dial Comb3 UI, shift-left QA gates
