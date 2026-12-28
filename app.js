@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 13:57 IST'; // release build date (IST)
-const APP_VERSION=2098;
+const BUILD_TS='2026-12-28 14:52 IST'; // release build date (IST)
+const APP_VERSION=2099;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9537,15 +9537,14 @@ function renderStats(){
     const dispStr = mp?.ready && mpV.csDispPct!=null ? `Disp ${mpV.csDispPct}%` : '';
     const brOpenStr = dec?.ready && dec.pctAboveOpen!=null ? `Breadth ${dec.pctAboveOpen}% &gt; open` : (advPct!=null ? `${advPct}% &gt; prev close` : '');
     const tailStr = mp?.ready && mpV.tailAsymPct!=null ? `Tail Asym ${mpV.tailAsymPct>=0?'+':''}${mpV.tailAsymPct}%` : '';
-    const legacyNote = dec?.ready && decShort7 ? `<span style="opacity:.65">7-box: ${escHtml(decShort7)}</span>` : '';
     const mpTip = mp?.ready
       ? `Comb3_Uniform 4-Dial Market Physics (${mp.mode}, Exp Cap ${expPct}%): ` +
         `VIX=${mpV.vixClose??'—'} (${mpV.vixRetPct!=null?(mpV.vixRetPct>=0?'+':'')+mpV.vixRetPct+'%':'—'}, ${mpV.vixSource||'—'}), ` +
         `Disp=${mpV.csDispPct??'—'}% (P${mp.dispPctRank??'—'}), ` +
         `Breadth>Open=${dec?.pctAboveOpen??'—'}% / >PrevClose=${mpV.breadthCcPct??'—'}%, ` +
-        `TailAsym(P98-|P02|)=${mpV.tailAsymPct??'—'}%, 4-Dial Danger=P${mp.pct4DialPct??'—'} (Shield ≥P80, Relax: N→B & VIX≤0 & Disp≥P50 & <P70).`
+        `TailAsym(P98-|P02|)=${mpV.tailAsymPct??'—'}%, 4-Dial Danger=P${mp.pct4DialPct??'—'} (Shield ≥P80, Relax: VIX≤0 & Disp≥P50 & <P70).`
       : 'Live 4-Dial Market Physics & breadth.';
-    const regSub = [vixStr, dispStr, brOpenStr, tailStr, legacyNote, sessLbl].filter(Boolean).join(' · ');
+    const regSub = [vixStr, dispStr, brOpenStr, tailStr, sessLbl].filter(Boolean).join(' · ');
     cards.push(`<div class="st" title="${escHtml(mpTip)}">
       <div class="st-l">Market Physics (4-Dial)</div>
       <div class="st-v">${regVal}</div>
@@ -9584,17 +9583,17 @@ function renderStats(){
       <div class="st-v"><span style="color:${goClr}">${go} GO</span> <span style="font-size:13px;font-weight:600">· ${fundedTxt}</span></div>
       <div class="st-d">Free cash <b style="color:var(--t1)">${fmtINR(capital)}</b>${posStr}${heldCount>0?` · <span style="color:#f472b6">${heldCount} held</span>`:''}${ctrlLink}</div></div>`);
 
-    // Card 3: Active Exit Engine (v1963 Wave 1B continuous breadthPercentile SL + BE arming)
+    // Card 3: Active Exit Rule (B0_NoBudget_EOD_6pct + BE Ratchet + 4-Dial Comb3 Physics)
     const bpRaw = dec?.ready && dec?.breadthPercentile != null && Number.isFinite(Number(dec.breadthPercentile)) ? Math.max(0, Math.min(100, Number(dec.breadthPercentile))) : null;
-    const activeSlPct = bpRaw !== null ? (2.50 - 1.00 * (bpRaw / 100)).toFixed(2) : (baseRg==='UP' ? '1.50' : baseRg==='DOWN' ? '2.50' : '1.75');
     const activeBeRs = bpRaw !== null ? Math.round(75 + 225 * (bpRaw / 100)) : (baseRg==='UP' ? 300 : baseRg==='DOWN' ? 75 : 190);
-    const activeRegTag = dec?.ready ? `${dec.short}${bpRaw !== null ? ` P${Math.round(bpRaw)}` : ''}` : 'Default';
     const kMult = bpRaw !== null ? (0.75 - 0.30 * (bpRaw / 100)).toFixed(2) : (baseRg==='UP' ? '0.45' : baseRg==='DOWN' ? '0.75' : '0.60');
-    const mMult = bpRaw !== null ? (0.15 + 0.30 * (bpRaw / 100)).toFixed(2) : (baseRg==='UP' ? '0.45' : baseRg==='DOWN' ? '0.15' : '0.30');
-    cards.push(`<div class="st" title="Wave 1C Stock + Regime Dynamic SL (locked at entry, upward-only): SL = clamp(${kMult}×σ_stock, 0.28%, 4.50%) using prior-day Wilder ATR14/C; BE arming = clamp(${mMult}×σ_stock, 0.29%, 3.50%) + Dynamic Gain-Retention Ratchet (zero fixed % or rupee bounds).">
+    const mpExitLbl = mp?.ready ? `${mp.mode || 'NORMAL'}${mp.pct4DialPct != null ? ` (4D P${Math.round(mp.pct4DialPct)})` : ''}` : '4-Dial Comb3';
+    const eodCut = PROFIT_LOCK_STATUS?.eodLossCut || null;
+    const eodCapStr = eodCut?.dailyCapRs ? `₹${Math.round(eodCut.dailyCapRs).toLocaleString('en-IN')}` : '2% Cap';
+    cards.push(`<div class="st" title="Live Exit Policy: B0_NoBudget_EOD_6pct cuts carried losers <= -6.0% during 15:18–15:26 IST (unified 2.0% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails). Green winners arm at BE + ₹${activeBeRs} (0.29% floor) with upward-only Kite GTT ratchet.">
       <div class="st-l">Active Exit Rule</div>
-      <div class="st-v" style="color:var(--cyan)">SL ${kMult}×σ <span style="font-size:12px;color:var(--t2);font-weight:600">(${escHtml(activeRegTag)})</span></div>
-      <div class="st-d">BE @ ₹${activeBeRs} (0.29% floor) · Per-Stock ATR × Regime SL</div></div>`);
+      <div class="st-v" style="color:var(--cyan)">B0 EOD &minus;6% <span style="font-size:12px;color:var(--t2);font-weight:600">(15:18–15:26 · ${escHtml(eodCapStr)})</span></div>
+      <div class="st-d">BE @ ₹${activeBeRs} (0.29% floor) · 4-Dial ${escHtml(mpExitLbl)} · ATR SL ${kMult}×σ</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)
     const booked = PERF_LATEST_SUMMARY;

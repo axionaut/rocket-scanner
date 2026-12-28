@@ -663,7 +663,10 @@
     });
 
     const wSrc = (TOP10_DATA && TOP10_DATA.weightSource) || 'loading…';
-    const regId = (TOP10_DATA && TOP10_DATA.activeRegimeId) || state.activeRegimeId || '—';
+    const mpCur = state.marketPhysics || (typeof AUTO_REGIME_STATE !== 'undefined' && AUTO_REGIME_STATE?.lastDecision?.marketPhysics) || null;
+    const regId = mpCur?.ready
+      ? `${mpCur.mode || 'NORMAL'} (${Math.round((mpCur.exposureMultiplier ?? 1) * 100)}% EXP · 4D P${Math.round(mpCur.pct4DialPct ?? 0)})`
+      : '4-Dial Comb3';
     const uCount = (TOP10_DATA && TOP10_DATA.universeStats && TOP10_DATA.universeStats.count) || 0;
     const updatedIst = (TOP10_DATA && TOP10_DATA.liveUpdatedAtIst) || '';
     const hasTwoHead = board.some(d => d.rocketWeight != null || d.bagWeight != null);
@@ -723,7 +726,7 @@
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">0 Hard Filters</span>
               </h2>
               <p class="text-[11px] font-mono text-obs-t3 mt-0.5">
-                Regime: <span class="text-obs-t1">${escTop(regId)}</span> &middot;
+                Physics: <span class="text-obs-t1">${escTop(regId)}</span> &middot;
                 Weights: <span class="text-amber-300">${escTop(wSrc)}</span> &middot;
                 <span class="text-emerald-300">${learnedCnt} ${m4IsLive ? 'LIVE_M4 / LEARNED' : 'LEARNED'}</span> &middot;
                 <span class="text-sky-300" title="Collected raw signals with 0.000 weight — not currently feeding M4 live score">${observingCnt} OBSERVING (0 wt)</span>${updatedIst ? ` &middot; Updated ${escTop(updatedIst)}` : ''}
@@ -1074,7 +1077,7 @@
           <!-- BLOCK 3: Model Votes Mini-Bars -->
           <div>
             <div class="flex items-center justify-between mb-2">
-              <span class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${nModels}-Model Votes (${state.activeRegimeId})</span>
+              <span class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${nModels}-Model Votes (${state.marketPhysics?.ready ? `${state.marketPhysics.mode} ${Math.round((state.marketPhysics.exposureMultiplier ?? 1) * 100)}%` : '4-Dial Comb3'})</span>
               <span class="text-[10px] font-mono text-obs-t3">${firingCount}/${nModels} positive (&gt;0%)</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 bg-obs-bg border border-obs-border rounded-xl p-3.5">
@@ -1678,7 +1681,7 @@
           <span class="text-sm font-bold text-obs-t1">🎯 Multi-Signal Prediction Engine (Top-10 Desk)</span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${isFrozen ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'bg-sky-500/15 text-sky-300 border border-sky-400/40'}">${isFrozen ? 'FINAL FROZEN' : '● LIVE EVOLVING'}</span>
         </div>
-        <div class="text-[11px] font-mono text-obs-t3">Everything-Is-a-Dial (0 hard filters) · <button type="button" onclick="window.switchTab('meth')" class="text-amber-300 hover:text-amber-200 underline decoration-amber-400/50 underline-offset-2 cursor-pointer transition" title="Open Prediction Engine Dial Board in Methodology tab">${uStats.totalDialsTracked || uStats.signalFeaturesTotal || 26} dials → View Dial Board</button> · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Regime: <span class="text-obs-t1">${escTop(TOP10_DATA.activeRegimeId || '—')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
+        <div class="text-[11px] font-mono text-obs-t3">Everything-Is-a-Dial (0 hard filters) · <button type="button" onclick="window.switchTab('meth')" class="text-amber-300 hover:text-amber-200 underline decoration-amber-400/50 underline-offset-2 cursor-pointer transition" title="Open Prediction Engine Dial Board in Methodology tab">${uStats.totalDialsTracked || uStats.signalFeaturesTotal || 26} dials → View Dial Board</button> · Weights: <span class="text-amber-300">${escTop(wSrc)}</span> · Physics: <span class="text-obs-t1">${escTop(state.marketPhysics?.ready ? `${state.marketPhysics.mode} ${Math.round((state.marketPhysics.exposureMultiplier ?? 1) * 100)}%` : '4-Dial Comb3')}</span> · Updated: <span class="text-obs-t1">${escTop(TOP10_DATA.liveUpdatedAtIst || '—')}</span></div>
       </div>
       <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
         <thead><tr class="text-[10px] font-mono uppercase tracking-wider text-obs-t3 bg-obs-bg/50">
