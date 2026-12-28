@@ -1,10 +1,11 @@
-# Active Task: Deployed v2082 / Operational
+# Active Task: Deployed v2083 / Operational
 
-Rocket Scanner v2082 deployed at 2026-12-28 09:58 IST. System operational and in sync with origin/master.
+Rocket Scanner v2083 deployed at 2026-12-28 10:04 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2083:** Fix ws.onTicks event-loop saturation: throttle paper ticks 1.5s, negative-cache atrExitEvidence, drop per-tick UNIVERSE_MAP clones, 60s combined CUM
 - **v2082:** Expose >200ms slowOps profiler on /api/health + cache COCKPIT model report
 - **v2081:** A-123.3: Cache readBtstModel() off hot WebSocket ticks + hoist tickDayStr + rolling 60s eventLoop window
 - **v2080:** Eliminate live >5s event-loop freezes (async atomic writes, sliced step loop, 15ms-chunked prediction engine)
