@@ -1,10 +1,11 @@
-# Active Task: Deployed v2090 / Operational
+# Active Task: Deployed v2091 / Operational
 
-Rocket Scanner v2090 deployed at 2026-12-28 11:56 IST. System operational and in sync with origin/master.
+Rocket Scanner v2091 deployed at 2026-12-28 11:58 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2091:** D-024: Retire legacy Arena live loop + hide Arena nav tab + upgrade post-deploy-verify to m4_ui_live_parity
 - **v2090:** Cache /api/mlot + /api/mlot/history, re-render Performance tab MLoT table on load, throttle step to 30s
 - **v2089:** UI Polish: Show zero-anchored signed tanh % + raw M4 score in Rankings Grid
 - **v2088:** UI Parity: Display M4_DialWave1_All5 in Rankings grid & top card when executionMode=m4_dialwave1
