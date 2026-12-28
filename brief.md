@@ -1,10 +1,11 @@
-# Active Task: Deployed v2075 / Operational
+# Active Task: Deployed v2076 / Operational
 
-Rocket Scanner v2075 deployed at 2026-12-24 18:11 IST. System operational and in sync with origin/master.
+Rocket Scanner v2076 deployed at 2026-12-28 08:58 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2076:** P0 fix: score full ~2,580-stock A-Z NSE universe in Prediction Engine Table 1 & M4 Table 2 (prevent 601-stock partial startup slice)
 - **v2075:** D-018: M4 DialWave1 All5 shadow, B0_NoBudget_EOD_6pct with Rs3L guardrails, smooth 2-5% ADV sizing
 - **v2074:** Cache /api/model-comparison and avoid blocking step + repeated arena reports (A-120.3)
 - **v2073:** Comb3_Uniform live 4-Dial Market Physics regime (live Kite VIX) + Frozen Top-10 Table 1 & M4 Table 2 restart fix
