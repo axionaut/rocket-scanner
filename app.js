@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 10:09 IST'; // release build date (IST)
-const APP_VERSION=2085;
+const BUILD_TS='2026-12-28 10:22 IST'; // release build date (IST)
+const APP_VERSION=2086;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8900,7 +8900,7 @@ function mlotHistoryHtml(){
   const liveHoldMin=Number(PROFIT_LOCK_STATUS?.mlotHistory?.completedPeakDelayMin);
   const total=`<tr style="border-top:1px solid var(--border);font-weight:700">${td(`Total (${days.length} days)`,'var(--t2)','left')}${td(sum('fills'))}${td(sum('stocks'))}${td(rs(sum('totalRs')),'var(--red)')}${td(weightedMedianHtml,'var(--red)')}${td(rs(sum('savedRs')),'var(--green)')}${td(totSavedPct==null?'—':'Weighted '+pc(totSavedPct),'var(--green)')}${td(liveHoldMin>0?'Hold p75 +'+liveHoldMin+'m':(midDelay==null?'—':'Median '+mins(midDelay)))}</tr>`;
   return `<div style="margin-top:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden"><div style="padding:10px 16px 4px;font-size:12px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.1em">MLoT history <span style="font-weight:400;color:var(--t3);text-transform:none;letter-spacing:0">helper record, one row per session</span></div>
-    <div style="padding:0 16px 6px;color:var(--t3);font-size:12px">Left on table = rise above each sale price to its pre-reversal candle-body high max(O,C) before a -0.25% wick-low breach. Downside avoided = fall below each sale price to its later same-day wick low. Both tables use the same recorded fills and one-minute observations. BSE sales use NSE prices when BSE prices are unavailable (NSE proxy). Missing observations are excluded from amounts. Medians are per covered stock; live profit-hold timer uses completed-session pre-reversal p75.</div>
+    <div style="padding:0 16px 6px;color:var(--t3);font-size:12px">Left on table = rise above each sale price to its true full-session post-sell 1m high through 15:30 IST (symmetrical with Downside avoided = fall below each sale price to its full-session post-sell 1m low). Both tables use the same recorded fills and one-minute observations. BSE sales use NSE prices when BSE prices are unavailable (NSE proxy). Missing observations are excluded from amounts. Medians are per covered stock; live profit-hold timer uses completed-session p75 peak delay.</div>
     <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="font-size:12px;text-transform:uppercase;color:var(--t3)">${th('Day','left')}${th('Sales')}${th('Stocks')}${th('Left on table ₹')}${th('Median %')}${th('Downside avoided ₹')}${th('Avoided %')}${th('Median peak delay')}</tr></thead><tbody>${days.map(row).join('')}${total}</tbody></table></div></div>`;
 }
 // 19 Oct: the helper's reconciled weighted cost of lots held at today's open. Zerodha's holdings average is

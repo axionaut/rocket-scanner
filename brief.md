@@ -1,10 +1,11 @@
-# Active Task: Deployed v2085 / Operational
+# Active Task: Deployed v2086 / Operational
 
-Rocket Scanner v2085 deployed at 2026-12-28 10:09 IST. System operational and in sync with origin/master.
+Rocket Scanner v2086 deployed at 2026-12-28 10:22 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2086:** Fix MLoT truth bug: track true full-session post-sell High (remove asymmetric -0.25% freeze)
 - **v2085:** A-123.3: Move observePaperTick to 10ms-sliced drainer + async LIVE_MINUTES flush
 - **v2084:** Move observePaperTick out of ws.onTicks + async LIVE_MINUTES.flushAsync() (eliminate 481ms disk stall)
 - **v2083:** Fix ws.onTicks event-loop saturation: throttle paper ticks 1.5s, negative-cache atrExitEvidence, drop per-tick UNIVERSE_MAP clones, 60s combined CUM
