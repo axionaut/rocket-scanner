@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 11:06 IST'; // release build date (IST)
-const APP_VERSION=2087;
+const BUILD_TS='2026-12-28 11:21 IST'; // release build date (IST)
+const APP_VERSION=2088;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9548,21 +9548,24 @@ function renderStats(){
       <div class="st-v">${regVal}</div>
       <div class="st-d">${regSub}</div></div>`);
 
-    // Card 2: Signals & Capital (1:1 parity with live Combined Auto-Buy or Single-Model plan)
+    // Card 2: Signals & Capital (1:1 parity with live M4 DialWave1, Combined Auto-Buy, or Single-Model plan)
     const ec = (typeof executionControls !== 'undefined' && executionControls) ? executionControls : null;
-    const isCombinedMode = (ec?.executionMode || 'combined') === 'combined';
+    const execMode = ec?.executionMode || 'm4_dialwave1';
+    const isM4Mode = execMode === 'm4_dialwave1';
+    const isCombinedMode = execMode === 'combined';
+    const useCkExec = isM4Mode || isCombinedMode;
     const abDiag = (typeof AUTO_BUY_STATUS !== 'undefined' && AUTO_BUY_STATUS?.lastAutoBuyDiag) ? AUTO_BUY_STATUS.lastAutoBuyDiag : null;
     const boughtToday = (typeof AUTO_BUY_STATUS !== 'undefined' && Number(AUTO_BUY_STATUS?.countToday)) ? Number(AUTO_BUY_STATUS.countToday) : 0;
     const ckExec = (typeof window !== 'undefined' && window.__CK_EXEC) ? window.__CK_EXEC : null;
-    const go = (isCombinedMode && ckExec && ckExec.executableGoCount != null)
+    const go = (useCkExec && ckExec && ckExec.executableGoCount != null)
       ? Number(ckExec.executableGoCount)
       : ((isCombinedMode && abDiag && Array.isArray(abDiag.pool)) ? abDiag.pool.length : ALL.filter(isStockEligible).length);
-    const fundedCnt = (isCombinedMode && ckExec && ckExec.fundedCount != null)
+    const fundedCnt = (useCkExec && ckExec && ckExec.fundedCount != null)
       ? Number(ckExec.fundedCount)
-      : ((isCombinedMode && abDiag && Array.isArray(abDiag.funded)) ? abDiag.funded.length : plan.funded.size);
-    const fundedAmt = (isCombinedMode && ckExec && ckExec.fundedRs != null)
+      : ((useCkExec && abDiag && Array.isArray(abDiag.orders || abDiag.funded)) ? (abDiag.orders || abDiag.funded).length : plan.funded.size);
+    const fundedAmt = (useCkExec && ckExec && ckExec.fundedRs != null)
       ? Number(ckExec.fundedRs)
-      : ((isCombinedMode && abDiag && Array.isArray(abDiag.funded)) ? abDiag.funded.reduce((s, x) => s + (Number(x.budget) || 0), 0) : totalAlloc);
+      : ((useCkExec && abDiag && Array.isArray(abDiag.orders || abDiag.funded)) ? (abDiag.orders || abDiag.funded).reduce((s, x) => s + (Number(x.allocationBudget || x.budget) || 0), 0) : totalAlloc);
     const heldCount = typeof SUPPRESSED_HELD==='number' ? SUPPRESSED_HELD : (HOLDINGS?.length||0);
     const goClr = go>0 ? 'var(--green)' : 'var(--t1)';
     const fundedTxt = fundedCnt>0
@@ -9571,7 +9574,7 @@ function renderStats(){
     const posMin = Number(ec?.minPositionRs) || 0, posMax = Number(ec?.maxPositionRs) || 0;
     const fmtK = v => v >= 1000 ? '₹' + (v % 1000 === 0 ? (v / 1000).toFixed(0) : (v / 1000).toFixed(1)) + 'K' : fmtINR(v);
     const posStr = posMax > 0 ? ` · Pos ${fmtK(posMin)}–${fmtK(posMax)}` : '';
-    const modeTag = isCombinedMode ? 'Combined' : 'Single';
+    const modeTag = isM4Mode ? 'M4 DialWave1' : (isCombinedMode ? 'Combined' : 'Single');
     const ctrlLink = ` · <a href="javascript:void(0)" onclick="if(window.CK&&CK.openControls)CK.openControls()" style="color:var(--cyan);text-decoration:none;font-weight:600" title="Open Execution Controls &amp; Settings (Capital, Min/Max Position, Day % band, Loss Trim %)">⚙ Controls</a>`;
     cards.push(`<div class="st" title="Live ${modeTag} GO signals, funded order count, free Kite cash, active position size bounds (${posMax>0?fmtINR(posMin)+'–'+fmtINR(posMax):'auto'}), and currently held NSE positions.">
       <div class="st-l">Signals &amp; Cash · ${modeTag}</div>

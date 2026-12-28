@@ -24,9 +24,9 @@ Work as a business and technical partner. Keep releases fast, scoped, and verifi
   - `Velocity (₹/₹L/h) = (Realized last-25 closed trades in regime + Open MTM of positions entered in that regime, after fees & slippage) ÷ ((Live Equity / 100,000) × NSE Session Hours Held)`.
   - Top 8 inducted models by current-regime Capital Velocity earn `ACTIVE` slots feeding the Rankings grid and Combined Score; `#9+` stay in `BENCH` / `RETIRE` (continuously paper-trading).
   - Positive Active models split `+100%` weight; negative Active models carry negative veto weights without crushing positive winners. Zero positive models → Combined `<= 0%` → Auto-Buy sits in cash.
-- **Live Execution (`executionMode: 'combined' | 'single'`, default `'combined'`):**
-  - Live Kite Auto-Buy executes positive Combined-Score stocks clearing exact Zerodha delivery round-trip cost drag (`dev/combined-exec.cjs`), logging pro-rata `contributors[{model, share}]` to `Scanner Uploads/combined_buy_audit.jsonl`.
-  - No Grid model is switched into a `LIVE` mirror segment in `'combined'` mode.
+- **Live Execution (`executionMode: 'm4_dialwave1' | 'combined' | 'single'`, default `'m4_dialwave1'` — `D-022`, shipped in `v2087`, 1-click reversible to `'combined'`/`'single'`):**
+  - Default `'m4_dialwave1'` routes Live Kite Auto-Buy strictly through `M4_DialWave1_All5_Comb3` inside the `15:20–15:25 IST` T-1 entry window (`ev > 0`, `Comb3_Uniform` 4-dial regime exposure throttle, max 8 slots / `<= 20%` per stock, smooth `2%` ADV capacity cap, fresh L5 ask depth/spread/not-UC-locked marketable limit orders, `D-001` ban, and existing `B0_NoBudget_EOD_6pct` + Kite GTT exit protection).
+  - Fallback `'combined'` executes positive Combined-Score stocks clearing exact Zerodha delivery round-trip cost drag (`dev/combined-exec.cjs`), logging pro-rata `contributors[{model, share}]` to `Scanner Uploads/combined_buy_audit.jsonl`. No Grid model is switched into a `LIVE` mirror segment in `'m4_dialwave1'` or `'combined'` mode.
 
 ## 2. Active Live Trading, Risk & Data Rules (Replaceable Only by Proven Higher-Profit Causal Evidence — `D-017`)
 

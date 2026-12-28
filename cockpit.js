@@ -248,7 +248,7 @@
     set('lblLeagueCount', String(nGrid + nShadow));
     set('lblGridCount', String(nGrid));
     set('lblShadowCount', String(nShadow));
-    set('lblActiveGrid', `${nGrid} Models`);
+    set('lblActiveGrid', state.executionMode === 'm4_dialwave1' ? 'M4 DialWave1 (Live)' : `${nGrid} Models`);
     try { state.filters = liveFilters(); } catch (_) { /* engine rules not loaded yet */ }
     set('navMethCount', String(state.filters.filter(f => f.enabled).length));
   }
@@ -351,7 +351,7 @@
           : row.buyStatus === 'GO' ? (row.buyReason || 'Executable GO')
             : row.buyStatus === 'HELD' ? (row.buyReason || 'Held position')
               : row.buyStatus === 'SKIP' ? (row.buyReason || 'Skipped')
-                : 'Preview (outside window)';
+                : (row.buyReason || 'Preview (outside window)');
         const stClr = row.buyStatus === 'BUY' ? 'text-emerald-300'
           : row.buyStatus === 'GO' ? 'text-sky-300'
             : row.buyStatus === 'HELD' ? 'text-fuchsia-300'
