@@ -70,7 +70,7 @@
   function applyPayload(p, opts) {
     if (!p || typeof p !== 'object') return;
     const skipStocks = !!(opts && opts.skipStocks);
-    if (p.executionMode === 'combined' || p.executionMode === 'single') { state.executionMode = p.executionMode; renderExecModeBar(); }
+    if (p.executionMode === 'm4_dialwave1' || p.executionMode === 'combined' || p.executionMode === 'single') { state.executionMode = p.executionMode; renderExecModeBar(); }
     if (Array.isArray(p.regimes)) {
       for (const r of REGIMES) {
         const src = p.regimes.find(x => x && x.id === r.id);
@@ -1413,12 +1413,12 @@
 
   function renderExecModeBar() {
     const bar = $('ckExecModeBar'); if (!bar) return;
-    const mode = state.executionMode || 'combined';
+    const mode = state.executionMode || 'm4_dialwave1';
     const btn = (m, lbl) => `<button type="button" onclick="CK.setExecutionMode('${m}')" class="px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold transition-all ${mode === m ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300' : 'bg-obs-surface border-obs-border text-obs-t2 hover:text-obs-t1'}">${lbl}</button>`;
-    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">Combined buys top positive combined-score stocks clearing round-trip cost drag (pro-rata attribution); Single reverts to one active model.</span></div><div class="flex items-center gap-1.5">${btn('combined', 'Combined (Live)')}${btn('single', 'Single Model')}</div>`;
+    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">M4 DialWave1 buys Top-ranked 135-dial T-1 rockets at 15:20–15:25 IST (Comb3 + 2% ADV cap); Combined/Single revert to legacy modes.</span></div><div class="flex items-center gap-1.5">${btn('m4_dialwave1', 'M4 DialWave1 (Live)')}${btn('combined', 'Combined')}${btn('single', 'Single Model')}</div>`;
   }
   async function setExecutionMode(mode) {
-    if (mode !== 'combined' && mode !== 'single') return;
+    if (mode !== 'm4_dialwave1' && mode !== 'combined' && mode !== 'single') return;
     state.executionMode = mode; renderExecModeBar();
     try {
       const r = await fetch(HELPER + '/api/execution-controls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ executionMode: mode }) });

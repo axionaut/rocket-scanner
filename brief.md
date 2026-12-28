@@ -1,10 +1,11 @@
-# Active Task: Deployed v2086 / Operational
+# Active Task: Deployed v2087 / Operational
 
-Rocket Scanner v2086 deployed at 2026-12-28 10:22 IST. System operational and in sync with origin/master.
+Rocket Scanner v2087 deployed at 2026-12-28 11:06 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2087:** D-022: Switch Live Auto-Buy to M4_DialWave1_All5_Comb3 (15:20-15:25 T-1 + Vera guardrails)
 - **v2086:** Fix MLoT truth bug: track true full-session post-sell High (remove asymmetric -0.25% freeze)
 - **v2085:** A-123.3: Move observePaperTick to 10ms-sliced drainer + async LIVE_MINUTES flush
 - **v2084:** Move observePaperTick out of ws.onTicks + async LIVE_MINUTES.flushAsync() (eliminate 481ms disk stall)
