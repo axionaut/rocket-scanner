@@ -55,6 +55,7 @@
     drag: null,             // { view: 'pond'|'swarm', x0, y0, x1, y1, moved: false }
     suppressClickUntil: 0,
     // Full-universe model-free Swarm state (~2,500 stocks, zero artificial gravity)
+    swarmAxisMode: 'flow',  // 'flow' (Institutional Flow: vs VWAP% x 5m ₹Flow Impulse) | 'daycir' (Day% x CIR)
     swarmColorBy: 'day',    // 'day' | 'sector'
     swarmScope: 'all',      // 'all' | 'tradeable'
     swarmDots: [],          // array of dot objects
@@ -435,7 +436,10 @@
         </div>
         <div id="swarmControlBar" class="hidden flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
           <span class="text-obs-t3 mr-1"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> live NSE stocks · 100% Model-Free</span>
-          <span class="text-obs-t3">Scope:</span>
+          <span class="text-obs-t3">Axes:</span>
+          <button type="button" data-swarm-ax="flow" onclick="window.RSPond.setSwarmAxis('flow')" class="swarm-ax-btn px-2 py-0.5 rounded-md border cursor-pointer">Institutional Flow</button>
+          <button type="button" data-swarm-ax="daycir" onclick="window.RSPond.setSwarmAxis('daycir')" class="swarm-ax-btn px-2 py-0.5 rounded-md border cursor-pointer">Day% × Range</button>
+          <span class="text-obs-t3 ml-1">Scope:</span>
           <button type="button" data-swarm-scp="tradeable" onclick="window.RSPond.setSwarmScope('tradeable')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">Tradeable</button>
           <button type="button" data-swarm-scp="all" onclick="window.RSPond.setSwarmScope('all')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">All</button>
           <span class="text-obs-t3 ml-1">Color:</span>
@@ -494,7 +498,7 @@
             <span class="inline-flex items-center gap-1.5"><span class="text-cyan-300">━━●</span>Fast Velocity Comet Tail</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</span>
           </div>
-          <div>X = Live Day % · Y = Day Range (CIR) · Dot size = log(Turnover ₹Cr) · Zero Artificial Gravity</div>
+          <div id="swarmAxisCaption">X = Price vs VWAP % · Y = Live 5m ₹Flow Impulse · Bright ring = CIR ≥ 80% · Tails = Liquid ≥₹50L/5m Surge</div>
         </div>
       </div>
 
@@ -1546,6 +1550,17 @@
       btn.className = 'swarm-clr-btn px-2.5 py-0.5 rounded-md border cursor-pointer transition-all ' +
         (on ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
     });
+    document.querySelectorAll('.swarm-ax-btn').forEach(btn => {
+      const on = btn.getAttribute('data-swarm-ax') === st.swarmAxisMode;
+      btn.className = 'swarm-ax-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
+        (on ? 'bg-violet-500/20 border-violet-400/60 text-violet-200 font-semibold' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
+    });
+    const cap = $('swarmAxisCaption');
+    if (cap) {
+      cap.textContent = st.swarmAxisMode === 'flow'
+        ? 'X = Price vs VWAP % · Y = Live 5m ₹Flow Impulse · Bright ring = CIR ≥ 80% · Tails = Liquid ≥₹50L/5m Surge'
+        : 'X = Live Day % · Y = Day Range (CIR) · Dot size = log(Turnover ₹Cr) · Zero Artificial Gravity';
+    }
     document.querySelectorAll('.swarm-scp-btn').forEach(btn => {
       const on = btn.getAttribute('data-swarm-scp') === st.swarmScope;
       btn.className = 'swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
@@ -1587,8 +1602,10 @@
       (on ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 font-semibold' : 'border-transparent hover:border-obs-borderHi text-obs-t3');
     if (st.swarmColorBy === 'day') {
       const f = st.swarmLegendFilter;
+      const execMode = (window.COCKPIT_DATA && window.COCKPIT_DATA.executionMode) || 'blend4_m4_m6_m7_m9';
+      const top20Lbl = execMode === 'blend4_m4_m6_m7_m9' ? 'Blend4 Top-20' : (execMode === 'blend3_m4_m6_m7' ? 'Blend3 Top-20' : 'Model Top-20');
       leg.innerHTML = `
-        <button type="button" onclick="window.RSPond.toggleSwarmLegend('b3top20')" class="${btnCls(f === 'b3top20')}"><span class="text-emerald-300 font-bold">◈</span>Blend3 Top-20 (${st.b3Top20.size || 20})</button>
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('b3top20')" class="${btnCls(f === 'b3top20')}"><span class="text-emerald-300 font-bold">◈</span>${top20Lbl} (${st.b3Top20.size || 20})</button>
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('up')" class="${btnCls(f === 'up')}"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</button>
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('down')" class="${btnCls(f === 'down')}"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</button>
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('fast')" class="${btnCls(f === 'fast')}"><span class="text-cyan-300">━━●</span>Fast Velocity</button>
@@ -1616,6 +1633,24 @@
     if (isImmersive()) requestAnimationFrame(resizeSwarmCanvas);
   }
 
+  function computeSwarmDotTarget(d, padX, padY, innerW, innerH) {
+    if (st.swarmAxisMode === 'flow') {
+      const vp = Number.isFinite(d.vwapPct) ? d.vwapPct : (Number.isFinite(d.dayPct) ? d.dayPct : 0);
+      const clampedX = Math.max(-6, Math.min(6, vp));
+      const nx = (clampedX + 6) / 12;
+      const fy = Number.isFinite(d.flowImpY) ? Math.max(0, Math.min(1, d.flowImpY)) : 0;
+      const ny = 1 - fy;
+      d.tx = padX + nx * innerW + d.jx * 4;
+      d.ty = padY + ny * innerH + d.jy * 4;
+    } else {
+      const clampedDay = Math.max(-10, Math.min(10, Number.isFinite(d.dayPct) ? d.dayPct : 0));
+      const nx = (clampedDay + 10) / 20;
+      const ny = 1 - Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
+      d.tx = padX + nx * innerW + d.jx * 6;
+      d.ty = padY + ny * innerH + d.jy * 6;
+    }
+  }
+
   function recomputeSwarmTargets() {
     const w = st.swarmCanvasW || 960;
     const h = st.swarmCanvasH || 580;
@@ -1623,15 +1658,8 @@
     const innerW = w - padX * 2;
     const innerH = h - padY * 2;
 
-    // 100% Pure Data-Driven Positioning (ZERO artificial gravity):
-    // X = Live Day % (-10..+10), Y = CIR (Position in Day Range 0..1, near-highs float to top)
     for (let i = 0; i < st.swarmDots.length; i++) {
-      const d = st.swarmDots[i];
-      const clampedDay = Math.max(-10, Math.min(10, d.dayPct));
-      const nx = (clampedDay + 10) / 20;
-      const ny = 1 - Math.max(0, Math.min(1, d.cir));
-      d.tx = padX + nx * innerW + d.jx * 6;
-      d.ty = padY + ny * innerH + d.jy * 6;
+      computeSwarmDotTarget(st.swarmDots[i], padX, padY, innerW, innerH);
     }
   }
 
@@ -1751,6 +1779,9 @@
     for (let i = 0; i < j.rows.length; i++) {
       const row = j.rows[i];
       const idx = row[0], secIdx = row[1], ltp = row[2], dayPct = row[3], cir = row[4], turnCr = row[5], vel = row[6], trd = row[7] ? 1 : 0;
+      const vwapPct = Number.isFinite(row[10]) ? row[10] : dayPct;
+      const flowImpY = Number.isFinite(row[11]) ? row[11] : 0;
+      const cometHot = row[12] ? 1 : 0;
       const sym = j.syms[idx];
       if (!sym) continue;
       let d = st.swarmBySym.get(sym);
@@ -1760,6 +1791,7 @@
         const hb = hashAngle(sym + '_j');
         d = {
           idx, sym, secIdx, ltp, prevLtp: ltp, dayPct, cir, turnCr, velPct: vel, burstPct: 0, tradeable: !!trd,
+          vwapPct, flowImpY, cometHot,
           r: rad, held: heldSet.has(sym),
           x: w * 0.5 + Math.cos(ha) * 140,
           y: h * 0.5 + Math.sin(ha) * 140,
@@ -1776,6 +1808,7 @@
       } else {
         d.idx = idx; d.secIdx = secIdx; d.ltp = ltp; d.dayPct = dayPct; d.cir = cir;
         d.turnCr = turnCr; d.velPct = vel; d.tradeable = !!trd; d.r = rad; d.held = heldSet.has(sym);
+        d.vwapPct = vwapPct; d.flowImpY = flowImpY; d.cometHot = cometHot;
       }
       st.swarmByIdx[idx] = d;
       nextDots.push(d);
@@ -1813,10 +1846,11 @@
         d.cir = row[3];
         d.turnCr = row[4];
         d.velPct = row[5];
+        if (Number.isFinite(row[6])) d.vwapPct = row[6];
+        if (Number.isFinite(row[7])) d.flowImpY = row[7];
+        if (row.length > 8) d.cometHot = row[8] ? 1 : 0;
         d.r = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, d.turnCr)) * 2.1);
-        const clampedDay = Math.max(-10, Math.min(10, d.dayPct));
-        d.tx = padX + ((clampedDay + 10) / 20) * innerW + d.jx * 6;
-        d.ty = padY + (1 - Math.max(0, Math.min(1, d.cir))) * innerH + d.jy * 6;
+        computeSwarmDotTarget(d, padX, padY, innerW, innerH);
       }
     }
     if (Array.isArray(j.comets) && j.comets.length) {
@@ -1890,6 +1924,9 @@
       for (let i = 0; i < j.rows.length; i++) {
         const row = j.rows[i];
         const sym = row[0], secIdx = row[1], ltp = row[2], dayPct = row[3], cir = row[4], turnCr = row[5], vel5 = row[6], trd = row[7] ? 1 : 0;
+        const vwapPct = Number.isFinite(row[8]) ? row[8] : dayPct;
+        const flowImpY = Number.isFinite(row[9]) ? row[9] : 0;
+        const cometHot = row[10] ? 1 : 0;
         let d = st.swarmBySym.get(sym);
         const rad = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, turnCr)) * 2.1);
         if (!d) {
@@ -1897,6 +1934,7 @@
           const hb = hashAngle(sym + '_j');
           d = {
             sym, secIdx, ltp, prevLtp: ltp, dayPct, cir, turnCr, velPct: vel5, burstPct: 0, tradeable: !!trd,
+            vwapPct, flowImpY, cometHot,
             r: rad, held: heldSet.has(sym),
             x: w * 0.5 + Math.cos(ha) * 140,
             y: h * 0.5 + Math.sin(ha) * 140,
@@ -1921,6 +1959,9 @@
           d.burstPct = burst;
           d.velPct = Math.abs(burst) >= 0.15 ? (vel5 + burst * 2) : vel5;
           d.tradeable = !!trd;
+          d.vwapPct = vwapPct;
+          d.flowImpY = flowImpY;
+          d.cometHot = cometHot;
           d.r = rad;
           d.held = heldSet.has(sym);
         }
@@ -2069,53 +2110,72 @@
       const innerW = w - padX * 2, innerH = h - padY * 2;
       const worldXToScreen = wx => (wx - cam.ox) * cam.z;
       const worldYToScreen = wy => (wy - cam.oy) * cam.z;
-      const pctToScreenX = pct => worldXToScreen(padX + ((pct + 10) / 20) * innerW);
-      const cirToScreenY = cir => worldYToScreen(padY + (1 - cir) * innerH);
+      const xMaxAbs = st.swarmAxisMode === 'flow' ? 6 : 10;
+      const pctToScreenX = pct => worldXToScreen(padX + ((pct + xMaxAbs) / (xMaxAbs * 2)) * innerW);
+      const yNormToScreenY = yn => worldYToScreen(padY + (1 - yn) * innerH);
 
-      // Compute visible Day% range for dynamic ticks
-      const visDayMin = (((cam.ox - padX) / innerW) * 20) - 10;
-      const visDayMax = ((((cam.ox + w / cam.z) - padX) / innerW) * 20) - 10;
-      const spanDay = Math.max(0.5, visDayMax - visDayMin);
-      const tickStep = spanDay <= 2 ? 0.5 : spanDay <= 6 ? 1 : spanDay <= 12 ? 2 : 5;
-      const firstTick = Math.ceil(visDayMin / tickStep) * tickStep;
+      // Compute visible X range for dynamic ticks
+      const visMin = (((cam.ox - padX) / innerW) * (xMaxAbs * 2)) - xMaxAbs;
+      const visMax = ((((cam.ox + w / cam.z) - padX) / innerW) * (xMaxAbs * 2)) - xMaxAbs;
+      const spanX = Math.max(0.5, visMax - visMin);
+      const tickStep = spanX <= 2 ? 0.5 : spanX <= 6 ? 1 : spanX <= 12 ? 2 : 5;
+      const firstTick = Math.ceil(visMin / tickStep) * tickStep;
 
       ctx.strokeStyle = 'rgba(100,116,139,0.16)';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 5]);
       ctx.font = '600 10px "DM Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
-      for (let pct = firstTick; pct <= visDayMax + 0.001; pct += tickStep) {
+      for (let pct = firstTick; pct <= visMax + 0.001; pct += tickStep) {
         const sx = pctToScreenX(pct);
         if (sx < 18 || sx > w - 18) continue;
         ctx.strokeStyle = Math.abs(pct) < 0.01 ? 'rgba(148,163,184,0.32)' : 'rgba(100,116,139,0.15)';
         ctx.beginPath(); ctx.moveTo(sx, 22); ctx.lineTo(sx, h - 22); ctx.stroke();
         ctx.fillStyle = Math.abs(pct) < 0.01 ? 'rgba(203,213,225,0.68)' : 'rgba(148,163,184,0.48)';
-        const lbl = Math.abs(pct) < 0.01 ? '0%' : (pct > 0 ? '+' : '') + (tickStep < 1 ? pct.toFixed(1) : Math.round(pct)) + '%';
+        const lbl = Math.abs(pct) < 0.01
+          ? (st.swarmAxisMode === 'flow' ? 'VWAP' : '0%')
+          : (pct > 0 ? '+' : '') + (tickStep < 1 ? pct.toFixed(1) : Math.round(pct)) + '%';
         ctx.fillText(lbl, sx, h - 7);
       }
-      // Horizontal CIR lines (25%, 50%, 75%)
+      // Horizontal Y lines
       ctx.textAlign = 'left';
-      for (const cir of [0.25, 0.5, 0.75]) {
-        const sy = cirToScreenY(cir);
+      const yGuides = st.swarmAxisMode === 'flow'
+        ? [[0.20, '₹10L'], [0.40, '₹50L'], [0.65, '₹2Cr'], [0.85, '₹5Cr+']]
+        : [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']];
+      for (const [yn, ylbl] of yGuides) {
+        const sy = yNormToScreenY(yn);
         if (sy < 22 || sy > h - 22) continue;
-        ctx.strokeStyle = cir === 0.5 ? 'rgba(148,163,184,0.22)' : 'rgba(100,116,139,0.12)';
+        ctx.strokeStyle = yn === 0.40 || yn === 0.50 ? 'rgba(148,163,184,0.22)' : 'rgba(100,116,139,0.12)';
         ctx.beginPath(); ctx.moveTo(28, sy); ctx.lineTo(w - 12, sy); ctx.stroke();
         ctx.fillStyle = 'rgba(148,163,184,0.42)';
-        ctx.fillText(Math.round(cir * 100) + '%', 6, sy + 3);
+        ctx.fillText(ylbl, 6, sy + 3);
       }
       ctx.setLineDash([]);
 
       if (cam.z < 1.25) {
-        ctx.fillStyle = 'rgba(52,211,153,0.45)';
-        ctx.textAlign = 'right';
-        ctx.fillText('BREAKOUT RUNNERS (GREEN · NEAR DAY HIGH) ↗', w - padX, 16);
-        ctx.fillStyle = 'rgba(251,191,36,0.38)';
-        ctx.fillText('FADING SPIKES ↘', w - padX, h - 24);
-        ctx.textAlign = 'left';
-        ctx.fillStyle = 'rgba(56,189,248,0.42)';
-        ctx.fillText('↖ REBOUNDING DIPS', padX, 16);
-        ctx.fillStyle = 'rgba(248,113,113,0.45)';
-        ctx.fillText('↙ SELLOFF / CAPITULATION', padX, h - 24);
+        if (st.swarmAxisMode === 'flow') {
+          ctx.fillStyle = 'rgba(52,211,153,0.48)';
+          ctx.textAlign = 'right';
+          ctx.fillText('INSTITUTIONAL BREAKOUT (>VWAP · HEAVY 5m ₹FLOW) ↗', w - padX, 16);
+          ctx.fillStyle = 'rgba(148,163,184,0.38)';
+          ctx.fillText('THIN RETAIL NOISE FLOOR (LOW ₹FLOW)', w - padX, h - 24);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = 'rgba(248,113,113,0.48)';
+          ctx.fillText('↖ INSTITUTIONAL DISTRIBUTION (<VWAP · HEAVY ₹FLOW)', padX, 16);
+          ctx.fillStyle = 'rgba(148,163,184,0.38)';
+          ctx.fillText('↙ QUIET PULLBACK / THIN FLOOR', padX, h - 24);
+        } else {
+          ctx.fillStyle = 'rgba(52,211,153,0.45)';
+          ctx.textAlign = 'right';
+          ctx.fillText('BREAKOUT RUNNERS (GREEN · NEAR DAY HIGH) ↗', w - padX, 16);
+          ctx.fillStyle = 'rgba(251,191,36,0.38)';
+          ctx.fillText('FADING SPIKES ↘', w - padX, h - 24);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = 'rgba(56,189,248,0.42)';
+          ctx.fillText('↖ REBOUNDING DIPS', padX, 16);
+          ctx.fillStyle = 'rgba(248,113,113,0.45)';
+          ctx.fillText('↙ SELLOFF / CAPITULATION', padX, h - 24);
+        }
       }
     }
 
@@ -2174,17 +2234,20 @@
         ctx.stroke();
       }
 
-      // Smooth velocity comet tail for fast movers
+      // Smooth velocity comet tail ONLY on genuine liquid surges in Institutional Flow mode (no fake thin-stock zig-zags!)
       const dx = (d.x - d.px) * cam.z, dy = (d.y - d.py) * cam.z;
       const stepDist = Math.hypot(dx, dy);
-      if (match && (speed >= 0.7 || stepDist >= 0.6)) {
+      const showTail = st.swarmAxisMode === 'flow'
+        ? Boolean(d.cometHot === 1)
+        : Boolean(d.turnCr >= 2.0 && (speed >= 0.7 || stepDist >= 0.6));
+      if (match && showTail) {
         const tailScale = Math.min(28, 6 + speed * 5 + stepDist * 4.5);
         const dirX = stepDist > 0.15 ? (dx / stepDist) : (d.velPct >= 0 ? 0.85 : -0.85);
         const dirY = stepDist > 0.15 ? (dy / stepDist) : (d.velPct >= 0 ? -0.52 : 0.52);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(sx - dirX * tailScale, sy - dirY * tailScale);
-        ctx.strokeStyle = d.dayPct >= 0 ? `rgba(34,211,238,${0.55 * alpha})` : `rgba(248,113,113,${0.55 * alpha})`;
+        ctx.strokeStyle = d.dayPct >= 0 ? `rgba(34,211,238,${0.62 * alpha})` : `rgba(248,113,113,${0.62 * alpha})`;
         ctx.lineWidth = Math.max(1.2, sr * 0.42);
         ctx.stroke();
       }
@@ -2210,6 +2273,15 @@
       ctx.fillStyle = fill;
       ctx.fill();
       ctx.globalAlpha = 1;
+
+      // In Institutional Flow mode, demote CIR >= 0.80 to a crisp subtle bright glow ring (never Y-axis!)
+      if (st.swarmAxisMode === 'flow' && d.cir >= 0.80 && d.dayPct > 0 && d.flowImpY >= 0.20) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr + 2.2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(52,211,153,0.45)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
 
       // Blend3 Top-20 always-visible emerald/cyan diamond halo + PH-063 Holy-Grail double-pulse ring!
       const b3Rank = st.b3Top20.get(d.sym);
@@ -2365,6 +2437,14 @@
     syncAnimationLoop();
   }
 
+  function setSwarmAxis(ax) {
+    if (!['flow', 'daycir'].includes(ax)) return;
+    st.swarmAxisMode = ax;
+    st.swarmCam = { z: 1, tz: 1, ox: 0, oy: 0, tox: 0, toy: 0 };
+    recomputeSwarmTargets();
+    updateSwarmColorButtons();
+  }
+
   function setSwarmScope(scp) {
     if (!['all', 'tradeable'].includes(scp)) return;
     st.swarmScope = scp;
@@ -2456,6 +2536,7 @@
   window.RSPond = {
     setMode,
     setSubView,
+    setSwarmAxis,
     setSwarmScope,
     setSwarmColor,
     setFilter,
