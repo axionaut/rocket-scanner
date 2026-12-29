@@ -63,7 +63,10 @@
     if (!p || typeof p !== 'object') return;
     const skipStocks = !!(opts && opts.skipStocks);
     if (['blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1', 'combined', 'single'].includes(p.executionMode)) { state.executionMode = p.executionMode; renderExecModeBar(); }
-    if (p.marketPhysics && typeof p.marketPhysics === 'object') state.marketPhysics = p.marketPhysics;
+    if (p.marketPhysics && typeof p.marketPhysics === 'object') {
+      state.marketPhysics = p.marketPhysics;
+      syncSharedPhysics(p.marketPhysics);
+    }
     if (Array.isArray(p.regimes)) {
       for (const r of REGIMES) {
         const src = p.regimes.find(x => x && x.id === r.id);
@@ -210,8 +213,25 @@
   // -------------------------------------------------------------------------
   // 7A. RENDER: 7-REGIME STRIP, RANKINGS GRID & ARENA
   // -------------------------------------------------------------------------
+  let _lastPhysicsSig = '';
+  function syncSharedPhysics(mp) {
+    if (!mp || !mp.ready) return;
+    window.__RS_LATEST_PHYSICS = mp;
+    try {
+      if (typeof AUTO_REGIME_STATE !== 'undefined' && AUTO_REGIME_STATE && AUTO_REGIME_STATE.lastDecision) {
+        AUTO_REGIME_STATE.lastDecision.marketPhysics = mp;
+      }
+    } catch (_) {}
+    renderRegimeStrip();
+    const sig = `${mp.mode}|${mp.exposureMultiplier}|${Math.round(mp.pct4DialPct || 0)}|${mp.panicShield}|${mp.vacuumRelax}`;
+    if (sig !== _lastPhysicsSig) {
+      _lastPhysicsSig = sig;
+      try { if (typeof window.renderStats === 'function') window.renderStats(); } catch (_) {}
+    }
+  }
+
   function renderRegimeStrip() {
-    const mp = state.marketPhysics || (typeof AUTO_REGIME_STATE !== 'undefined' && AUTO_REGIME_STATE?.lastDecision?.marketPhysics) || null;
+    const mp = window.__RS_LATEST_PHYSICS || state.marketPhysics || (typeof AUTO_REGIME_STATE !== 'undefined' && AUTO_REGIME_STATE?.lastDecision?.marketPhysics) || null;
     const expPct = mp?.ready ? Math.round((mp.exposureMultiplier != null ? mp.exposureMultiplier : 1) * 100) : null;
     const physLbl = mp?.ready
       ? `${mp.panicShield ? 'PANIC SHIELD' : (mp.vacuumRelax ? 'VACUUM RELAX' : 'NORMAL')} ${expPct}%${mp.pct4DialPct != null ? ` (4D P${Math.round(mp.pct4DialPct)})` : ''}`
@@ -1880,6 +1900,7 @@
     updateSsePill('live', `SSE Live · Score age: ${scoreAge} · Clients: ${payload.clients || 1}`);
     if (payload.physics && payload.physics.ready) {
       state.marketPhysics = { ...(state.marketPhysics || {}), ...payload.physics };
+      syncSharedPhysics(state.marketPhysics);
     }
     const q = payload.q;
     if (!q || typeof q !== 'object') return;

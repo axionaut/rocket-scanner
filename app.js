@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-29 11:50 IST'; // release build date (IST)
-const APP_VERSION=2120;
+const BUILD_TS='2026-12-29 12:24 IST'; // release build date (IST)
+const APP_VERSION=2121;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -33,8 +33,9 @@ function reportAppError(kind,err,where){
 }
 if(typeof window!=='undefined'){
   window.addEventListener('error',ev=>{
-    // Resource load failures (a missing <img>) surface here too and are not app faults.
+    // Resource load failures (a missing <img>) and benign Chromium ResizeObserver loop notifications are not app faults.
     if(ev&&ev.target&&ev.target!==window&&ev.target.tagName) return;
+    if(ev&&typeof ev.message==='string'&&/ResizeObserver loop/i.test(ev.message)) return;
     reportAppError('Uncaught error',ev&&(ev.error||ev.message),ev&&ev.filename?ev.filename.split('/').pop()+':'+ev.lineno:'');
   });
   window.addEventListener('unhandledrejection',ev=>{
@@ -9525,7 +9526,9 @@ function renderStats(){
     const baseRg = dec?.baseRegime || dec?.regime;
     const regClr = baseRg==='UP' ? 'var(--green)' : baseRg==='DOWN' ? 'var(--red)' : 'var(--amber)';
     const sessLbl = isEquitySession(Date.now()) ? 'session open' : 'closed';
-    const mp = dec?.marketPhysics || null;
+    const mp = (typeof window !== 'undefined' && window.__RS_LATEST_PHYSICS && window.__RS_LATEST_PHYSICS.ready)
+      ? window.__RS_LATEST_PHYSICS
+      : (dec?.marketPhysics || null);
     const mpV = mp?.vitals || {};
     const expPct = mp?.ready ? Math.round((mp.exposureMultiplier != null ? mp.exposureMultiplier : 1) * 100) : null;
     const mpClr = mp?.panicShield ? 'var(--red)' : (mp?.vacuumRelax ? 'var(--green)' : (expPct != null && expPct < 90 ? 'var(--amber)' : 'var(--green)'));
@@ -9557,8 +9560,8 @@ function renderStats(){
 
     // Card 2: Signals & Capital (1:1 parity with live M4 DialWave1, Combined Auto-Buy, or Single-Model plan)
     const ec = (typeof executionControls !== 'undefined' && executionControls) ? executionControls : null;
-    const execMode = ec?.executionMode || 'blend50_m4_m6';
-    const isBlendMode = execMode === 'blend50_m4_m6';
+    const execMode = ec?.executionMode || 'blend3_m4_m6_m7';
+    const isBlendMode = execMode === 'blend3_m4_m6_m7' || execMode === 'blend50_m4_m6';
     const isM4Mode = execMode === 'm4_dialwave1';
     const isCombinedMode = execMode === 'combined';
     const useCkExec = isBlendMode || isM4Mode || isCombinedMode;

@@ -17,6 +17,10 @@
     mode: 'table',          // 'table' | 'pond'
     subView: 'pond',        // 'pond' | 'swarm' | 'sectors' | 'runway'
     filter: 'all',          // 'all' | 'net' | 'jumpers' | 'held' | 'absorbing'
+    pondLegendFilter: null, // null | 'green' | 'red' | 'held' | 'absorbing' | 'thin' | 'jumpers'
+    swarmLegendFilter: null,// null | 'up' | 'down' | 'fast' | 'held' | 'sec:<idx>'
+    iocCache: new Map(),    // sym -> { ts, plan }
+    iocStatus: new Map(),   // sym -> { state: 'idle'|'placing'|'ok'|'err', msg }
     activeTab: 'grid',
     search: '',
     rows: [],               // Top-120 + all Held merged
@@ -193,6 +197,7 @@
         node = {
           x: cx + Math.cos(angle) * spawnR,
           y: cy + Math.sin(angle) * spawnR,
+          vx: 0, vy: 0,
           tx, ty, r: tr, tr,
           angle,
           phase: (hashAngle(r.symbol + '_p')),
@@ -241,10 +246,30 @@
       const q = st.search;
       if (!r.symbol.toLowerCase().includes(q) && !String(r.sector || '').toLowerCase().includes(q)) return false;
     }
+    if (st.pondLegendFilter) {
+      const f = st.pondLegendFilter;
+      if (f === 'green' && !(fin(r.dayPct) && r.dayPct > 0.15)) return false;
+      if (f === 'red' && !(fin(r.dayPct) && r.dayPct < -0.15)) return false;
+      if (f === 'held' && !r.held) return false;
+      if (f === 'absorbing' && r.l5State !== 'ABSORBING') return false;
+      if (f === 'thin' && r.l5State !== 'THIN BOOK') return false;
+      if (f === 'jumpers' && !(fin(r.rankDelta) && r.rankDelta >= 100)) return false;
+    }
     if (st.filter === 'net') return r.rank <= 15;
     if (st.filter === 'jumpers') return fin(r.rankDelta) && r.rankDelta >= 100;
     if (st.filter === 'held') return !!r.held;
     if (st.filter === 'absorbing') return r.l5State === 'ABSORBING';
+    return true;
+  }
+
+  function matchesSwarmLegend(d) {
+    const f = st.swarmLegendFilter;
+    if (!f) return true;
+    if (f === 'up') return d.dayPct > 0.15;
+    if (f === 'down') return d.dayPct < -0.15;
+    if (f === 'fast') return Math.abs(d.velPct) >= 0.7;
+    if (f === 'held') return !!d.held;
+    if (f.startsWith('sec:')) return d.secIdx === Number(f.slice(4));
     return true;
   }
 
@@ -285,15 +310,15 @@
         <canvas id="pondVizCanvas"></canvas>
         <div id="pondTooltip" class="hidden pond-glass absolute z-20 w-72 rounded-xl border border-obs-borderHi shadow-2xl p-3 text-xs font-mono text-obs-t1 pointer-events-auto"></div>
         <div class="px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Green Day %</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Red Day %</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-cyan-400"></span>Absorbing L5</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border border-dashed border-amber-400"></span>Thin Book</span>
-            <span class="inline-flex items-center gap-1.5"><span class="text-emerald-300">━━▶</span>ΔRank ▲+100 Streak</span>
+          <div id="pondLegendBar" class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-pleg="green" onclick="window.RSPond.togglePondLegend('green')" class="pond-leg-btn px-1.5 py-0.5 rounded border border-transparent hover:border-obs-borderHi inline-flex items-center gap-1.5 cursor-pointer transition-all"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Green Day %</button>
+            <button type="button" data-pleg="red" onclick="window.RSPond.togglePondLegend('red')" class="pond-leg-btn px-1.5 py-0.5 rounded border border-transparent hover:border-obs-borderHi inline-flex items-center gap-1.5 cursor-pointer transition-all"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Red Day %</button>
+            <button type="button" data-pleg="held" onclick="window.RSPond.togglePondLegend('held')" class="pond-leg-btn px-1.5 py-0.5 rounded border border-transparent hover:border-obs-borderHi inline-flex items-center gap-1.5 cursor-pointer transition-all"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</button>
+            <button type="button" data-pleg="absorbing" onclick="window.RSPond.togglePondLegend('absorbing')" class="pond-leg-btn px-1.5 py-0.5 rounded border border-transparent hover:border-obs-borderHi inline-flex items-center gap-1.5 cursor-pointer transition-all"><span class="w-2.5 h-2.5 rounded-full border-2 border-cyan-400"></span>Absorbing L5</button>
+            <button type="button" data-pleg="thin" onclick="window.RSPond.togglePondLegend('thin')" class="pond-leg-btn px-1.5 py-0.5 rounded border border-transparent hover:border-obs-borderHi inline-flex items-center gap-1.5 cursor-pointer transition-all"><span class="w-2.5 h-2.5 rounded-full border border-dashed border-amber-400"></span>Thin Book</button>
+            <button type="button" data-pleg="jumpers" onclick="window.RSPond.togglePondLegend('jumpers')" class="pond-leg-btn px-1.5 py-0.5 rounded border border-transparent hover:border-obs-borderHi inline-flex items-center gap-1.5 cursor-pointer transition-all"><span class="text-emerald-300">━━▶</span>ΔRank ▲+100</button>
           </div>
-          <div>Node size = Ticket ₹ · Distance = Blend3 Rank · Click any stock to pin card</div>
+          <div>Drag to Zoom · Double-click to Reset · Click legend to filter · Click stock to pin</div>
         </div>
       </div>
 
@@ -369,8 +394,13 @@
       if (st.expanded && !st.fullscreen) setExpanded(false);
     });
     if (typeof ResizeObserver !== 'undefined') {
+      let roRaf = null;
       st.resizeObs = new ResizeObserver(() => {
-        if (st.mode === 'pond') { resizeCanvas(); resizeSwarmCanvas(); }
+        if (roRaf) return;
+        roRaf = requestAnimationFrame(() => {
+          roRaf = null;
+          if (st.mode === 'pond') { resizeCanvas(); resizeSwarmCanvas(); }
+        });
       });
       st.resizeObs.observe(host);
     }
@@ -638,6 +668,89 @@
     if (tip) tip.classList.add('hidden');
   }
 
+  function fetchIocQuote(sym) {
+    if (!sym) return;
+    const cached = st.iocCache.get(sym);
+    if (cached && (Date.now() - cached.ts) < 5000) return;
+    st.iocCache.set(sym, { ts: Date.now(), plan: { loading: true } });
+    fetch(HELPER + '/api/manual-ioc-quote?sym=' + encodeURIComponent(sym), { cache: 'no-store' })
+      .then(r => r.json())
+      .then(plan => {
+        st.iocCache.set(sym, { ts: Date.now(), plan });
+        if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+        if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+      })
+      .catch(e => {
+        st.iocCache.set(sym, { ts: Date.now(), plan: { ok: false, reason: e.message } });
+      });
+  }
+
+  async function executeIocBuy(sym) {
+    if (!sym) return;
+    const cur = st.iocStatus.get(sym);
+    if (cur && cur.state === 'placing') return;
+    st.iocStatus.set(sym, { state: 'placing', msg: 'Placing CNC LIMIT IOC…' });
+    if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+    if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+    try {
+      const r = await fetch(HELPER + '/api/manual-ioc-buy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sym }),
+      });
+      const j = await r.json();
+      if (j && j.ok) {
+        st.iocStatus.set(sym, { state: 'ok', msg: `SUBMITTED #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
+        st.iocCache.delete(sym);
+      } else {
+        st.iocStatus.set(sym, { state: 'err', msg: `REJECTED: ${(j && (j.reason || j.blocked)) || 'Order blocked'}` });
+      }
+    } catch (e) {
+      st.iocStatus.set(sym, { state: 'err', msg: `ERROR: ${e.message}` });
+    }
+    if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+    if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+  }
+
+  function renderIocBlock(sym, held, isPinned) {
+    const symSafe = String(sym || '').replace(/[^A-Z0-9._&-]/gi, '');
+    if (held) {
+      return '<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10px] text-amber-300">Already held (no-duplicate guard active)</div>';
+    }
+    if (!isPinned) {
+      return '<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10px] text-obs-t3">Click dot to pin &amp; unlock ⚡ Buy IOC</div>';
+    }
+    const cached = st.iocCache.get(sym);
+    if (!cached) fetchIocQuote(sym);
+    const plan = cached && cached.plan;
+    const iocSt = st.iocStatus.get(sym);
+    if (iocSt && iocSt.state === 'placing') {
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60"><button type="button" disabled class="w-full py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold">⏳ ${esc(iocSt.msg)}</button></div>`;
+    }
+    if (iocSt && iocSt.state === 'ok') {
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold">✅ ${esc(iocSt.msg)}</div>`;
+    }
+    const errHtml = (iocSt && iocSt.state === 'err')
+      ? `<div class="mt-1 text-[10px] text-red-300 leading-snug">${esc(iocSt.msg)}</div>`
+      : '';
+    if (!plan || plan.loading) {
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10.5px] text-obs-t3">Computing live IOC sizing &amp; L5 depth…</div>`;
+    }
+    if (!plan.ok) {
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60"><div class="px-2 py-1 rounded bg-slate-800/80 border border-obs-border text-[10px] text-amber-300 leading-snug">IOC Blocked: ${esc(plan.reason || plan.blocked || 'Guardrail')}</div>${errHtml}</div>`;
+    }
+    return `
+      <div class="mt-2 pt-2 border-t border-obs-border/60">
+        <button type="button" onclick="window.RSPond.executeIocBuy('${symSafe}')"
+          class="w-full py-1.5 px-2.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/60 text-emerald-200 text-[11px] font-bold cursor-pointer transition-all flex items-center justify-between gap-1">
+          <span>⚡ Buy IOC</span>
+          <span class="text-[10px] font-normal text-emerald-100">${plan.qty} sh @ ₹${plan.limitPx} (₹${inr(plan.ticketRs)})</span>
+        </button>
+        ${errHtml}
+      </div>
+    `;
+  }
+
   function renderTooltip(sym) {
     const tip = $('pondTooltip');
     const r = st.bySym.get(sym);
@@ -684,6 +797,7 @@
         <div class="text-obs-t3">Ticket ₹</div><div class="text-right">₹${inr(r.ticketRs)}</div>
         <div class="text-obs-t3">Stop / SL</div><div class="text-right text-amber-300">${fin(r.slPct) ? r.slPct.toFixed(1) + '%' : '—'}${fin(r.slPx) ? ' (₹' + r.slPx.toFixed(1) + ')' : ''}</div>
       </div>
+      ${renderIocBlock(r.symbol, r.held, st.pinnedSym === r.symbol)}
     `;
     tip.classList.remove('hidden');
     // Position cleanly inside canvas bounds (accounting for zoom camera)
@@ -792,10 +906,15 @@
       if (!n) continue;
       const visible = matchesFilter(r);
 
-      // Critically-damped smooth glide with <0.08px deadzone (zero jitter!)
+      // Continuous Newtonian inertia (vx, vy) with soft spring + viscous damping (silky underwater glide, zero jitter)
       const dxT = n.tx - n.x, dyT = n.ty - n.y, drT = n.tr - n.r;
-      n.x = Math.abs(dxT) < 0.08 ? n.tx : n.x + dxT * kPos;
-      n.y = Math.abs(dyT) < 0.08 ? n.ty : n.y + dyT * kPos;
+      const damp = Math.exp(-2.6 * dt);
+      n.vx = ((n.vx || 0) + dxT * 2.2 * dt) * damp;
+      n.vy = ((n.vy || 0) + dyT * 2.2 * dt) * damp;
+      const sp = Math.hypot(n.vx, n.vy);
+      if (sp > 420) { n.vx = (n.vx / sp) * 420; n.vy = (n.vy / sp) * 420; }
+      if (Math.abs(dxT) < 0.08 && Math.abs(n.vx) < 0.25) { n.x = n.tx; n.vx = 0; } else { n.x += n.vx * dt; }
+      if (Math.abs(dyT) < 0.08 && Math.abs(n.vy) < 0.25) { n.y = n.ty; n.vy = 0; } else { n.y += n.vy * dt; }
       n.r = Math.abs(drT) < 0.05 ? n.tr : n.r + drT * kPos;
 
       const alpha = visible ? 1 : 0.12;
@@ -1097,28 +1216,47 @@
     renderSwarmLegend();
   }
 
+  function togglePondLegend(key) {
+    st.pondLegendFilter = (st.pondLegendFilter === key) ? null : key;
+    document.querySelectorAll('.pond-leg-btn').forEach(btn => {
+      const on = btn.getAttribute('data-pleg') === st.pondLegendFilter;
+      btn.className = 'pond-leg-btn px-1.5 py-0.5 rounded border inline-flex items-center gap-1.5 cursor-pointer transition-all ' +
+        (on ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 font-semibold' : 'border-transparent hover:border-obs-borderHi text-obs-t3');
+    });
+  }
+
+  function toggleSwarmLegend(key) {
+    st.swarmLegendFilter = (st.swarmLegendFilter === key) ? null : key;
+    renderSwarmLegend();
+  }
+
   function renderSwarmLegend() {
     const leg = $('swarmLegendBar');
     if (!leg) return;
+    const btnCls = on => 'px-1.5 py-0.5 rounded border inline-flex items-center gap-1.5 cursor-pointer transition-all ' +
+      (on ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 font-semibold' : 'border-transparent hover:border-obs-borderHi text-obs-t3');
     if (st.swarmColorBy === 'day') {
+      const f = st.swarmLegendFilter;
       leg.innerHTML = `
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</span>
-        <span class="inline-flex items-center gap-1.5"><span class="text-cyan-300">━━●</span>Fast Velocity Comet Tail</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</span>
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('up')" class="${btnCls(f === 'up')}"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</button>
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('down')" class="${btnCls(f === 'down')}"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</button>
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('fast')" class="${btnCls(f === 'fast')}"><span class="text-cyan-300">━━●</span>Fast Velocity</button>
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('held')" class="${btnCls(f === 'held')}"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</button>
       `;
       return;
     }
-    // Crisp top-10 sectors legend when Color: Sector is active
+    // Clickable top-10 sectors legend when Color: Sector is active
     const counts = new Map();
     for (let i = 0; i < st.swarmDots.length; i++) {
       const si = st.swarmDots[i].secIdx;
       counts.set(si, (counts.get(si) || 0) + 1);
     }
     const topSecs = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const f = st.swarmLegendFilter;
     leg.innerHTML = topSecs.map(([si, cnt]) => {
       const name = (st.swarmSectors[si] || 'Other').slice(0, 16);
-      return `<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)} (${cnt})</span></span>`;
+      const key = 'sec:' + si;
+      return `<button type="button" onclick="window.RSPond.toggleSwarmLegend('${key}')" class="${btnCls(f === key)}"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)} (${cnt})</span></button>`;
     }).join('');
   }
 
@@ -1171,6 +1309,7 @@
             r: rad, held: heldSet.has(sym),
             x: w * 0.5 + Math.cos(ha) * 140,
             y: h * 0.5 + Math.sin(ha) * 140,
+            vx: 0, vy: 0,
             px: w * 0.5 + Math.cos(ha) * 140,
             py: h * 0.5 + Math.sin(ha) * 140,
             tx: w * 0.5, ty: h * 0.5,
@@ -1289,6 +1428,7 @@
         <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
         <div class="text-obs-t3">Turnover</div><div class="text-right text-obs-t1">₹${d.turnCr.toFixed(2)} Cr</div>
       </div>
+      ${renderIocBlock(d.sym, d.held, st.swarmPinSym === d.sym)}
     `;
     tip.classList.remove('hidden');
     const pad = 12, tw = 288, th = 178;
@@ -1385,14 +1525,19 @@
     const q = st.search;
     const hotSym = st.swarmPinSym || st.swarmHoverSym;
     const radScale = Math.min(2.2, Math.sqrt(cam.z));
+    const damp = Math.exp(-2.6 * dt);
     for (let i = 0; i < st.swarmDots.length; i++) {
       const d = st.swarmDots[i];
       d.px = d.x;
       d.py = d.y;
-      // Critically-damped smooth lerp with <0.08px deadzone (zero jitter!)
+      // Continuous Newtonian inertia (vx, vy) with soft spring + viscous damping (silky underwater glide, zero jitter)
       const dxT = d.tx - d.x, dyT = d.ty - d.y;
-      d.x = Math.abs(dxT) < 0.08 ? d.tx : d.x + dxT * kPos;
-      d.y = Math.abs(dyT) < 0.08 ? d.ty : d.y + dyT * kPos;
+      d.vx = ((d.vx || 0) + dxT * 2.2 * dt) * damp;
+      d.vy = ((d.vy || 0) + dyT * 2.2 * dt) * damp;
+      const sp = Math.hypot(d.vx, d.vy);
+      if (sp > 420) { d.vx = (d.vx / sp) * 420; d.vy = (d.vy / sp) * 420; }
+      if (Math.abs(dxT) < 0.08 && Math.abs(d.vx) < 0.25) { d.x = d.tx; d.vx = 0; } else { d.x += d.vx * dt; }
+      if (Math.abs(dyT) < 0.08 && Math.abs(d.vy) < 0.25) { d.y = d.ty; d.vy = 0; } else { d.y += d.vy * dt; }
 
       // Project to screen coordinates
       const sx = (d.x - cam.ox) * cam.z;
@@ -1409,7 +1554,8 @@
       if (!bucket) { bucket = []; st.swarmGrid.set(key, bucket); }
       bucket.push(d);
 
-      const match = !q || d.sym.toLowerCase().includes(q) || (st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q);
+      const matchSearch = !q || d.sym.toLowerCase().includes(q) || (st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q);
+      const match = matchSearch && matchesSwarmLegend(d);
       const alpha = match ? 1 : 0.1;
       const isHot = d.sym === hotSym;
       const speed = Math.abs(d.velPct);
@@ -1584,6 +1730,7 @@
   function setSwarmColor(mode) {
     if (!['day', 'sector'].includes(mode)) return;
     st.swarmColorBy = mode;
+    st.swarmLegendFilter = null;
     updateSwarmColorButtons();
   }
 
@@ -1660,6 +1807,9 @@
     setSubView,
     setSwarmColor,
     setFilter,
+    togglePondLegend,
+    toggleSwarmLegend,
+    executeIocBuy,
     toggleExpand,
     toggleFullscreen,
     resetZoom,
