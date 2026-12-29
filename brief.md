@@ -1,10 +1,11 @@
-# Active Task: Deployed v2112 / Operational
+# Active Task: Deployed v2113 / Operational
 
-Rocket Scanner v2112 deployed at 2026-12-29 10:24 IST. System operational and in sync with origin/master.
+Rocket Scanner v2113 deployed at 2026-12-29 10:37 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2113:** D-029 Blend3 LIVE (94% Blend50_z + 6% M7D_Bag5_z, 0.00e+0 parity, 65d causal Bhavcopy micro, D-028 BLEND3|BLEND50 slots, T18 trail, 1-click rollback) + liveLtp Top-10 overlay
 - **v2112:** Phase 2 Real-Time SSE Streaming: /api/live-stream (350ms deltas, max 8 clients, 15s ping, 256KB drop-frame backpressure, 15:17-15:26 throttle) + singleton EventSource surgical DOM cell patching & calm L5 badges
 - **v2111:** Phase 1 event-loop stall kill: gate legacy ModelComparison/telemetry out of mc.cockpitRefresh & evaluateAutoRegime in blend50_m4_m6 mode + hoist ws.onTicks rocketTick/foldTick
 - **v2110:** Tee helper console + helper.log, strip legacy 7-box regime warning from /api/cockpit, fix Methodology nav badge (202 dials)
