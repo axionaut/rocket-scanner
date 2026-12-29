@@ -1,10 +1,11 @@
-# Active Task: Deployed v2129 / Operational
+# Active Task: Deployed v2130 / Operational
 
-Rocket Scanner v2129 deployed at 2026-12-29 13:41 IST. System operational and in sync with origin/master.
+Rocket Scanner v2130 deployed at 2026-12-29 13:51 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2130:** P0 fix — wire blend3_m4_m6_m7 into BRIDGE_ENTRIES + route Canvas Buy/Sell IOC through Chrome Extension bridge (zero static-IP 403)
 - **v2129:** Full cross-tab internavigability (Sector Gravity <-> Universe Swarm <-> Pond & Net <-> Holdings Runway) + Fullscreen legend bar fix + b3Top20 REST mirror
 - **v2128:** D-033 (PH-061 Same-Day Green-Win 15:20 Re-Entry w/ Vera 3-Guardrail Spec + lifetime FIFO override) + Always-Visible Blend3 Top-20 Diamond Halo & PH-063 Double-Pulse Ring + Clickable Blend3 Top-20 Filter on Swarm
 - **v2127:** Hoist EXECUTION_CONTROLS.get() & istDateStr() outside 2,400-stock Swarm loop (90x speedup: /api/universe-swarm 1093ms -> <20ms, 77/77 PASS)
