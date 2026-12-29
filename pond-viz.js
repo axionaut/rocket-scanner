@@ -1,0 +1,1370 @@
+/* Rocket Scanner — Live Pond & Net, Sector Gravity Map & Holdings Runway Visualization
+ * Zero extra backend endpoints; consumes /api/cockpit (on-demand when active) + existing SSE stream.
+ * requestAnimationFrame pauses automatically in Table mode, other tabs, or when document.hidden.
+ */
+(function () {
+  'use strict';
+  if (window.RSPond) return;
+
+  const HELPER = (typeof KITE_HELPER !== 'undefined' && KITE_HELPER) ? KITE_HELPER : '';
+  const $ = id => document.getElementById(id);
+  const fin = v => typeof v === 'number' && Number.isFinite(v);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const inr = v => (fin(v) ? Math.round(v).toLocaleString('en-IN') : '—');
+  const pctStr = v => (fin(v) ? (v >= 0 ? '+' : '') + v.toFixed(2) + '%' : '—');
+
+  const st = {
+    mode: 'table',          // 'table' | 'pond'
+    subView: 'pond',        // 'pond' | 'swarm' | 'sectors' | 'runway'
+    filter: 'all',          // 'all' | 'net' | 'jumpers' | 'held' | 'absorbing'
+    activeTab: 'grid',
+    search: '',
+    rows: [],               // Top-120 + all Held merged
+    bySym: new Map(),
+    heldRows: [],
+    l5Map: new Map(),       // sym -> { l5State, spreadPct, tickAt, flashDir, flashAt }
+    nodes: new Map(),       // sym -> { x, y, tx, ty, r, tr, phase, angle, seed }
+    hoveredSym: null,
+    pinnedSym: null,
+    rafId: null,
+    pollTimer: null,
+    lastFetchAt: 0,
+    fetching: false,
+    canvasW: 0,
+    canvasH: 560,
+    dpr: 1,
+    mounted: false,
+    lastFrameTs: 0,
+    // Full-universe model-free Swarm state (~2,500 stocks, zero artificial gravity)
+    swarmColorBy: 'day',    // 'day' | 'sector'
+    swarmDots: [],          // array of dot objects
+    swarmBySym: new Map(),  // sym -> dot
+    swarmSectors: [],
+    swarmGrid: new Map(),   // spatial hash cellKey -> [dot, ...]
+    swarmHoverSym: null,
+    swarmPinSym: null,
+    swarmPollTimer: null,
+    swarmFetching: false,
+    swarmCount: 0,
+    swarmCanvasW: 0,
+    swarmCanvasH: 580,
+  };
+
+  function hashAngle(str) {
+    let h = 2166136261;
+    const s = String(str || 'OTHER');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return ((h >>> 0) % 3600) / 3600 * Math.PI * 2;
+  }
+
+  function parseAvgCost(row) {
+    if (!row) return null;
+    if (fin(row.avgCost) && row.avgCost > 0) return row.avgCost;
+    if (fin(row.ticketRs) && fin(row.qty) && row.qty > 0 && row.held) return row.ticketRs / row.qty;
+    if (typeof row.buyReason === 'string') {
+      const m = row.buyReason.match(/@\s*₹?\s*([\d,]+(?:\.\d+)?)/);
+      if (m) {
+        const v = Number(m[1].replace(/,/g, ''));
+        if (fin(v) && v > 0) return v;
+      }
+    }
+    try {
+      if (typeof HOLDINGS !== 'undefined' && Array.isArray(HOLDINGS)) {
+        const h = HOLDINGS.find(x => x && String(x.symbol || x.tradingsymbol || '').toUpperCase() === row.symbol);
+        if (h && fin(Number(h.average_price || h.avgPrice || h.avg))) return Number(h.average_price || h.avgPrice || h.avg);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function rankRadiusFrac(rank) {
+    // 1..4: Buy Net (0.04..0.20), 5..15: Rim (0.24..0.41), 16..60: Nearby (0.45..0.71), 61..150+: Outer (0.74..0.94)
+    if (rank <= 4) return 0.05 + ((rank - 1) / 3) * 0.14;
+    if (rank <= 15) return 0.24 + ((rank - 5) / 10) * 0.16;
+    if (rank <= 60) return 0.45 + ((rank - 16) / 44) * 0.25;
+    const clamped = Math.min(rank, 150);
+    return 0.74 + ((clamped - 61) / 89) * 0.19;
+  }
+
+  function nodeRadiusFor(row) {
+    const t = fin(row.ticketRs) && row.ticketRs > 0 ? row.ticketRs : 35000;
+    const base = 7 + Math.min(11, Math.max(0, (Math.sqrt(t) - 120) / 18));
+    return row.held ? Math.max(base, 11.5) : base;
+  }
+
+  function ingestRows(topList, heldList) {
+    const merged = new Map();
+    let idx = 0;
+    const add = (r, rankOverride) => {
+      if (!r || !r.symbol) return;
+      const sym = String(r.symbol).toUpperCase();
+      const prev = merged.get(sym);
+      const rank = rankOverride != null ? rankOverride : (prev ? prev.rank : ++idx);
+      const l5 = st.l5Map.get(sym);
+      const item = {
+        ...prev,
+        ...r,
+        symbol: sym,
+        rank,
+        sector: r.sector || (prev && prev.sector) || 'Other',
+        ltp: (l5 && fin(l5.ltp)) ? l5.ltp : (fin(r.ltp) ? r.ltp : (prev ? prev.ltp : null)),
+        dayPct: (l5 && fin(l5.dayPct)) ? l5.dayPct : (fin(r.dayPct) ? r.dayPct : (prev ? prev.dayPct : null)),
+        l5State: (l5 && l5.l5State) || r.l5State || (prev && prev.l5State) || '',
+        held: !!(r.held || (prev && prev.held)),
+      };
+      item.avgCost = parseAvgCost(item);
+      merged.set(sym, item);
+    };
+    if (Array.isArray(topList)) {
+      topList.slice(0, 120).forEach((r, i) => add(r, i + 1));
+    }
+    if (Array.isArray(heldList)) {
+      heldList.forEach(r => {
+        if (!r || !r.symbol) return;
+        const sym = String(r.symbol).toUpperCase();
+        const existing = merged.get(sym);
+        add({ ...r, held: true }, existing ? existing.rank : (121 + st.heldRows.length));
+      });
+    }
+    const all = [...merged.values()].sort((a, b) => a.rank - b.rank);
+    st.rows = all;
+    st.bySym = merged;
+    st.heldRows = all.filter(r => r.held);
+    recomputeNodeTargets();
+    if (st.mode === 'pond') {
+      updateFilterCounts();
+      if (st.subView === 'sectors') renderSectorsView();
+      else if (st.subView === 'runway') renderRunwayView();
+      if (st.pinnedSym || st.hoveredSym) renderTooltip(st.pinnedSym || st.hoveredSym);
+      if (window.CK && typeof window.CK.syncWatch === 'function') {
+        const watchSyms = [
+          ...st.heldRows.map(r => r.symbol),
+          ...st.rows.slice(0, 50).map(r => r.symbol),
+        ];
+        window.CK.syncWatch(watchSyms);
+      }
+    }
+  }
+
+  function recomputeNodeTargets() {
+    const cx = (st.canvasW || 900) * 0.5;
+    const cy = (st.canvasH || 560) * 0.5;
+    const maxR = Math.max(120, Math.min(cx, cy) - 34);
+    const activeSet = new Set();
+
+    // Group angles by sector so same-sector stocks swim in visual schools
+    const sectorCounts = new Map();
+    for (const r of st.rows) {
+      const sec = r.sector || 'Other';
+      sectorCounts.set(sec, (sectorCounts.get(sec) || 0) + 1);
+    }
+    const sectorSeen = new Map();
+
+    for (const r of st.rows) {
+      activeSet.add(r.symbol);
+      const sec = r.sector || 'Other';
+      const secBase = hashAngle(sec);
+      const idxInSec = sectorSeen.get(sec) || 0;
+      sectorSeen.set(sec, idxInSec + 1);
+      const spread = Math.min(0.65, 0.14 * (sectorCounts.get(sec) || 1));
+      const symJitter = ((hashAngle(r.symbol) / (Math.PI * 2)) - 0.5) * 0.22;
+      const angle = secBase + (idxInSec - (sectorCounts.get(sec) - 1) * 0.5) * (spread / Math.max(1, sectorCounts.get(sec))) + symJitter;
+      const rad = rankRadiusFrac(r.rank) * maxR;
+      const tx = cx + Math.cos(angle) * rad;
+      const ty = cy + Math.sin(angle) * rad;
+      const tr = nodeRadiusFor(r);
+      let node = st.nodes.get(r.symbol);
+      if (!node) {
+        // Spawn gently near outer rim for smooth glide-in
+        const spawnR = Math.min(maxR * 0.96, rad + 36);
+        node = {
+          x: cx + Math.cos(angle) * spawnR,
+          y: cy + Math.sin(angle) * spawnR,
+          tx, ty, r: tr, tr,
+          angle,
+          phase: (hashAngle(r.symbol + '_p')),
+          speed: 0.55 + ((hashAngle(r.symbol + '_s') / (Math.PI * 2)) * 0.65),
+        };
+        st.nodes.set(r.symbol, node);
+      } else {
+        node.tx = tx;
+        node.ty = ty;
+        node.tr = tr;
+        node.angle = angle;
+      }
+    }
+    // Prune dropped symbols
+    for (const sym of st.nodes.keys()) {
+      if (!activeSet.has(sym)) st.nodes.delete(sym);
+    }
+  }
+
+  async function fetchPondData(force) {
+    if (st.mode !== 'pond') return;
+    if (st.fetching) return;
+    if (!force && Date.now() - st.lastFetchAt < 10000) return;
+    st.fetching = true;
+    try {
+      const [rTop, rHeld] = await Promise.all([
+        fetch(HELPER + '/api/cockpit?limit=120&offset=0', { cache: 'no-store' }),
+        fetch(HELPER + '/api/cockpit?held=1&limit=50', { cache: 'no-store' }),
+      ]);
+      const jTop = rTop.ok ? await rTop.json() : null;
+      const jHeld = rHeld.ok ? await rHeld.json() : null;
+      st.lastFetchAt = Date.now();
+      ingestRows(jTop && Array.isArray(jTop.stocks) ? jTop.stocks : [], jHeld && Array.isArray(jHeld.stocks) ? jHeld.stocks : []);
+    } catch (_) {
+      // Fall back to existing CK stocks seamlessly
+      if (!st.rows.length && window.CK && typeof window.CK.getStocks === 'function') {
+        ingestRows(window.CK.getStocks(), []);
+      }
+    } finally {
+      st.fetching = false;
+    }
+  }
+
+  function matchesFilter(r) {
+    if (st.search) {
+      const q = st.search;
+      if (!r.symbol.toLowerCase().includes(q) && !String(r.sector || '').toLowerCase().includes(q)) return false;
+    }
+    if (st.filter === 'net') return r.rank <= 15;
+    if (st.filter === 'jumpers') return fin(r.rankDelta) && r.rankDelta >= 100;
+    if (st.filter === 'held') return !!r.held;
+    if (st.filter === 'absorbing') return r.l5State === 'ABSORBING';
+    return true;
+  }
+
+  function ensureShell() {
+    const host = $('pondVizHost');
+    if (!host || st.mounted) return;
+    st.mounted = true;
+    host.innerHTML = `
+      <div class="px-3.5 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" data-pond-sub="pond" onclick="window.RSPond.setSubView('pond')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🕸️ Pond &amp; Net</button>
+          <button type="button" data-pond-sub="swarm" onclick="window.RSPond.setSubView('swarm')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">✨ Universe Swarm</button>
+          <button type="button" data-pond-sub="sectors" onclick="window.RSPond.setSubView('sectors')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🪐 Sector Gravity</button>
+          <button type="button" data-pond-sub="runway" onclick="window.RSPond.setSubView('runway')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🛫 Holdings Runway</button>
+        </div>
+        <div id="swarmControlBar" class="hidden flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
+          <span class="text-obs-t3 mr-1"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> live NSE stocks · 100% Model-Free</span>
+          <span class="text-obs-t3">Color:</span>
+          <button type="button" data-swarm-clr="day" onclick="window.RSPond.setSwarmColor('day')" class="swarm-clr-btn px-2.5 py-0.5 rounded-md border cursor-pointer">Day %</button>
+          <button type="button" data-swarm-clr="sector" onclick="window.RSPond.setSwarmColor('sector')" class="swarm-clr-btn px-2.5 py-0.5 rounded-md border cursor-pointer">Sector</button>
+        </div>
+        <div id="pondFilterBar" class="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
+          <button type="button" data-pond-flt="all" onclick="window.RSPond.setFilter('all')" class="pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">All (<span id="pfCntAll">0</span>)</button>
+          <button type="button" data-pond-flt="net" onclick="window.RSPond.setFilter('net')" class="pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">In Net Top-15 (<span id="pfCntNet">0</span>)</button>
+          <button type="button" data-pond-flt="jumpers" onclick="window.RSPond.setFilter('jumpers')" class="pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Jumpers ▲+100 (<span id="pfCntJump">0</span>)</button>
+          <button type="button" data-pond-flt="held" onclick="window.RSPond.setFilter('held')" class="pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Held (<span id="pfCntHeld">0</span>)</button>
+          <button type="button" data-pond-flt="absorbing" onclick="window.RSPond.setFilter('absorbing')" class="pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Absorbing (<span id="pfCntAbs">0</span>)</button>
+        </div>
+      </div>
+
+      <!-- Sub-view A: Live Pond & Net Canvas -->
+      <div id="pondSubPond" class="relative w-full bg-[#060b14]">
+        <canvas id="pondVizCanvas"></canvas>
+        <div id="pondTooltip" class="hidden pond-glass absolute z-20 w-72 rounded-xl border border-obs-borderHi shadow-2xl p-3 text-xs font-mono text-obs-t1 pointer-events-auto"></div>
+        <div class="px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Green Day %</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Red Day %</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-cyan-400"></span>Absorbing L5</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border border-dashed border-amber-400"></span>Thin Book</span>
+            <span class="inline-flex items-center gap-1.5"><span class="text-emerald-300">━━▶</span>ΔRank ▲+100 Streak</span>
+          </div>
+          <div>Node size = Ticket ₹ · Distance = Blend3 Rank · Click any stock to pin card</div>
+        </div>
+      </div>
+
+      <!-- Sub-view A2: Full-Universe Model-Free Swarm (~2,500 NSE stocks) -->
+      <div id="pondSubSwarm" class="hidden relative w-full bg-[#050911]">
+        <canvas id="swarmVizCanvas" style="display:block;width:100%;height:580px;cursor:crosshair"></canvas>
+        <div id="swarmTooltip" class="hidden pond-glass absolute z-20 w-72 rounded-xl border border-obs-borderHi shadow-2xl p-3 text-xs font-mono text-obs-t1 pointer-events-auto"></div>
+        <div class="px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
+          <div id="swarmLegendBar" class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</span>
+            <span class="inline-flex items-center gap-1.5"><span class="text-cyan-300">━━●</span>Fast Velocity Comet Tail</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</span>
+          </div>
+          <div>X = Live Day % · Y = Day Range (CIR) · Dot size = log(Turnover ₹Cr) · Zero Artificial Gravity</div>
+        </div>
+      </div>
+
+      <!-- Sub-view B: Sector Gravity Map -->
+      <div id="pondSubSectors" class="hidden p-4 bg-[#060b14]"></div>
+
+      <!-- Sub-view C: Holdings Runway -->
+      <div id="pondSubRunway" class="hidden p-4 bg-[#060b14]"></div>
+    `;
+
+    const canvas = $('pondVizCanvas');
+    if (canvas) {
+      canvas.addEventListener('mousemove', onCanvasMove);
+      canvas.addEventListener('mouseleave', () => {
+        if (!st.pinnedSym) {
+          st.hoveredSym = null;
+          hideTooltip();
+        }
+      });
+      canvas.addEventListener('click', onCanvasClick);
+    }
+    const sCanvas = $('swarmVizCanvas');
+    if (sCanvas) {
+      sCanvas.addEventListener('mousemove', onSwarmMove);
+      sCanvas.addEventListener('mouseleave', () => {
+        if (!st.swarmPinSym) {
+          st.swarmHoverSym = null;
+          hideSwarmTooltip();
+        }
+      });
+      sCanvas.addEventListener('click', onSwarmClick);
+    }
+    window.addEventListener('resize', () => { resizeCanvas(); resizeSwarmCanvas(); });
+    document.addEventListener('visibilitychange', syncAnimationLoop);
+    updateSubViewButtons();
+    updateFilterButtons();
+    updateSwarmColorButtons();
+  }
+
+  function resizeCanvas() {
+    const canvas = $('pondVizCanvas');
+    if (!canvas || st.mode !== 'pond' || st.subView !== 'pond') return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const w = Math.max(320, Math.floor(rect.width));
+    const h = Math.max(460, Math.min(620, Math.floor(window.innerHeight * 0.62)));
+    st.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    st.canvasW = w;
+    st.canvasH = h;
+    canvas.style.height = h + 'px';
+    canvas.width = Math.floor(w * st.dpr);
+    canvas.height = Math.floor(h * st.dpr);
+    recomputeNodeTargets();
+  }
+
+  function hitTest(clientX, clientY) {
+    const canvas = $('pondVizCanvas');
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    let best = null, bestD = Infinity;
+    for (const r of st.rows) {
+      if (!matchesFilter(r)) continue;
+      const n = st.nodes.get(r.symbol);
+      if (!n) continue;
+      const dx = mx - n.x, dy = my - n.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= n.r + 7 && d < bestD) {
+        best = r.symbol;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  function onCanvasMove(ev) {
+    const hit = hitTest(ev.clientX, ev.clientY);
+    const canvas = $('pondVizCanvas');
+    if (canvas) canvas.style.cursor = hit ? 'pointer' : 'crosshair';
+    if (st.pinnedSym) return;
+    if (hit !== st.hoveredSym) {
+      st.hoveredSym = hit;
+      if (hit) renderTooltip(hit);
+      else hideTooltip();
+    }
+  }
+
+  function onCanvasClick(ev) {
+    const hit = hitTest(ev.clientX, ev.clientY);
+    if (hit) {
+      st.pinnedSym = (st.pinnedSym === hit) ? null : hit;
+      st.hoveredSym = hit;
+      if (st.pinnedSym) renderTooltip(st.pinnedSym);
+      else hideTooltip();
+    } else {
+      st.pinnedSym = null;
+      st.hoveredSym = null;
+      hideTooltip();
+    }
+  }
+
+  function hideTooltip() {
+    const tip = $('pondTooltip');
+    if (tip) tip.classList.add('hidden');
+  }
+
+  function renderTooltip(sym) {
+    const tip = $('pondTooltip');
+    const r = st.bySym.get(sym);
+    const n = st.nodes.get(sym);
+    if (!tip || !r || !n) { hideTooltip(); return; }
+    const symSafe = r.symbol.replace(/[^A-Z0-9._&-]/gi, '');
+    const tvUrl = `https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(r.symbol)}`;
+    const zone = r.rank <= 4 ? 'BUY NET (Top-4)' : r.rank <= 15 ? 'AT THE RIM (#5–15)' : r.rank <= 60 ? 'NEARBY POND' : 'OUTER POND';
+    const zoneCls = r.rank <= 4 ? 'text-emerald-300 bg-emerald-500/15 border-emerald-400/40' : r.rank <= 15 ? 'text-cyan-300 bg-cyan-500/15 border-cyan-400/40' : 'text-obs-t2 bg-obs-bg border-obs-border';
+    const dayCls = !fin(r.dayPct) ? 'text-obs-t2' : r.dayPct >= 0 ? 'text-emerald-400' : 'text-red-400';
+    const deltaHtml = fin(r.rankDelta)
+      ? (r.rankDelta > 0 ? `<span class="text-emerald-400">▲+${r.rankDelta}</span>` : r.rankDelta < 0 ? `<span class="text-red-400">▼${r.rankDelta}</span>` : `<span class="text-obs-t3">0</span>`)
+      : '<span class="text-obs-t3">NEW</span>';
+    const l5Badge = r.l5State === 'ABSORBING'
+      ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-cyan-500/15 text-cyan-300 border border-cyan-400/40">ABSORBING</span>'
+      : r.l5State === 'THIN BOOK'
+        ? '<span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-300 border border-amber-400/40">THIN BOOK</span>'
+        : r.l5State === 'UC <1.5%' || r.l5State === 'LC RISK'
+          ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-red-500/15 text-red-300 border border-red-400/40">${esc(r.l5State)}</span>`
+          : '';
+
+    tip.innerHTML = `
+      <div class="flex items-start justify-between gap-2 mb-1.5">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-sm font-bold text-obs-t1">${esc(r.symbol)}</span>
+            ${r.held ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50">HELD</span>' : ''}
+            ${l5Badge}
+          </div>
+          <div class="text-[10px] text-obs-t3 truncate max-w-[175px]">${esc(r.sector || 'Other')}</div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="if(typeof kiteOpen==='function')kiteOpen('${symSafe}')" title="Open in Zerodha Kite" class="w-6 h-6 rounded text-[10px] font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 hover:bg-orange-500/35 cursor-pointer">Z</button>
+          <a href="${tvUrl}" target="_blank" rel="noopener noreferrer" title="Open in TradingView" class="w-6 h-6 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500/35 inline-flex items-center justify-center">T</a>
+          ${st.pinnedSym ? `<button type="button" onclick="window.RSPond.unpin()" class="w-6 h-6 rounded text-xs text-obs-t3 hover:text-obs-t1 cursor-pointer">&times;</button>` : ''}
+        </div>
+      </div>
+      <div class="mb-2"><span class="px-1.5 py-0.5 rounded border text-[10px] ${zoneCls}">${zone}</span></div>
+      <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+        <div class="text-obs-t3">LTP</div><div class="text-right font-semibold text-obs-t1">${fin(r.ltp) ? '₹' + r.ltp.toFixed(2) : '—'}</div>
+        <div class="text-obs-t3">Live Day %</div><div class="text-right font-semibold ${dayCls}">${pctStr(r.dayPct)}</div>
+        <div class="text-obs-t3">Blend3 Rank</div><div class="text-right">#${r.rank} (${deltaHtml})</div>
+        <div class="text-obs-t3">Score</div><div class="text-right text-emerald-300">${fin(r.combined) ? r.combined.toFixed(2) : '—'}</div>
+        <div class="text-obs-t3">Ticket ₹</div><div class="text-right">₹${inr(r.ticketRs)}</div>
+        <div class="text-obs-t3">Stop / SL</div><div class="text-right text-amber-300">${fin(r.slPct) ? r.slPct.toFixed(1) + '%' : '—'}${fin(r.slPx) ? ' (₹' + r.slPx.toFixed(1) + ')' : ''}</div>
+      </div>
+    `;
+    tip.classList.remove('hidden');
+    // Position cleanly inside canvas bounds
+    const pad = 12;
+    const tw = 288, th = 210;
+    let left = n.x + n.r + 14;
+    let top = n.y - 36;
+    if (left + tw > st.canvasW - pad) left = n.x - n.r - tw - 14;
+    if (left < pad) left = pad;
+    if (top + th > st.canvasH - pad) top = st.canvasH - th - pad;
+    if (top < pad) top = pad;
+    tip.style.left = Math.round(left) + 'px';
+    tip.style.top = Math.round(top) + 'px';
+  }
+
+  function drawPondFrame(ts) {
+    st.rafId = null;
+    if (st.mode !== 'pond' || st.subView !== 'pond' || st.activeTab !== 'grid' || document.hidden) return;
+    const canvas = $('pondVizCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = st.canvasW || 900;
+    const h = st.canvasH || 560;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const maxR = Math.max(120, Math.min(cx, cy) - 34);
+    const t = ts * 0.001;
+
+    ctx.save();
+    ctx.scale(st.dpr, st.dpr);
+
+    // 1. Deep pond radial background
+    const bg = ctx.createRadialGradient(cx, cy, 10, cx, cy, maxR * 1.15);
+    bg.addColorStop(0, '#07221d');
+    bg.addColorStop(0.24, '#081b21');
+    bg.addColorStop(0.65, '#07111e');
+    bg.addColorStop(1, '#050a12');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Concentric Net Zones
+    const zones = [
+      { frac: 0.94, label: 'OUTER POND (#61–#150)', stroke: 'rgba(100,116,139,0.22)', fill: null, dash: [4, 6] },
+      { frac: 0.72, label: 'NEARBY POND (#16–#60)', stroke: 'rgba(56,189,248,0.22)', fill: null, dash: [4, 5] },
+      { frac: 0.42, label: 'AT THE RIM (#5–#15)', stroke: 'rgba(34,211,238,0.34)', fill: 'rgba(6,182,212,0.03)', dash: [6, 4] },
+      { frac: 0.22, label: 'BUY NET (TOP-4 SLOTS)', stroke: 'rgba(16,185,129,0.75)', fill: 'rgba(16,185,129,0.10)', dash: [] },
+    ];
+    for (const z of zones) {
+      const zr = z.frac * maxR;
+      ctx.beginPath();
+      ctx.arc(cx, cy, zr, 0, Math.PI * 2);
+      if (z.fill) { ctx.fillStyle = z.fill; ctx.fill(); }
+      ctx.setLineDash(z.dash);
+      ctx.strokeStyle = z.stroke;
+      ctx.lineWidth = z.frac === 0.22 ? 2 : 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Subtle net mesh lines inside the Buy Net (center circle)
+    const netR = 0.22 * maxR;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, netR, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(16,185,129,0.13)';
+    ctx.lineWidth = 1;
+    const step = 16;
+    for (let x = cx - netR; x <= cx + netR; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, cy - netR); ctx.lineTo(x, cy + netR); ctx.stroke();
+    }
+    for (let y = cy - netR; y <= cy + netR; y += step) {
+      ctx.beginPath(); ctx.moveTo(cx - netR, y); ctx.lineTo(cx + netR, y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // Zone labels at top-center of each ring
+    ctx.font = '600 10px "DM Mono", ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    for (const z of zones) {
+      const zr = z.frac * maxR;
+      ctx.fillStyle = z.frac === 0.22 ? 'rgba(52,211,153,0.92)' : z.frac === 0.42 ? 'rgba(103,232,249,0.75)' : 'rgba(148,163,184,0.58)';
+      ctx.fillText(z.label, cx, cy - zr + 13);
+    }
+
+    // 3. Draw swimming stock nodes
+    const now = Date.now();
+    for (let i = st.rows.length - 1; i >= 0; i--) {
+      const r = st.rows[i];
+      const n = st.nodes.get(r.symbol);
+      if (!n) continue;
+      const visible = matchesFilter(r);
+
+      // Smooth spring glide + gentle organic swimming bob
+      const bobX = Math.cos(t * n.speed + n.phase) * 2.4;
+      const bobY = Math.sin(t * n.speed * 1.15 + n.phase) * 2.4;
+      n.x += ((n.tx + bobX) - n.x) * 0.08;
+      n.y += ((n.ty + bobY) - n.y) * 0.08;
+      n.r += (n.tr - n.r) * 0.12;
+
+      const alpha = visible ? 1 : 0.12;
+      const isHot = r.symbol === st.hoveredSym || r.symbol === st.pinnedSym;
+      const l5 = st.l5Map.get(r.symbol);
+
+      // Subtle inward streak tail for big ΔRank jumpers (>= +100)
+      if (visible && fin(r.rankDelta) && r.rankDelta >= 100) {
+        const dx = n.x - cx, dy = n.y - cy;
+        const dist = Math.hypot(dx, dy) || 1;
+        const tailLen = Math.min(34, 14 + Math.log10(r.rankDelta) * 8);
+        const tx = n.x + (dx / dist) * tailLen;
+        const ty = n.y + (dy / dist) * tailLen;
+        const grad = ctx.createLinearGradient(n.x, n.y, tx, ty);
+        grad.addColorStop(0, 'rgba(52,211,153,0.75)');
+        grad.addColorStop(1, 'rgba(52,211,153,0)');
+        ctx.beginPath();
+        ctx.moveTo(n.x, n.y);
+        ctx.lineTo(tx, ty);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+
+      // SSE tick pulse ripple
+      if (visible && l5 && l5.flashAt && (now - l5.flashAt) < 900) {
+        const p = (now - l5.flashAt) / 900;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r + p * 16, 0, Math.PI * 2);
+        ctx.strokeStyle = l5.flashDir >= 0 ? `rgba(52,211,153,${(1 - p) * 0.7})` : `rgba(248,113,113,${(1 - p) * 0.7})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // Cyan pulse ring for ABSORBING
+      if (visible && r.l5State === 'ABSORBING') {
+        const pulse = 3.5 + Math.sin(t * 4.5 + n.phase) * 2;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r + pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(34,211,238,0.85)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+
+      // Amber dashed ring for THIN BOOK
+      if (visible && r.l5State === 'THIN BOOK') {
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r + 4, 0, Math.PI * 2);
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(245,158,11,0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Gold halo for Held
+      if (visible && r.held) {
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r + 4.5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(251,191,36,0.95)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
+      // Node fill color by live Day %
+      const dp = fin(r.dayPct) ? r.dayPct : 0;
+      let fill;
+      if (dp >= 4) fill = `rgba(16,185,129,${0.95 * alpha})`;
+      else if (dp > 0.15) fill = `rgba(52,211,153,${0.82 * alpha})`;
+      else if (dp <= -4) fill = `rgba(220,38,38,${0.95 * alpha})`;
+      else if (dp < -0.15) fill = `rgba(248,113,113,${0.82 * alpha})`;
+      else fill = `rgba(148,163,184,${0.65 * alpha})`;
+
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, isHot ? n.r + 2 : n.r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = isHot ? '#ffffff' : `rgba(15,23,42,${0.8 * alpha})`;
+      ctx.lineWidth = isHot ? 2 : 1.2;
+      ctx.stroke();
+
+      // Label for Top-15, Held, Big Jumpers, search match, or hovered
+      const showLabel = visible && (isHot || r.rank <= 15 || r.held || (fin(r.rankDelta) && r.rankDelta >= 150) || !!st.search);
+      if (showLabel) {
+        ctx.font = (r.rank <= 4 || r.held || isHot) ? '700 10.5px "DM Mono", ui-monospace, monospace' : '500 9.5px "DM Mono", ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isHot ? '#ffffff' : (r.held ? '#fde68a' : 'rgba(241,245,249,0.92)');
+        ctx.fillText(r.symbol, n.x, n.y - n.r - 4);
+      }
+    }
+
+    ctx.restore();
+    st.rafId = requestAnimationFrame(drawPondFrame);
+  }
+
+  function renderSectorsView() {
+    const el = $('pondSubSectors');
+    if (!el) return;
+    const bySec = new Map();
+    for (const r of st.rows.slice(0, 120)) {
+      const sec = r.sector || 'Other';
+      if (!bySec.has(sec)) bySec.set(sec, []);
+      bySec.get(sec).push(r);
+    }
+    const groups = [...bySec.entries()].map(([sector, list]) => {
+      const validDay = list.filter(x => fin(x.dayPct));
+      const avgDay = validDay.length ? validDay.reduce((a, b) => a + b.dayPct, 0) / validDay.length : 0;
+      const validSc = list.filter(x => fin(x.combined));
+      const avgScore = validSc.length ? validSc.reduce((a, b) => a + b.combined, 0) / validSc.length : 0;
+      const inNet = list.filter(x => x.rank <= 15).length;
+      return { sector, list, count: list.length, avgDay, avgScore, inNet };
+    }).sort((a, b) => b.count - a.count || b.avgDay - a.avgDay);
+
+    if (!groups.length) {
+      el.innerHTML = '<div class="py-10 text-center text-xs font-mono text-obs-t3">Loading Top-120 Blend3 sector clusters…</div>';
+      return;
+    }
+
+    const maxCnt = Math.max(1, groups[0].count);
+    el.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-[11px] font-mono text-obs-t3">
+        <div><strong class="text-obs-t1">Sector Gravity Map</strong> — Top-120 Blend3 candidates grouped by sector · Bubble size = stock count · Color = live SSE average Day %</div>
+        <div>${groups.length} active sectors</div>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-3.5 py-2">
+        ${groups.map(g => {
+          const size = Math.round(148 + (g.count / maxCnt) * 96);
+          const pos = g.avgDay >= 0;
+          const intensity = Math.min(0.32, 0.08 + Math.abs(g.avgDay) * 0.05);
+          const bg = pos ? `rgba(16,185,129,${intensity.toFixed(2)})` : `rgba(239,68,68,${intensity.toFixed(2)})`;
+          const brd = pos ? 'rgba(52,211,153,0.45)' : 'rgba(248,113,113,0.45)';
+          const top3 = g.list.slice(0, 3);
+          return `
+            <div class="rounded-full flex flex-col items-center justify-center text-center p-3 transition-transform hover:scale-[1.03] shadow-lg"
+                 style="width:${size}px;height:${size}px;background:radial-gradient(circle at 35% 30%, ${bg}, rgba(9,13,20,0.94));border:1.5px solid ${brd};">
+              <div class="text-[11px] font-bold text-obs-t1 leading-tight px-2 truncate max-w-[90%]" title="${esc(g.sector)}">${esc(g.sector)}</div>
+              <div class="font-mono text-xs font-bold mt-0.5 ${pos ? 'text-emerald-300' : 'text-red-300'}">${pctStr(g.avgDay)}</div>
+              <div class="font-mono text-[10px] text-obs-t3">${g.count} stocks${g.inNet ? ` · <span class="text-cyan-300">${g.inNet} in rim</span>` : ''}</div>
+              <div class="mt-1.5 flex flex-wrap items-center justify-center gap-1 px-1">
+                ${top3.map(s => `<a href="https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(s.symbol)}" target="_blank" rel="noopener noreferrer"
+                    class="px-1.5 py-0.5 rounded bg-obs-bg/85 border border-obs-border text-[9.5px] font-mono text-obs-t1 hover:border-cyan-400"
+                    title="#${s.rank} ${esc(s.symbol)} (${pctStr(s.dayPct)})">${esc(s.symbol)}</a>`).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderRunwayView() {
+    const el = $('pondSubRunway');
+    if (!el) return;
+    const list = st.heldRows;
+    if (!list.length) {
+      el.innerHTML = '<div class="py-10 text-center text-xs font-mono text-obs-t3">No open holdings right now.</div>';
+      return;
+    }
+    let totalMtm = 0;
+    const cards = list.map(r => {
+      const avg = r.avgCost || parseAvgCost(r);
+      const ltp = fin(r.ltp) ? r.ltp : avg;
+      const qty = fin(r.qty) ? r.qty : 0;
+      const retPct = (avg && fin(ltp)) ? ((ltp / avg) - 1) * 100 : 0;
+      const mtmRs = (avg && fin(ltp) && qty) ? (ltp - avg) * qty : 0;
+      totalMtm += mtmRs;
+      const cutPct = -6.0; // B0 EOD Cut
+      const armPct = (avg && fin(r.armPx)) ? ((r.armPx / avg) - 1) * 100 : 0.65;
+      const slPct = (avg && fin(r.slPx)) ? ((r.slPx / avg) - 1) * 100 : (fin(r.slPct) ? r.slPct : -6.0);
+      const greenArmed = slPct >= 0;
+
+      const minScale = Math.min(-8, Math.floor(Math.min(retPct, slPct, cutPct) - 1.5));
+      const maxScale = Math.max(8, Math.ceil(Math.max(retPct, slPct, armPct) + 2));
+      const span = Math.max(1, maxScale - minScale);
+      const pos = v => Math.max(1, Math.min(99, ((v - minScale) / span) * 100));
+
+      const symSafe = r.symbol.replace(/[^A-Z0-9._&-]/gi, '');
+      const tvUrl = `https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(r.symbol)}`;
+      const distCut = (retPct - cutPct).toFixed(2);
+      const distArm = (armPct - retPct).toFixed(2);
+
+      return `
+        <div class="rounded-xl bg-[#0b1220] border border-obs-border p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-obs-t1 font-mono">${esc(r.symbol)}</span>
+              <span class="text-[11px] font-mono text-obs-t3">${qty} sh @ ₹${fin(avg) ? avg.toFixed(2) : '—'}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${greenArmed ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/40' : retPct <= -6 ? 'bg-red-500/20 text-red-300 border border-red-400/50' : 'bg-obs-bg text-obs-t2 border border-obs-border'}">${greenArmed ? 'GREEN GTT ARMED' : retPct <= -6 ? 'B0 EOD CUT ZONE' : 'IN FLIGHT'}</span>
+            </div>
+            <div class="flex items-center gap-3 font-mono text-xs">
+              <span>LTP <strong class="text-obs-t1">₹${fin(ltp) ? ltp.toFixed(2) : '—'}</strong></span>
+              <span class="${retPct >= 0 ? 'text-emerald-400' : 'text-red-400'} font-bold">${pctStr(retPct)} (${mtmRs >= 0 ? '+' : ''}₹${inr(mtmRs)})</span>
+              <span class="inline-flex items-center gap-1">
+                <button type="button" onclick="if(typeof kiteOpen==='function')kiteOpen('${symSafe}')" class="w-5 h-5 rounded text-[10px] font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 cursor-pointer">Z</button>
+                <a href="${tvUrl}" target="_blank" rel="noopener noreferrer" class="w-5 h-5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 inline-flex items-center justify-center">T</a>
+              </span>
+            </div>
+          </div>
+
+          <!-- Horizontal Runway Gauge -->
+          <div class="relative h-9 select-none">
+            <div class="absolute left-0 right-0 top-4 h-2 rounded-full bg-slate-800/90 overflow-hidden">
+              <div class="absolute top-0 bottom-0 left-0 bg-red-500/25" style="width:${pos(cutPct)}%"></div>
+              <div class="absolute top-0 bottom-0 bg-emerald-500/20" style="left:${pos(armPct)}%;right:0"></div>
+            </div>
+            <!-- -6% B0 EOD Cut marker -->
+            <div class="absolute top-2.5 w-0.5 h-5 bg-red-400" style="left:${pos(cutPct)}%" title="-6.0% B0 EOD Cut">
+              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-red-300 whitespace-nowrap">-6% B0</span>
+            </div>
+            <!-- Avg Cost (0%) marker -->
+            <div class="absolute top-2.5 w-0.5 h-5 bg-slate-300" style="left:${pos(0)}%" title="Avg Cost">
+              <span class="absolute top-5 -translate-x-1/2 text-[9px] font-mono text-slate-300 whitespace-nowrap">Cost</span>
+            </div>
+            <!-- BE Arm marker -->
+            <div class="absolute top-2.5 w-0.5 h-5 bg-cyan-400" style="left:${pos(armPct)}%" title="BE Arm ₹${fin(r.armPx) ? r.armPx.toFixed(2) : '—'}">
+              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-cyan-300 whitespace-nowrap">Arm</span>
+            </div>
+            <!-- GTT / SL marker -->
+            <div class="absolute top-2 w-1 h-6 rounded ${greenArmed ? 'bg-emerald-400' : 'bg-amber-400'}" style="left:${pos(slPct)}%" title="${greenArmed ? 'Green GTT Trail' : 'SL'} ₹${fin(r.slPx) ? r.slPx.toFixed(2) : '—'}">
+              <span class="absolute top-5 -translate-x-1/2 text-[9px] font-mono ${greenArmed ? 'text-emerald-300' : 'text-amber-300'} whitespace-nowrap">${greenArmed ? 'GTT' : 'SL'}</span>
+            </div>
+            <!-- Live LTP Pin -->
+            <div class="absolute top-2 -translate-x-1/2 transition-all duration-300" style="left:${pos(retPct)}%">
+              <div class="w-4 h-4 rounded-full border-2 border-white shadow-lg ${retPct >= 0 ? 'bg-emerald-400' : 'bg-red-400'}"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-obs-t3 pt-1">
+            <span>Buffer to -6% B0 Cut: <strong class="${Number(distCut) > 0 ? 'text-obs-t1' : 'text-red-300'}">${Number(distCut) >= 0 ? '+' : ''}${distCut}%</strong></span>
+            <span>${retPct >= armPct ? '<strong class="text-emerald-300">Above BE Arm</strong>' : `To BE Arm: <strong class="text-cyan-300">+${distArm}%</strong>`}</span>
+            <span>SL / GTT: <strong class="text-obs-t1">${fin(r.slPx) ? '₹' + r.slPx.toFixed(2) : '—'} (${pctStr(slPct)})</strong></span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    el.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs font-mono">
+        <div class="text-obs-t3"><strong class="text-obs-t1">Holdings Runway</strong> — Live SSE risk/profit gauge across ${list.length} open holdings</div>
+        <div class="${totalMtm >= 0 ? 'text-emerald-400' : 'text-red-400'} font-bold">Total Live MTM: ${totalMtm >= 0 ? '+' : ''}₹${inr(totalMtm)}</div>
+      </div>
+      <div class="space-y-3">${cards}</div>
+    `;
+  }
+
+  function updateFilterCounts() {
+    const setTxt = (id, v) => { const e = $(id); if (e) e.textContent = String(v); };
+    setTxt('pfCntAll', st.rows.length);
+    setTxt('pfCntNet', st.rows.filter(r => r.rank <= 15).length);
+    setTxt('pfCntJump', st.rows.filter(r => fin(r.rankDelta) && r.rankDelta >= 100).length);
+    setTxt('pfCntHeld', st.heldRows.length);
+    setTxt('pfCntAbs', st.rows.filter(r => r.l5State === 'ABSORBING').length);
+  }
+
+  // =========================================================================
+  // SUB-VIEW 4: FULL-UNIVERSE MODEL-FREE SWARM (~2,500 NSE STOCKS, 60FPS)
+  // =========================================================================
+  const SWARM_CELL = 24;
+  const SWARM_SECTOR_PALETTE = [
+    '#34d399', '#38bdf8', '#f59e0b', '#a78bfa', '#fb7185', '#22d3ee', '#f97316', '#e879f9',
+    '#4ade80', '#60a5fa', '#facc15', '#c084fc', '#f43f5e', '#2dd4bf', '#fb923c', '#818cf8',
+    '#a3e635', '#94a3b8'
+  ];
+
+  function sectorColorFor(secIdx) {
+    return SWARM_SECTOR_PALETTE[(secIdx || 0) % SWARM_SECTOR_PALETTE.length];
+  }
+
+  function resizeSwarmCanvas() {
+    const canvas = $('swarmVizCanvas');
+    if (!canvas || st.mode !== 'pond' || st.subView !== 'swarm') return;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const w = Math.max(320, Math.floor(rect.width));
+    const h = Math.max(480, Math.min(640, Math.floor(window.innerHeight * 0.65)));
+    st.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    st.swarmCanvasW = w;
+    st.swarmCanvasH = h;
+    canvas.style.height = h + 'px';
+    canvas.width = Math.floor(w * st.dpr);
+    canvas.height = Math.floor(h * st.dpr);
+    recomputeSwarmTargets();
+  }
+
+  function updateSwarmColorButtons() {
+    document.querySelectorAll('.swarm-clr-btn').forEach(btn => {
+      const on = btn.getAttribute('data-swarm-clr') === st.swarmColorBy;
+      btn.className = 'swarm-clr-btn px-2.5 py-0.5 rounded-md border cursor-pointer transition-all ' +
+        (on ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
+    });
+    renderSwarmLegend();
+  }
+
+  function renderSwarmLegend() {
+    const leg = $('swarmLegendBar');
+    if (!leg) return;
+    if (st.swarmColorBy === 'day') {
+      leg.innerHTML = `
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</span>
+        <span class="inline-flex items-center gap-1.5"><span class="text-cyan-300">━━●</span>Fast Velocity Comet Tail</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</span>
+      `;
+      return;
+    }
+    // Crisp top-10 sectors legend when Color: Sector is active
+    const counts = new Map();
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const si = st.swarmDots[i].secIdx;
+      counts.set(si, (counts.get(si) || 0) + 1);
+    }
+    const topSecs = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    leg.innerHTML = topSecs.map(([si, cnt]) => {
+      const name = (st.swarmSectors[si] || 'Other').slice(0, 16);
+      return `<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)} (${cnt})</span></span>`;
+    }).join('');
+  }
+
+  function recomputeSwarmTargets() {
+    const w = st.swarmCanvasW || 960;
+    const h = st.swarmCanvasH || 580;
+    const padX = 44, padY = 38;
+    const innerW = w - padX * 2;
+    const innerH = h - padY * 2;
+
+    // 100% Pure Data-Driven Positioning (ZERO artificial gravity):
+    // X = Live Day % (-10..+10), Y = CIR (Position in Day Range 0..1, near-highs float to top)
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const d = st.swarmDots[i];
+      const clampedDay = Math.max(-10, Math.min(10, d.dayPct));
+      const nx = (clampedDay + 10) / 20;
+      const ny = 1 - Math.max(0, Math.min(1, d.cir));
+      d.tx = padX + nx * innerW + d.jx * 6;
+      d.ty = padY + ny * innerH + d.jy * 6;
+    }
+  }
+
+  async function fetchSwarmData() {
+    if (st.mode !== 'pond' || st.subView !== 'swarm' || st.swarmFetching) return;
+    st.swarmFetching = true;
+    try {
+      const r = await fetch(HELPER + '/api/universe-swarm', { cache: 'no-store' });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (!j || !Array.isArray(j.rows)) return;
+      st.swarmSectors = Array.isArray(j.sectors) ? j.sectors : [];
+      st.swarmCount = j.rows.length;
+      const lbl = $('swarmCountLbl');
+      if (lbl) lbl.textContent = st.swarmCount.toLocaleString('en-IN');
+
+      const heldSet = new Set(st.heldRows.map(x => x.symbol));
+      const w = st.swarmCanvasW || 960;
+      const h = st.swarmCanvasH || 580;
+      const nextDots = [];
+      for (let i = 0; i < j.rows.length; i++) {
+        const row = j.rows[i];
+        const sym = row[0], secIdx = row[1], ltp = row[2], dayPct = row[3], cir = row[4], turnCr = row[5], vel5 = row[6];
+        let d = st.swarmBySym.get(sym);
+        const rad = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, turnCr)) * 2.1);
+        if (!d) {
+          const ha = hashAngle(sym);
+          const hb = hashAngle(sym + '_j');
+          d = {
+            sym, secIdx, ltp, prevLtp: ltp, dayPct, cir, turnCr, velPct: vel5, burstPct: 0,
+            r: rad, held: heldSet.has(sym),
+            x: w * 0.5 + Math.cos(ha) * 140,
+            y: h * 0.5 + Math.sin(ha) * 140,
+            px: w * 0.5 + Math.cos(ha) * 140,
+            py: h * 0.5 + Math.sin(ha) * 140,
+            tx: w * 0.5, ty: h * 0.5,
+            ang: ha, phase: hb,
+            jx: ((ha / (Math.PI * 2)) - 0.5) * 2,
+            jy: ((hb / (Math.PI * 2)) - 0.5) * 2,
+            jr: (hb / (Math.PI * 2)),
+          };
+          st.swarmBySym.set(sym, d);
+        } else {
+          const burst = (d.ltp > 0 && ltp > 0) ? ((ltp - d.ltp) / d.ltp) * 100 : 0;
+          d.prevLtp = d.ltp;
+          d.ltp = ltp;
+          d.secIdx = secIdx;
+          d.dayPct = dayPct;
+          d.cir = cir;
+          d.turnCr = turnCr;
+          d.burstPct = burst;
+          d.velPct = Math.abs(burst) >= 0.15 ? (vel5 + burst * 2) : vel5;
+          d.r = rad;
+          d.held = heldSet.has(sym);
+        }
+        nextDots.push(d);
+      }
+      st.swarmDots = nextDots;
+      recomputeSwarmTargets();
+      if (st.swarmColorBy === 'sector') renderSwarmLegend();
+      if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
+    } catch (_) { /* ignore transient poll errors */ }
+    finally { st.swarmFetching = false; }
+  }
+
+  function hitTestSwarm(clientX, clientY) {
+    const canvas = $('swarmVizCanvas');
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    const gx = Math.floor(mx / SWARM_CELL);
+    const gy = Math.floor(my / SWARM_CELL);
+    let best = null, bestD = Infinity;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const bucket = st.swarmGrid.get(((gx + dx) << 16) ^ (gy + dy));
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const d = bucket[i];
+          const dist = Math.hypot(mx - d.x, my - d.y);
+          if (dist <= d.r + 7 && dist < bestD) { best = d.sym; bestD = dist; }
+        }
+      }
+    }
+    return best;
+  }
+
+  function onSwarmMove(ev) {
+    const hit = hitTestSwarm(ev.clientX, ev.clientY);
+    const canvas = $('swarmVizCanvas');
+    if (canvas) canvas.style.cursor = hit ? 'pointer' : 'crosshair';
+    if (st.swarmPinSym) return;
+    if (hit !== st.swarmHoverSym) {
+      st.swarmHoverSym = hit;
+      if (hit) renderSwarmTooltip(hit);
+      else hideSwarmTooltip();
+    }
+  }
+
+  function onSwarmClick(ev) {
+    const hit = hitTestSwarm(ev.clientX, ev.clientY);
+    if (hit) {
+      st.swarmPinSym = (st.swarmPinSym === hit) ? null : hit;
+      st.swarmHoverSym = hit;
+      if (st.swarmPinSym) renderSwarmTooltip(st.swarmPinSym);
+      else hideSwarmTooltip();
+    } else {
+      st.swarmPinSym = null;
+      st.swarmHoverSym = null;
+      hideSwarmTooltip();
+    }
+  }
+
+  function hideSwarmTooltip() {
+    const tip = $('swarmTooltip');
+    if (tip) tip.classList.add('hidden');
+  }
+
+  function renderSwarmTooltip(sym) {
+    const tip = $('swarmTooltip');
+    const d = st.swarmBySym.get(sym);
+    if (!tip || !d) { hideSwarmTooltip(); return; }
+    const sec = st.swarmSectors[d.secIdx] || 'Other';
+    const symSafe = d.sym.replace(/[^A-Z0-9._&-]/gi, '');
+    const tvUrl = `https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(d.sym)}`;
+    const dayCls = d.dayPct >= 0 ? 'text-emerald-400' : 'text-red-400';
+    const velCls = d.velPct >= 0.3 ? 'text-cyan-300' : d.velPct <= -0.3 ? 'text-red-300' : 'text-obs-t2';
+    tip.innerHTML = `
+      <div class="flex items-start justify-between gap-2 mb-1.5">
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-sm font-bold text-obs-t1">${esc(d.sym)}</span>
+            ${d.held ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50">HELD</span>' : ''}
+          </div>
+          <div class="text-[10px] text-obs-t3 truncate max-w-[175px]">${esc(sec)}</div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="if(typeof kiteOpen==='function')kiteOpen('${symSafe}')" title="Open in Zerodha Kite" class="w-6 h-6 rounded text-[10px] font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 cursor-pointer">Z</button>
+          <a href="${tvUrl}" target="_blank" rel="noopener noreferrer" title="Open in TradingView" class="w-6 h-6 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 inline-flex items-center justify-center">T</a>
+          ${st.swarmPinSym ? `<button type="button" onclick="window.RSPond.unpinSwarm()" class="w-6 h-6 rounded text-xs text-obs-t3 hover:text-obs-t1 cursor-pointer">&times;</button>` : ''}
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+        <div class="text-obs-t3">LTP</div><div class="text-right font-semibold text-obs-t1">₹${d.ltp.toFixed(2)}</div>
+        <div class="text-obs-t3">Day %</div><div class="text-right font-semibold ${dayCls}">${pctStr(d.dayPct)}</div>
+        <div class="text-obs-t3">Velocity (5m)</div><div class="text-right font-semibold ${velCls}">${pctStr(d.velPct)}</div>
+        <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
+        <div class="text-obs-t3">Turnover</div><div class="text-right text-obs-t1">₹${d.turnCr.toFixed(2)} Cr</div>
+      </div>
+    `;
+    tip.classList.remove('hidden');
+    const pad = 12, tw = 288, th = 178;
+    let left = d.x + d.r + 14, top = d.y - 32;
+    if (left + tw > st.swarmCanvasW - pad) left = d.x - d.r - tw - 14;
+    if (left < pad) left = pad;
+    if (top + th > st.swarmCanvasH - pad) top = st.swarmCanvasH - th - pad;
+    if (top < pad) top = pad;
+    tip.style.left = Math.round(left) + 'px';
+    tip.style.top = Math.round(top) + 'px';
+  }
+
+  function drawSwarmFrame(ts) {
+    st.rafId = null;
+    if (st.mode !== 'pond' || st.subView !== 'swarm' || st.activeTab !== 'grid' || document.hidden) return;
+    const canvas = $('swarmVizCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = st.swarmCanvasW || 960;
+    const h = st.swarmCanvasH || 580;
+    const t = ts * 0.001;
+
+    ctx.save();
+    ctx.scale(st.dpr, st.dpr);
+    ctx.fillStyle = '#050911';
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw pure Flow Field axes & quadrant labels (zero artificial gravity)
+    {
+      const padX = 44, padY = 38;
+      const innerW = w - padX * 2, innerH = h - padY * 2;
+      const midX = padX + innerW * 0.5;
+      const midY = padY + innerH * 0.5;
+      ctx.strokeStyle = 'rgba(100,116,139,0.16)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 5]);
+      for (const pct of [-5, 0, 5]) {
+        const x = padX + ((pct + 10) / 20) * innerW;
+        ctx.beginPath(); ctx.moveTo(x, padY); ctx.lineTo(x, h - padY); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(padX, midY); ctx.lineTo(w - padX, midY); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = '600 10px "DM Mono", ui-monospace, monospace';
+      ctx.fillStyle = 'rgba(52,211,153,0.45)';
+      ctx.textAlign = 'right';
+      ctx.fillText('BREAKOUT RUNNERS (GREEN · NEAR DAY HIGH) ↗', w - padX, padY - 10);
+      ctx.fillStyle = 'rgba(251,191,36,0.38)';
+      ctx.fillText('FADING SPIKES (GREEN · OFF HIGHS) ↘', w - padX, h - padY + 20);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(56,189,248,0.42)';
+      ctx.fillText('↖ REBOUNDING DIPS (RED · BOUNCING)', padX, padY - 10);
+      ctx.fillStyle = 'rgba(248,113,113,0.45)';
+      ctx.fillText('↙ SELLOFF / CAPITULATION (RED · NEAR LOWS)', padX, h - padY + 20);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(148,163,184,0.45)';
+      ctx.fillText('-5%', padX + innerW * 0.25, h - 8);
+      ctx.fillText('0% Flat', midX, h - 8);
+      ctx.fillText('+5%', padX + innerW * 0.75, h - 8);
+    }
+
+    // Rebuild O(1) spatial hash grid & draw all ~2,500 dots in one pass
+    st.swarmGrid.clear();
+    const q = st.search;
+    const hotSym = st.swarmPinSym || st.swarmHoverSym;
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const d = st.swarmDots[i];
+      const bobX = Math.cos(t * 0.9 + d.phase) * 1.1;
+      const bobY = Math.sin(t * 1.05 + d.phase) * 1.1;
+      d.px = d.x;
+      d.py = d.y;
+      d.x += ((d.tx + bobX) - d.x) * 0.11;
+      d.y += ((d.ty + bobY) - d.y) * 0.11;
+
+      // Insert into spatial hash
+      const gx = Math.floor(d.x / SWARM_CELL);
+      const gy = Math.floor(d.y / SWARM_CELL);
+      const key = (gx << 16) ^ gy;
+      let bucket = st.swarmGrid.get(key);
+      if (!bucket) { bucket = []; st.swarmGrid.set(key, bucket); }
+      bucket.push(d);
+
+      const match = !q || d.sym.toLowerCase().includes(q) || (st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q);
+      const alpha = match ? 1 : 0.1;
+      const isHot = d.sym === hotSym;
+      const speed = Math.abs(d.velPct);
+
+      // Velocity comet tail for fast movers (|velPct| >= 0.6% or live displacement)
+      const dx = d.x - d.px, dy = d.y - d.py;
+      const stepDist = Math.hypot(dx, dy);
+      if (match && (speed >= 0.7 || stepDist >= 1.2)) {
+        const tailScale = Math.min(24, 6 + speed * 5 + stepDist * 3.5);
+        const dirX = stepDist > 0.2 ? (dx / stepDist) : (d.velPct >= 0 ? 0.85 : -0.85);
+        const dirY = stepDist > 0.2 ? (dy / stepDist) : (d.velPct >= 0 ? -0.52 : 0.52);
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x - dirX * tailScale, d.y - dirY * tailScale);
+        ctx.strokeStyle = d.dayPct >= 0 ? `rgba(34,211,238,${0.55 * alpha})` : `rgba(248,113,113,${0.55 * alpha})`;
+        ctx.lineWidth = Math.max(1.2, d.r * 0.45);
+        ctx.stroke();
+      }
+
+      // Color by Day % OR Sector (so natural sector herds emerge visually with zero forced clustering)
+      let fill;
+      if (st.swarmColorBy === 'sector') {
+        ctx.globalAlpha = match ? 0.82 : 0.08;
+        fill = sectorColorFor(d.secIdx);
+      } else {
+        ctx.globalAlpha = 1;
+        if (d.dayPct >= 5) fill = `rgba(16,185,129,${0.95 * alpha})`;
+        else if (d.dayPct >= 1.5) fill = `rgba(52,211,153,${0.82 * alpha})`;
+        else if (d.dayPct > 0.15) fill = `rgba(52,211,153,${0.52 * alpha})`;
+        else if (d.dayPct <= -5) fill = `rgba(220,38,38,${0.95 * alpha})`;
+        else if (d.dayPct <= -1.5) fill = `rgba(248,113,113,${0.82 * alpha})`;
+        else if (d.dayPct < -0.15) fill = `rgba(248,113,113,${0.52 * alpha})`;
+        else fill = `rgba(148,163,184,${0.38 * alpha})`;
+      }
+
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, isHot ? d.r + 3 : d.r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (d.held && match) {
+        ctx.strokeStyle = 'rgba(251,191,36,0.95)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      } else if (isHot) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Label big search hits, held stocks, or hovered dot
+      if (isHot || (q && match) || (d.held && match)) {
+        ctx.font = '700 10px "DM Mono", ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isHot ? '#ffffff' : '#fde68a';
+        ctx.fillText(d.sym, d.x, d.y - d.r - 4);
+      }
+    }
+
+    ctx.restore();
+    st.rafId = requestAnimationFrame(drawSwarmFrame);
+  }
+
+  function updateSubViewButtons() {
+    document.querySelectorAll('.pond-sub-btn').forEach(btn => {
+      const on = btn.getAttribute('data-pond-sub') === st.subView;
+      btn.className = 'pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all ' +
+        (on ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'bg-obs-bg border-obs-border text-obs-t2 hover:text-obs-t1');
+    });
+    const fbar = $('pondFilterBar'), sbar = $('swarmControlBar');
+    if (fbar) fbar.classList.toggle('hidden', st.subView !== 'pond');
+    if (sbar) sbar.classList.toggle('hidden', st.subView !== 'swarm');
+    const pPond = $('pondSubPond'), pSwarm = $('pondSubSwarm'), pSec = $('pondSubSectors'), pRun = $('pondSubRunway');
+    if (pPond) pPond.classList.toggle('hidden', st.subView !== 'pond');
+    if (pSwarm) pSwarm.classList.toggle('hidden', st.subView !== 'swarm');
+    if (pSec) pSec.classList.toggle('hidden', st.subView !== 'sectors');
+    if (pRun) pRun.classList.toggle('hidden', st.subView !== 'runway');
+  }
+
+  function updateFilterButtons() {
+    document.querySelectorAll('.pond-flt-btn').forEach(btn => {
+      const on = btn.getAttribute('data-pond-flt') === st.filter;
+      btn.className = 'pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
+        (on ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
+    });
+  }
+
+  function syncAnimationLoop() {
+    const isCanvas = st.subView === 'pond' || st.subView === 'swarm';
+    const shouldRun = st.mode === 'pond' && isCanvas && st.activeTab === 'grid' && !document.hidden;
+    if (st.rafId) {
+      cancelAnimationFrame(st.rafId);
+      st.rafId = null;
+    }
+    if (shouldRun) {
+      if (st.subView === 'pond') {
+        resizeCanvas();
+        st.rafId = requestAnimationFrame(drawPondFrame);
+      } else if (st.subView === 'swarm') {
+        resizeSwarmCanvas();
+        st.rafId = requestAnimationFrame(drawSwarmFrame);
+      }
+    }
+    // Manage Swarm 2.5s poll strictly when Swarm is active
+    const shouldPollSwarm = st.mode === 'pond' && st.subView === 'swarm' && st.activeTab === 'grid' && !document.hidden;
+    if (shouldPollSwarm && !st.swarmPollTimer) {
+      fetchSwarmData();
+      st.swarmPollTimer = setInterval(() => {
+        if (st.mode === 'pond' && st.subView === 'swarm' && st.activeTab === 'grid' && !document.hidden) fetchSwarmData();
+      }, 2500);
+    } else if (!shouldPollSwarm && st.swarmPollTimer) {
+      clearInterval(st.swarmPollTimer);
+      st.swarmPollTimer = null;
+    }
+  }
+
+  function setMode(mode) {
+    const next = mode === 'pond' ? 'pond' : 'table';
+    st.mode = next;
+    const isPond = next === 'pond';
+    const bTbl = $('btnViewTable'), bPnd = $('btnViewPond');
+    const activeCls = 'px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+    const idleCls = 'px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent';
+    if (bTbl) bTbl.className = isPond ? idleCls : activeCls;
+    if (bPnd) bPnd.className = (isPond ? activeCls : idleCls) + ' flex items-center gap-1';
+
+    const tblWrap = $('rankTableWrap'), pager = $('gridPager'), host = $('pondVizHost');
+    if (tblWrap) tblWrap.classList.toggle('hidden', isPond);
+    if (pager) pager.classList.toggle('hidden', isPond);
+    if (host) host.classList.toggle('hidden', !isPond);
+
+    if (isPond) {
+      ensureShell();
+      if (!st.rows.length && window.CK && typeof window.CK.getStocks === 'function') {
+        ingestRows(window.CK.getStocks(), []);
+      }
+      fetchPondData(true);
+      if (!st.pollTimer) {
+        st.pollTimer = setInterval(() => {
+          if (st.mode === 'pond' && st.activeTab === 'grid' && !document.hidden) fetchPondData(false);
+        }, 15000);
+      }
+      updateSubViewButtons();
+      if (st.subView === 'sectors') renderSectorsView();
+      else if (st.subView === 'runway') renderRunwayView();
+      syncAnimationLoop();
+    } else {
+      if (st.pollTimer) { clearInterval(st.pollTimer); st.pollTimer = null; }
+      if (st.swarmPollTimer) { clearInterval(st.swarmPollTimer); st.swarmPollTimer = null; }
+      st.pinnedSym = null;
+      st.hoveredSym = null;
+      st.swarmPinSym = null;
+      st.swarmHoverSym = null;
+      syncAnimationLoop();
+    }
+  }
+
+  function setSubView(sub) {
+    if (!['pond', 'swarm', 'sectors', 'runway'].includes(sub)) return;
+    st.subView = sub;
+    updateSubViewButtons();
+    if (sub === 'sectors') renderSectorsView();
+    else if (sub === 'runway') renderRunwayView();
+    syncAnimationLoop();
+  }
+
+  function setSwarmColor(mode) {
+    if (!['day', 'sector'].includes(mode)) return;
+    st.swarmColorBy = mode;
+    updateSwarmColorButtons();
+  }
+
+  function setFilter(flt) {
+    if (!['all', 'net', 'jumpers', 'held', 'absorbing'].includes(flt)) return;
+    st.filter = flt;
+    updateFilterButtons();
+  }
+
+  function onSseDelta(q) {
+    if (!q || typeof q !== 'object') return;
+    const now = Date.now();
+    let touchedHeld = false;
+    let touchedSector = false;
+    for (const sym of Object.keys(q)) {
+      const u = q[sym];
+      if (!u) continue;
+      const prev = st.l5Map.get(sym) || {};
+      const flashDir = (fin(u.ltp) && fin(prev.ltp) && u.ltp !== prev.ltp) ? (u.ltp > prev.ltp ? 1 : -1) : 0;
+      st.l5Map.set(sym, {
+        ltp: fin(u.ltp) ? u.ltp : prev.ltp,
+        dayPct: fin(u.dayPct) ? u.dayPct : prev.dayPct,
+        l5State: u.l5State || prev.l5State || '',
+        spreadPct: fin(u.spreadPct) ? u.spreadPct : prev.spreadPct,
+        flashDir: flashDir || prev.flashDir || 0,
+        flashAt: flashDir ? now : (prev.flashAt || 0),
+      });
+      const r = st.bySym.get(sym);
+      if (r) {
+        if (fin(u.ltp)) r.ltp = u.ltp;
+        if (fin(u.dayPct)) r.dayPct = u.dayPct;
+        if (u.l5State) r.l5State = u.l5State;
+        if (r.held) touchedHeld = true;
+        touchedSector = true;
+      }
+      const d = st.swarmBySym.get(sym);
+      if (d) {
+        if (fin(u.ltp)) d.ltp = u.ltp;
+        if (fin(u.dayPct)) d.dayPct = u.dayPct;
+      }
+    }
+    if (st.mode !== 'pond') return;
+    if (st.subView === 'runway' && touchedHeld) renderRunwayView();
+    else if (st.subView === 'sectors' && touchedSector && (now - st.lastFrameTs > 1200)) {
+      st.lastFrameTs = now;
+      renderSectorsView();
+    } else if (st.subView === 'pond') {
+      const tipSym = st.pinnedSym || st.hoveredSym;
+      if (tipSym && q[tipSym]) renderTooltip(tipSym);
+    } else if (st.subView === 'swarm') {
+      const tipSym = st.swarmPinSym || st.swarmHoverSym;
+      if (tipSym && q[tipSym]) renderSwarmTooltip(tipSym);
+    }
+  }
+
+  function onCockpitPayload(p) {
+    if (st.mode !== 'pond') return;
+    if (p && Array.isArray(p.stocks) && !st.rows.length) {
+      ingestRows(p.stocks, []);
+    }
+  }
+
+  function onTabChange(tab) {
+    st.activeTab = tab || 'grid';
+    syncAnimationLoop();
+  }
+
+  function onSearch(val) {
+    st.search = String(val || '').trim().toLowerCase();
+  }
+
+  window.RSPond = {
+    setMode,
+    setSubView,
+    setSwarmColor,
+    setFilter,
+    unpin: () => { st.pinnedSym = null; st.hoveredSym = null; hideTooltip(); },
+    unpinSwarm: () => { st.swarmPinSym = null; st.swarmHoverSym = null; hideSwarmTooltip(); },
+    onSseDelta,
+    onCockpitPayload,
+    onTabChange,
+    onSearch,
+    _state: st,
+  };
+})();
