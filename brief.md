@@ -1,10 +1,11 @@
-# Active Task: Deployed v2104 / Operational
+# Active Task: Deployed v2105 / Operational
 
-Rocket Scanner v2104 deployed at 2026-12-29 08:57 IST. System operational and in sync with origin/master.
+Rocket Scanner v2105 deployed at 2026-12-29 09:01 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2105:** Fix Blend50 prevRank auto-seed loader (safeReadJsonl) for PH-022 live parity
 - **v2104:** Fix Blend50 rolling deliv_5d_t1 + live OHLCV parity (A-127.2) and 5 Top-10 UI truth bugs (sectors, prevRank seed, DRAGARWQ fallback, batch header/rows, ₹72K/d pill)
 - **v2103:** Wire st.baseBarsBySym into live Blend50 scorer + trim /api/top10-predictions <= 70 KB
 - **v2102:** Add mandatory E2E live execution dry-run gate (test-e2e-live-pipe.cjs) + fix Blend50/M4 900s quoteTtl + kill [Arena Status] logger
