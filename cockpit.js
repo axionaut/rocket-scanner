@@ -62,7 +62,7 @@
   function applyPayload(p, opts) {
     if (!p || typeof p !== 'object') return;
     const skipStocks = !!(opts && opts.skipStocks);
-    if (['blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1', 'combined', 'single'].includes(p.executionMode)) { state.executionMode = p.executionMode; renderExecModeBar(); }
+    if (['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1', 'combined', 'single'].includes(p.executionMode)) { state.executionMode = p.executionMode; renderExecModeBar(); }
     if (p.marketPhysics && typeof p.marketPhysics === 'object') {
       state.marketPhysics = p.marketPhysics;
       syncSharedPhysics(p.marketPhysics);
@@ -146,7 +146,7 @@
       const trigSet = new Set(Array.isArray(st.triggeredModels) ? st.triggeredModels : []);
       const votes = activeModels.map(m => {
         const rawVal = fin(st.rawScores && st.rawScores[m.id]) ? st.rawScores[m.id] : (fin(st.scores && st.scores[m.id]) ? st.scores[m.id] : null);
-        const normSc = (m.id === 'M4_DIALWAVE1_ALL5' || m.id === 'BLEND50_M4_M6' || m.id === 'BLEND3_M4_M6_M7')
+        const normSc = (m.id === 'M4_DIALWAVE1_ALL5' || m.id === 'BLEND50_M4_M6' || m.id === 'BLEND3_M4_M6_M7' || m.id === 'BLEND4_M4_M6_M7_M9')
           ? (rawVal != null ? Math.round(Math.tanh(rawVal / 6.0) * 1000) / 10 : null)
           : (fin(st.scores && st.scores[m.id]) ? Math.round(st.scores[m.id]) : null);
         return {
@@ -252,7 +252,7 @@
     set('lblLeagueCount', String(nGrid + nShadow));
     set('lblGridCount', String(nGrid));
     set('lblShadowCount', String(nShadow));
-    set('lblActiveGrid', state.executionMode === 'blend3_m4_m6_m7' ? 'Blend3 M4+M6+M7D (Live)' : (state.executionMode === 'blend50_m4_m6' ? 'Blend50 M4+M6 (Live)' : (state.executionMode === 'm4_dialwave1' ? 'M4 DialWave1 (Live)' : `${nGrid} Models`)));
+    set('lblActiveGrid', state.executionMode === 'blend4_m4_m6_m7_m9' ? 'Blend4 M4+M6+M7D+M9 (Live)' : (state.executionMode === 'blend3_m4_m6_m7' ? 'Blend3 M4+M6+M7D (Live)' : (state.executionMode === 'blend50_m4_m6' ? 'Blend50 M4+M6 (Live)' : (state.executionMode === 'm4_dialwave1' ? 'M4 DialWave1 (Live)' : `${nGrid} Models`))));
     try { state.filters = liveFilters(); } catch (_) { /* engine rules not loaded yet */ }
     const dialCnt = (typeof TOP10_DATA !== 'undefined' && TOP10_DATA && Array.isArray(TOP10_DATA.dialBoard) && TOP10_DATA.dialBoard.length) ? TOP10_DATA.dialBoard.length : 0;
     set('navMethCount', String(dialCnt > 0 ? dialCnt : state.filters.filter(f => f.enabled).length));
@@ -409,7 +409,7 @@
               const isNeg = sc != null && sc < 0;
               const barCls = sc == null ? 'bg-slate-700' : isNeg ? 'bg-red-500' : sc >= 60 ? 'bg-emerald-400' : sc >= 35 ? 'bg-amber-400' : 'bg-slate-600';
               const txtCls = sc == null ? 'text-obs-t3' : isNeg ? 'text-red-400' : sc >= 60 ? 'text-emerald-300' : sc >= 35 ? 'text-amber-300' : 'text-obs-t3';
-              const isM4 = v.id === 'M4_DIALWAVE1_ALL5' || v.id === 'BLEND50_M4_M6' || v.id === 'BLEND3_M4_M6_M7';
+              const isM4 = v.id === 'M4_DIALWAVE1_ALL5' || v.id === 'BLEND50_M4_M6' || v.id === 'BLEND3_M4_M6_M7' || v.id === 'BLEND4_M4_M6_M7_M9';
               const lbl = sc == null ? '—' : (sc > 0 ? '+' : '') + (isM4 ? sc.toFixed(1) : sc) + '%';
               const subScoreHtml = (isM4 && v.raw != null) ? `<span class="ml-1 text-[10px] text-obs-t3">(${Number(v.raw).toFixed(2)})</span>` : '';
               const rawTxt = v.raw != null ? ` · Raw: ${v.raw > 0 ? '+' : ''}${v.raw}` : '';
@@ -659,8 +659,8 @@
 
     const catOrder = ['ALL', 'Price/Vol', 'Volume', 'L5 Book', 'Sector', 'Fundamental', 'REG1 Surv', 'Deals/Band', 'Event', 'League'];
     const catCounts = { ALL: board.length };
-    const m4IsLive = ['blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend3_m4_m6_m7');
-    const isBlendLiveKpi = ['blend3_m4_m6_m7', 'blend50_m4_m6'].includes(state.executionMode || 'blend3_m4_m6_m7');
+    const m4IsLive = ['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend4_m4_m6_m7_m9');
+    const isBlendLiveKpi = ['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6'].includes(state.executionMode || 'blend4_m4_m6_m7_m9');
     let learnedCnt = 0, observingCnt = 0, maxAbsW = 0.05;
     board.forEach(d => {
       catCounts[d.category] = (catCounts[d.category] || 0) + 1;
@@ -1431,12 +1431,12 @@
 
   function renderExecModeBar() {
     const bar = $('ckExecModeBar'); if (!bar) return;
-    const mode = state.executionMode || 'blend3_m4_m6_m7';
+    const mode = state.executionMode || 'blend4_m4_m6_m7_m9';
     const btn = (m, lbl) => `<button type="button" onclick="CK.setExecutionMode('${m}')" class="px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold transition-all ${mode === m ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300' : 'bg-obs-surface border-obs-border text-obs-t2 hover:text-obs-t1'}">${lbl}</button>`;
-    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">Blend3 (94% Blend50 + 6% M7D_Bag5 + PH-022) buys Top-4 T-1 rockets at 15:20–15:25 IST (≤30% cap + 2% ADV + T18 trail); 1-click rollback to Blend50 / M4 / Combined / Single.</span></div><div class="flex items-center gap-1.5 flex-wrap">${btn('blend3_m4_m6_m7', 'Blend3 M4+M6+M7D (Live)')}${btn('blend50_m4_m6', 'Blend50 M4+M6')}${btn('m4_dialwave1', 'M4 DialWave1')}${btn('combined', 'Combined')}${btn('single', 'Single Model')}</div>`;
+    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">Blend4 (92% Blend3 + 8% M9 1m Micro) buys Top-4 T-1 rockets at 15:20–15:25 IST (≤30% cap + 2% ADV + T18 trail + B0 -4%); 1-click rollback to Blend3 / Blend50 / M4 / Combined / Single.</span></div><div class="flex items-center gap-1.5 flex-wrap">${btn('blend4_m4_m6_m7_m9', 'Blend4 M4+M6+M7D+M9 (Live)')}${btn('blend3_m4_m6_m7', 'Blend3 M4+M6+M7D')}${btn('blend50_m4_m6', 'Blend50 M4+M6')}${btn('m4_dialwave1', 'M4 DialWave1')}${btn('combined', 'Combined')}${btn('single', 'Single Model')}</div>`;
   }
   async function setExecutionMode(mode) {
-    if (!['blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1', 'combined', 'single'].includes(mode)) return;
+    if (!['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1', 'combined', 'single'].includes(mode)) return;
     state.executionMode = mode; renderExecModeBar(); renderMethodology(); renderTop10();
     try {
       const r = await fetch(HELPER + '/api/execution-controls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ executionMode: mode }) });
@@ -1556,8 +1556,8 @@
     const wSrc = TOP10_DATA.weightSource || 'bootstrap_uniform';
     const uStats = TOP10_DATA.universeStats || {};
     const kpi = (lbl, val, sub, cls, titleTxt) => `<div ${titleTxt ? `title="${escTop(titleTxt)}"` : ''} class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5${titleTxt ? ' cursor-help' : ''}"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
-    const m4IsLive = ['blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend3_m4_m6_m7');
-    const isBlendLiveKpi = ['blend3_m4_m6_m7', 'blend50_m4_m6'].includes(state.executionMode || 'blend3_m4_m6_m7');
+    const m4IsLive = ['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend4_m4_m6_m7_m9');
+    const isBlendLiveKpi = ['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6'].includes(state.executionMode || 'blend4_m4_m6_m7_m9');
     const se = TOP10_DATA.shadowEngine || null;
     const shScTop = (se && se.scorecard) || TOP10_DATA.shadowScorecard || {};
     // Strict M4 truth: NEVER fall back to legacy m121c scorecard when M4 DIALWAVE1 is live!
@@ -1573,7 +1573,7 @@
     const dialArr = Array.isArray(TOP10_DATA.dialBoard) ? TOP10_DATA.dialBoard : [];
     const liveM4Dials = dialArr.filter(d => d && (d.status === 'LIVE_M4' || d.status === 'SHADOW_M4' || d.status === 'LEARNED')).length || (se && se.nFeatures) || 135;
     kEl.innerHTML = [
-      kpi('Live Model', (state.executionMode || 'blend3_m4_m6_m7') === 'blend3_m4_m6_m7' ? 'BLEND3 M4+M6+M7D' : (isBlendLiveKpi ? 'BLEND50 M4+M6' : (m4IsLive ? 'M4 DIALWAVE1' : (isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING'))), `${isFrozen ? 'Frozen 15:25 IST' : 'Buys 15:20–15:25 IST'} · ${liveM4Dials} LIVE_M4 Dials`, 'text-emerald-300'),
+      kpi('Live Model', (state.executionMode || 'blend4_m4_m6_m7_m9') === 'blend4_m4_m6_m7_m9' ? 'BLEND4 M4+M6+M7D+M9' : ((state.executionMode || 'blend4_m4_m6_m7_m9') === 'blend3_m4_m6_m7' ? 'BLEND3 M4+M6+M7D' : (isBlendLiveKpi ? 'BLEND50 M4+M6' : (m4IsLive ? 'M4 DIALWAVE1' : (isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING')))), `${isFrozen ? 'Frozen 15:25 IST' : 'Buys 15:20–15:25 IST'} · ${liveM4Dials} LIVE_M4 Dials`, 'text-emerald-300'),
       kpi('Graded Picks', String(perfSc.totalGradedPicks || 0), m4ZeroGraded ? '0 graded M4 picks yet (grades today 15:45 IST)' : `${perfSc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
       kpi('Top 2% (≥ P98)', t2Val, 'Rolling rocket capture', perfSc.top2PctRate != null && perfSc.top2PctRate >= 10 ? 'text-emerald-300' : 'text-amber-300'),
       kpi('Avg Excess vs NSE', exTxt, `Close: ${perfSc.avgRetClosePct != null ? (perfSc.avgRetClosePct >= 0 ? '+' : '') + perfSc.avgRetClosePct + '%' : '—'} · High: ${perfSc.avgRetHighPct != null ? (perfSc.avgRetHighPct >= 0 ? '+' : '') + perfSc.avgRetHighPct + '%' : '—'}`, perfSc.avgExcessClosePct == null ? 'text-obs-t1' : perfSc.avgExcessClosePct >= 0 ? 'text-emerald-300' : 'text-red-400'),
@@ -1602,14 +1602,18 @@
       const ic = (se && se.indexContext) || {};
       const fPct = v => fin(v) ? (v >= 0 ? '+' : '') + (Number(v) * 100).toFixed(2) + '%' : '—';
       const ctxLine = `LC ${fPct(ic.ctx_lc_rcc)} · SC ${fPct(ic.ctx_sc_rcc)} · VIX(SC) ${fin(ic.ctx_vix_sc) ? (ic.ctx_vix_sc * 100).toFixed(1) + '%' : '—'} · Br ${fin(ic.ctx_breadth) ? (ic.ctx_breadth * 100).toFixed(0) + '%' : '—'}`;
-      const curModeTop = state.executionMode || 'blend3_m4_m6_m7';
+      const curModeTop = state.executionMode || 'blend4_m4_m6_m7_m9';
+      const isBlend4Live = curModeTop === 'blend4_m4_m6_m7_m9';
       const isBlend3Live = curModeTop === 'blend3_m4_m6_m7';
-      const isBlendLive = isBlend3Live || curModeTop === 'blend50_m4_m6';
+      const isBlendLive = isBlend4Live || isBlend3Live || curModeTop === 'blend50_m4_m6';
+      const b4e = TOP10_DATA.blend4Engine || null;
       const b3e = TOP10_DATA.blend3Engine || null;
       const be = TOP10_DATA.blend50Engine || null;
-      const topList = (isBlend3Live && b3e && Array.isArray(b3e.top10) && b3e.top10.length)
-        ? b3e.top10
-        : ((isBlendLive && be && Array.isArray(be.top10) && be.top10.length) ? be.top10 : (se && Array.isArray(se.top10) ? se.top10 : []));
+      const topList = (isBlend4Live && b4e && Array.isArray(b4e.top10) && b4e.top10.length)
+        ? b4e.top10
+        : ((isBlend3Live && b3e && Array.isArray(b3e.top10) && b3e.top10.length)
+          ? b3e.top10
+          : ((isBlendLive && be && Array.isArray(be.top10) && be.top10.length) ? be.top10 : (se && Array.isArray(se.top10) ? se.top10 : [])));
       const fmtDelta = p => {
         if (p.rankDelta === 'NEW') return '<span class="px-1 py-0.5 rounded text-[9px] font-mono bg-sky-500/20 text-sky-300 border border-sky-400/40">NEW</span>';
         if (fin(p.prevRank) && fin(p.rankDelta)) {
@@ -1632,7 +1636,7 @@
         : '<tr><td colspan="8" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">Warming up live Top-10…</td></tr>';
       lEl.innerHTML = `<div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 flex-wrap">
-            <span class="text-sm font-bold text-obs-t1">🚀 1. Our Live Model — ${isBlend3Live ? 'Blend3 M4+M6+M7D + PH-022 Top-10' : (isBlendLive ? 'Blend50 M4+M6 + PH-022 Top-10' : 'M4 DialWave1 Top-10')}</span>
+            <span class="text-sm font-bold text-obs-t1">🚀 1. Our Live Model — ${isBlend4Live ? 'Blend4 M4+M6+M7D+M9 Top-10' : (isBlend3Live ? 'Blend3 M4+M6+M7D + PH-022 Top-10' : (isBlendLive ? 'Blend50 M4+M6 + PH-022 Top-10' : 'M4 DialWave1 Top-10'))}</span>
             <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">${isFrozen ? 'FINAL FROZEN' : '● LIVE (15:20–15:25 T-1)'}</span>
             <button type="button" onclick="window.switchTab('meth')" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-obs-bg text-amber-300 border border-amber-400/40 hover:text-amber-200 cursor-pointer transition" title="Inspect all dials in Methodology tab">${liveM4Dials} LIVE_M4 Dials Active · 0 Hard Filters →</button>
           </div>

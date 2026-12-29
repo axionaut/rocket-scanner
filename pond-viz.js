@@ -850,6 +850,41 @@
       });
   }
 
+  function pollBridgeStatus(sym, bridgeId, isSell) {
+    const map = isSell ? st.sellIocStatus : st.iocStatus;
+    let attempts = 0;
+    const tick = async () => {
+      attempts++;
+      try {
+        const r = await fetch(HELPER + '/api/bridge-entry/status?id=' + encodeURIComponent(bridgeId), { cache: 'no-store' });
+        const j = await r.json();
+        if (j && j.ok) {
+          const stLow = String(j.status || '').toLowerCase();
+          if (stLow === 'done' || (j.filled > 0 && stLow === 'complete')) {
+            map.set(sym, { state: 'ok', msg: `Filled (${j.filled}/${j.qty})${isSell ? '' : ' · T18 Auto-Armed'}` });
+            if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+            if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+            return;
+          }
+          if (['expired', 'failed', 'rejected', 'cancelled'].includes(stLow)) {
+            map.set(sym, { state: 'err', msg: `${String(j.status).toUpperCase()}: ${j.note || 'Order not filled'}` });
+            if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+            if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+            return;
+          }
+        }
+      } catch (_) {}
+      if (attempts < 10) {
+        setTimeout(tick, 1500);
+      } else {
+        map.set(sym, { state: 'err', msg: 'Still queued in Extension after 15s — check Kite tab' });
+        if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+        if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+      }
+    };
+    setTimeout(tick, 1500);
+  }
+
   async function executeIocBuy(sym) {
     if (!sym) return;
     const cur = st.iocStatus.get(sym);
@@ -865,8 +900,13 @@
       });
       const j = await r.json();
       if (j && j.ok) {
-        st.iocStatus.set(sym, { state: 'ok', msg: `SUBMITTED #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
         st.iocCache.delete(sym);
+        if (j.status === 'QUEUED_EXT') {
+          st.iocStatus.set(sym, { state: 'placing', msg: `Queued via Extension (${j.qty} sh @ ₹${j.limitPx})…` });
+          pollBridgeStatus(sym, j.orderId, false);
+        } else {
+          st.iocStatus.set(sym, { state: 'ok', msg: `SUBMITTED #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
+        }
       } else {
         st.iocStatus.set(sym, { state: 'err', msg: `REJECTED: ${(j && (j.reason || j.blocked)) || 'Order blocked'}` });
       }
@@ -909,8 +949,13 @@
       });
       const j = await r.json();
       if (j && j.ok) {
-        st.sellIocStatus.set(sym, { state: 'ok', msg: `SOLD IOC #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
         st.sellIocCache.delete(sym);
+        if (j.status === 'QUEUED_EXT') {
+          st.sellIocStatus.set(sym, { state: 'placing', msg: `Sell queued via Extension (${j.qty} sh @ ₹${j.limitPx})…` });
+          pollBridgeStatus(sym, j.orderId, true);
+        } else {
+          st.sellIocStatus.set(sym, { state: 'ok', msg: `SOLD IOC #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
+        }
       } else {
         st.sellIocStatus.set(sym, { state: 'err', msg: `REJECTED: ${(j && (j.reason || j.blocked)) || 'Sell blocked'}` });
       }

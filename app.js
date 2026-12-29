@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-29 13:51 IST'; // release build date (IST)
-const APP_VERSION=2130;
+const BUILD_TS='2026-12-29 15:43 IST'; // release build date (IST)
+const APP_VERSION=2131;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9560,8 +9560,8 @@ function renderStats(){
 
     // Card 2: Signals & Capital (1:1 parity with live M4 DialWave1, Combined Auto-Buy, or Single-Model plan)
     const ec = (typeof executionControls !== 'undefined' && executionControls) ? executionControls : null;
-    const execMode = ec?.executionMode || 'blend3_m4_m6_m7';
-    const isBlendMode = execMode === 'blend3_m4_m6_m7' || execMode === 'blend50_m4_m6';
+    const execMode = ec?.executionMode || 'blend4_m4_m6_m7_m9';
+    const isBlendMode = execMode === 'blend4_m4_m6_m7_m9' || execMode === 'blend3_m4_m6_m7' || execMode === 'blend50_m4_m6';
     const isM4Mode = execMode === 'm4_dialwave1';
     const isCombinedMode = execMode === 'combined';
     const useCkExec = isBlendMode || isM4Mode || isCombinedMode;
