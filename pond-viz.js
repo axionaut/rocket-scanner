@@ -1452,11 +1452,35 @@
     const wfHtml = (st.wavefronts || []).map(w =>
       `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300" title="Sector Wavefront: ${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</span>`
     ).join('');
-    const cHtml = (st.comets || []).slice(0, 7).map(c => {
+
+    // Build stationary Top-5 clickable targets: extreme breakaway Comets first (bright neon cyan), padded by Top-5 fastest active tradeable movers so strip is NEVER empty!
+    const picked = [];
+    const seen = new Set();
+    for (const c of (st.comets || [])) {
+      if (!c || !c.sym || seen.has(c.sym)) continue;
+      seen.add(c.sym);
+      picked.push({ sym: c.sym, dayPct: c.dayPct, vel: c.vel, cir: c.cir, isBreakaway: true });
+      if (picked.length >= 5) break;
+    }
+    if (picked.length < 5 && st.swarmDots.length) {
+      const activeMovers = st.swarmDots
+        .filter(d => d && d.tradeable && !seen.has(d.sym) && d.dayPct > 0.5 && d.cir >= 0.55)
+        .sort((a, b) => ((b.velPct || 0) * 2 + b.dayPct * b.cir) - ((a.velPct || 0) * 2 + a.dayPct * a.cir));
+      for (const d of activeMovers) {
+        seen.add(d.sym);
+        picked.push({ sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir, isBreakaway: false });
+        if (picked.length >= 5) break;
+      }
+    }
+
+    const cHtml = picked.map(c => {
       const symSafe = String(c.sym || '').replace(/[^A-Z0-9._&-]/gi, '');
-      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" class="px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 cursor-pointer transition-all" title="Click to zoom onto ${esc(c.sym)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)}">☄️ ${esc(c.sym)} <span class="text-emerald-300">${pctStr(c.dayPct)}</span></button>`;
+      const cls = c.isBreakaway
+        ? 'px-2 py-0.5 rounded bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300 text-cyan-100 font-bold shadow-sm shadow-cyan-500/30 cursor-pointer transition-all'
+        : 'px-2 py-0.5 rounded bg-obs-bg hover:bg-obs-raised border border-obs-borderHi text-obs-t1 cursor-pointer transition-all';
+      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" class="${cls}" title="Click to zoom onto ${esc(c.sym)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)}">${c.isBreakaway ? '☄️' : '⚡'} ${esc(c.sym)} <span class="text-emerald-300">${pctStr(c.dayPct)}</span></button>`;
     }).join('');
-    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">Scanning 350ms ticks for CIR≥80% breakaways…</span>'} ${wfHtml}`;
+    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">Loading live movers…</span>'} ${wfHtml}`;
   }
 
   function focusComet(sym) {
@@ -1563,6 +1587,9 @@
     }
     if (Array.isArray(j.wavefronts)) {
       st.wavefronts = j.wavefronts;
+      renderCometStrip();
+    } else if (Date.now() - (st._lastCometStripAt || 0) > 4000) {
+      st._lastCometStripAt = Date.now();
       renderCometStrip();
     }
     if (st.swarmPinSym || st.swarmHoverSym) {
