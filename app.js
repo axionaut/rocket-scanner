@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-28 15:40 IST'; // release build date (IST)
-const APP_VERSION=2103;
+const BUILD_TS='2026-12-29 08:57 IST'; // release build date (IST)
+const APP_VERSION=2104;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8344,10 +8344,16 @@ let _goalRetryTimer=null;
 function updateGoalButtonLabel(){
   const btn=document.getElementById('goalBtn');if(!btn)return;
   const ms=typeof getGoalMonthSnapshot==='function'?getGoalMonthSnapshot():null;
-  const d=(ms&&ms.monthlyGoal>0&&ms.needTodayMonthly>0)?Math.round(ms.needTodayMonthly):(Number(FINANCIAL_GOAL?.dailyTargetRs)||0);
+  const sheetDaily=Number(FINANCIAL_GOAL?.dailyTargetRs)||0;
+  const d=sheetDaily>0?Math.round(sheetDaily):((ms&&ms.monthlyGoal>0&&ms.needTodayMonthly>0)?Math.round(ms.needTodayMonthly):0);
   const short=d>=1000?('₹'+(d%1000===0?(d/1000):+(d/1000).toFixed(1))+'K/d'):(d>0?'₹'+d+'/d':'Goal');
+  const eq=Number(typeof LIVE_EQUITY_RS!=='undefined'?LIVE_EQUITY_RS:(window._lastLiveEquityRs||0))||0;
+  const liab=Number(FINANCIAL_GOAL?.totalLiabilitiesRs)||0;
+  const dfNeed=(eq>0&&liab>0&&typeof computeGoalRequiredDailyRs==='function')?Math.round(computeGoalRequiredDailyRs(eq,liab)):null;
   btn.textContent='🎯 '+short;
-  btn.title=`Need Today (Monthly): ${d>0?fmtINR(d)+'/day':'unset'} · synced by label "${FINANCIAL_GOAL.label||'Per day required income'}" from ${FINANCIAL_GOAL.sheet}${FINANCIAL_GOAL.cell?' (auto-found '+FINANCIAL_GOAL.cell+')':''}`;
+  const dfPart=dfNeed>0?` · Debt-Free Northstar: ${fmtINR(dfNeed)}/day`:'';
+  const remPart=(ms&&ms.remTd>0)?` (${ms.remTd} td left in ${ms.ym})`:'';
+  btn.title=`Monthly Target (${FINANCIAL_GOAL.cell||'I25'}): ${d>0?fmtINR(d)+'/day':'unset'}${remPart}${dfPart} · synced from ${FINANCIAL_GOAL.sheet}`;
 }
 function applyFinancialGoal(g){
   if(!g||typeof g!=='object')return;
@@ -8378,7 +8384,7 @@ async function syncFinancialGoalNow(){
   renderGoalModalBody();
 }
 function getGoalMonthSnapshot(){
-  const todayStr=getSessionDate();
+  const todayStr=new Date(Date.now()+19800000).toISOString().slice(0,10);
   const ym=todayStr.slice(0,7);
   const [yr,mo]=ym.split('-').map(Number);
   const lastDay=new Date(Date.UTC(yr,mo,0)).getUTCDate();

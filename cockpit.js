@@ -637,6 +637,7 @@
     const catOrder = ['ALL', 'Price/Vol', 'Volume', 'L5 Book', 'Sector', 'Fundamental', 'REG1 Surv', 'Deals/Band', 'Event', 'League'];
     const catCounts = { ALL: board.length };
     const m4IsLive = ['blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend50_m4_m6');
+    const isBlendLiveKpi = (state.executionMode || 'blend50_m4_m6') === 'blend50_m4_m6';
     let learnedCnt = 0, observingCnt = 0, maxAbsW = 0.05;
     board.forEach(d => {
       catCounts[d.category] = (catCounts[d.category] || 0) + 1;
@@ -1530,6 +1531,7 @@
     const uStats = TOP10_DATA.universeStats || {};
     const kpi = (lbl, val, sub, cls, titleTxt) => `<div ${titleTxt ? `title="${escTop(titleTxt)}"` : ''} class="bg-obs-card border border-obs-border rounded-xl px-3.5 py-2.5${titleTxt ? ' cursor-help' : ''}"><div class="text-[10px] font-mono uppercase tracking-wider text-obs-t3">${lbl}</div><div class="text-lg font-mono font-bold mt-0.5 ${cls || 'text-obs-t1'}">${val}</div><div class="text-[10px] text-obs-t3 font-mono">${sub}</div></div>`;
     const m4IsLive = ['blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend50_m4_m6');
+    const isBlendLiveKpi = (state.executionMode || 'blend50_m4_m6') === 'blend50_m4_m6';
     const se = TOP10_DATA.shadowEngine || null;
     const shScTop = (se && se.scorecard) || TOP10_DATA.shadowScorecard || {};
     // Strict M4 truth: NEVER fall back to legacy m121c scorecard when M4 DIALWAVE1 is live!
@@ -1545,7 +1547,7 @@
     const dialArr = Array.isArray(TOP10_DATA.dialBoard) ? TOP10_DATA.dialBoard : [];
     const liveM4Dials = dialArr.filter(d => d && (d.status === 'LIVE_M4' || d.status === 'SHADOW_M4' || d.status === 'LEARNED')).length || (se && se.nFeatures) || 135;
     kEl.innerHTML = [
-      kpi('Live Model', m4IsLive ? 'M4 DIALWAVE1' : (isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING'), `${isFrozen ? 'Frozen 15:25 IST' : 'Buys 15:20–15:25 IST'} · ${liveM4Dials} LIVE_M4 Dials`, 'text-emerald-300'),
+      kpi('Live Model', isBlendLiveKpi ? 'BLEND50 M4+M6' : (m4IsLive ? 'M4 DIALWAVE1' : (isFrozen ? 'FROZEN EOD' : 'LIVE EVOLVING')), `${isFrozen ? 'Frozen 15:25 IST' : 'Buys 15:20–15:25 IST'} · ${liveM4Dials} LIVE_M4 Dials`, 'text-emerald-300'),
       kpi('Graded Picks', String(perfSc.totalGradedPicks || 0), m4ZeroGraded ? '0 graded M4 picks yet (grades today 15:45 IST)' : `${perfSc.totalBatches || 0} EOD batch(es) · ${uStats.count || '—'} univ`, 'text-obs-t1'),
       kpi('Top 2% (≥ P98)', t2Val, 'Rolling rocket capture', perfSc.top2PctRate != null && perfSc.top2PctRate >= 10 ? 'text-emerald-300' : 'text-amber-300'),
       kpi('Avg Excess vs NSE', exTxt, `Close: ${perfSc.avgRetClosePct != null ? (perfSc.avgRetClosePct >= 0 ? '+' : '') + perfSc.avgRetClosePct + '%' : '—'} · High: ${perfSc.avgRetHighPct != null ? (perfSc.avgRetHighPct >= 0 ? '+' : '') + perfSc.avgRetHighPct + '%' : '—'}`, perfSc.avgExcessClosePct == null ? 'text-obs-t1' : perfSc.avgExcessClosePct >= 0 ? 'text-emerald-300' : 'text-red-400'),
@@ -1610,8 +1612,9 @@
             <th class="px-3 py-2">#</th><th class="px-2 py-2">Prev / ΔRank</th><th class="px-3 py-2">Symbol</th><th class="px-2.5 py-2 text-right">LTP</th><th class="px-2.5 py-2 text-right">Day %</th><th class="px-2.5 py-2 text-right">P(Rocket5)</th><th class="px-2.5 py-2 text-right">P(Bag5)</th><th class="px-3 py-2 text-right">${isBlendLive ? 'Blend50' : 'M4 Skew'}</th>
           </tr></thead><tbody>${m4LiveRows}</tbody></table></div>`;
 
-      const m4BatchesHtml = batches.length
-        ? batches.map(b => {
+      const nonEmptyBatches = batches.filter(b => (Array.isArray(b.shadowPicks) && b.shadowPicks.length) || (Array.isArray(b.picks) && b.picks.length));
+      const m4BatchesHtml = nonEmptyBatches.length
+        ? `<div class="px-1 pt-1 font-mono text-xs font-bold text-obs-t1 flex items-center justify-between"><span>📊 2. How It Is Performing</span><span class="text-[10px] font-normal text-obs-t3">Frozen EOD batches graded vs NSE Top 2% (P98)</span></div>` + nonEmptyBatches.map(b => {
             const m4Picks = (Array.isArray(b.shadowPicks) && b.shadowPicks.length) ? b.shadowPicks : (Array.isArray(b.picks) ? b.picks : []);
             const bm = b.shadowBatchMetrics || b.batchMetrics || null;
             const bmBadge = bm ? ` · IC ${bm.spearmanIC != null ? bm.spearmanIC : '—'} · Avg Rank ${bm.top10AvgPctRank != null ? 'P' + bm.top10AvgPctRank : '—'}` : '';
@@ -1640,7 +1643,7 @@
               : '';
             return `<div class="bg-obs-card border border-emerald-500/30 rounded-2xl overflow-hidden shadow-lg">
               <div class="px-4 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
-                <div class="font-mono text-xs font-bold text-obs-t1">📊 2. How It Is Performing — ${escTop(b.predictDate)} → ${escTop(b.targetDate)}</div>
+                <div class="font-mono text-xs font-bold text-obs-t1">Batch: ${escTop(b.predictDate)} → ${escTop(b.targetDate)}</div>
                 <div class="font-mono text-[10px] text-obs-t3">Frozen ${escTop(b.lockedAtIst)}${escTop(bmBadge)}</div>
               </div>
               <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
@@ -1648,7 +1651,7 @@
                 <tbody>${rowsHtml}</tbody></table></div>${missed}
             </div>`;
           }).join('')
-        : `<div class="bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EOD batches yet — today's M4 DialWave1 Top-10 freezes at <span class="text-emerald-300">15:25 IST</span> and grades automatically against NSE's Top 2% (P98) rockets at <span class="text-amber-300">15:45 IST</span>.</div>`;
+        : `<div class="bg-obs-card border border-obs-border rounded-2xl p-4 text-xs font-mono text-obs-t2">No frozen EOD batches yet — today's Top-10 freezes at <span class="text-emerald-300">15:25 IST</span> and grades automatically against NSE's Top 2% (P98) rockets at <span class="text-amber-300">15:45 IST</span>.</div>`;
       bEl.innerHTML = m4BatchesHtml;
       return;
     }
