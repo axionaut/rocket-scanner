@@ -112,6 +112,24 @@
     /* Pond & Net live visualization */
     #pondVizCanvas { display: block; width: 100%; height: 560px; cursor: crosshair; }
     .pond-glass { background: rgba(11, 18, 32, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+    #pondVizHost.pond-expanded, #pondVizHost:fullscreen {
+      position: fixed !important; inset: 0 !important; z-index: 9999 !important;
+      width: 100vw !important; height: 100vh !important; max-width: none !important;
+      border-radius: 0 !important; border: none !important;
+      display: flex !important; flex-direction: column !important; background: #050911 !important;
+    }
+    #pondVizHost.pond-expanded #pondSubPond, #pondVizHost:fullscreen #pondSubPond,
+    #pondVizHost.pond-expanded #pondSubSwarm, #pondVizHost:fullscreen #pondSubSwarm {
+      flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0;
+    }
+    #pondVizHost.pond-expanded #pondSubPond.hidden, #pondVizHost:fullscreen #pondSubPond.hidden,
+    #pondVizHost.pond-expanded #pondSubSwarm.hidden, #pondVizHost:fullscreen #pondSubSwarm.hidden {
+      display: none !important;
+    }
+    #pondVizHost.pond-expanded #pondSubSectors, #pondVizHost:fullscreen #pondSubSectors,
+    #pondVizHost.pond-expanded #pondSubRunway, #pondVizHost:fullscreen #pondSubRunway {
+      flex: 1 1 auto; overflow-y: auto; min-height: 0;
+    }
   </style>
 </head>
 <body class="min-h-screen w-full bg-obs-bg text-obs-t1 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">

@@ -34,6 +34,9 @@
     canvasH: 560,
     dpr: 1,
     mounted: false,
+    expanded: false,
+    fullscreen: false,
+    resizeObs: null,
     lastFrameTs: 0,
     // Full-universe model-free Swarm state (~2,500 stocks, zero artificial gravity)
     swarmColorBy: 'day',    // 'day' | 'sector'
@@ -263,6 +266,10 @@
           <button type="button" data-pond-flt="held" onclick="window.RSPond.setFilter('held')" class="pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Held (<span id="pfCntHeld">0</span>)</button>
           <button type="button" data-pond-flt="absorbing" onclick="window.RSPond.setFilter('absorbing')" class="pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Absorbing (<span id="pfCntAbs">0</span>)</button>
         </div>
+        <div class="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
+          <button id="btnPondExpand" type="button" onclick="window.RSPond.toggleExpand()" title="Fill browser viewport (Esc to exit)" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⤢ Expand</button>
+          <button id="btnPondFullscreen" type="button" onclick="window.RSPond.toggleFullscreen()" title="True monitor fullscreen" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⛶ Fullscreen</button>
+        </div>
       </div>
 
       <!-- Sub-view A: Live Pond & Net Canvas -->
@@ -328,17 +335,86 @@
     }
     window.addEventListener('resize', () => { resizeCanvas(); resizeSwarmCanvas(); });
     document.addEventListener('visibilitychange', syncAnimationLoop);
+    document.addEventListener('fullscreenchange', () => {
+      st.fullscreen = document.fullscreenElement === $('pondVizHost');
+      updateScreenButtons();
+      setTimeout(() => { resizeCanvas(); resizeSwarmCanvas(); }, 40);
+    });
+    document.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && st.expanded && !st.fullscreen) setExpanded(false);
+    });
+    if (typeof ResizeObserver !== 'undefined') {
+      st.resizeObs = new ResizeObserver(() => {
+        if (st.mode === 'pond') { resizeCanvas(); resizeSwarmCanvas(); }
+      });
+      st.resizeObs.observe(host);
+    }
     updateSubViewButtons();
     updateFilterButtons();
     updateSwarmColorButtons();
+    updateScreenButtons();
+  }
+
+  function isImmersive() { return !!(st.expanded || st.fullscreen); }
+
+  function updateScreenButtons() {
+    const bExp = $('btnPondExpand'), bFs = $('btnPondFullscreen');
+    if (bExp) {
+      bExp.textContent = st.expanded ? '✕ Exit' : '⤢ Expand';
+      bExp.className = 'px-2.5 py-1 rounded-lg border font-mono text-[11px] cursor-pointer transition-all ' +
+        (st.expanded ? 'bg-amber-500/20 border-amber-400/50 text-amber-200' : 'border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi');
+    }
+    if (bFs) {
+      bFs.textContent = st.fullscreen ? '✕ Exit FS' : '⛶ Fullscreen';
+      bFs.className = 'px-2.5 py-1 rounded-lg border font-mono text-[11px] cursor-pointer transition-all ' +
+        (st.fullscreen ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi');
+    }
+  }
+
+  function setExpanded(on) {
+    const host = $('pondVizHost');
+    st.expanded = !!on;
+    if (host) host.classList.toggle('pond-expanded', st.expanded);
+    document.body.style.overflow = st.expanded ? 'hidden' : '';
+    updateScreenButtons();
+    setTimeout(() => { resizeCanvas(); resizeSwarmCanvas(); }, 20);
+  }
+
+  function toggleExpand() {
+    if (st.fullscreen && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+    setExpanded(!st.expanded);
+  }
+
+  function toggleFullscreen() {
+    const host = $('pondVizHost');
+    if (!host) return;
+    if (document.fullscreenElement === host) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (typeof host.requestFullscreen === 'function') {
+      host.requestFullscreen().catch(() => setExpanded(true));
+    } else {
+      // Graceful fallback to viewport Expand if native fullscreen is unsupported
+      setExpanded(!st.expanded);
+    }
   }
 
   function resizeCanvas() {
     const canvas = $('pondVizCanvas');
     if (!canvas || st.mode !== 'pond' || st.subView !== 'pond') return;
-    const rect = canvas.parentElement.getBoundingClientRect();
+    const parent = canvas.parentElement;
+    const rect = parent.getBoundingClientRect();
     const w = Math.max(320, Math.floor(rect.width));
-    const h = Math.max(460, Math.min(620, Math.floor(window.innerHeight * 0.62)));
+    let h;
+    if (isImmersive()) {
+      const footerH = parent.lastElementChild ? parent.lastElementChild.getBoundingClientRect().height : 36;
+      h = Math.max(360, Math.floor(rect.height - footerH));
+    } else {
+      h = Math.max(460, Math.min(620, Math.floor(window.innerHeight * 0.62)));
+    }
     st.dpr = Math.min(window.devicePixelRatio || 1, 2);
     st.canvasW = w;
     st.canvasH = h;
@@ -816,9 +892,16 @@
   function resizeSwarmCanvas() {
     const canvas = $('swarmVizCanvas');
     if (!canvas || st.mode !== 'pond' || st.subView !== 'swarm') return;
-    const rect = canvas.parentElement.getBoundingClientRect();
+    const parent = canvas.parentElement;
+    const rect = parent.getBoundingClientRect();
     const w = Math.max(320, Math.floor(rect.width));
-    const h = Math.max(480, Math.min(640, Math.floor(window.innerHeight * 0.65)));
+    let h;
+    if (isImmersive()) {
+      const footerH = parent.lastElementChild ? parent.lastElementChild.getBoundingClientRect().height : 36;
+      h = Math.max(360, Math.floor(rect.height - footerH));
+    } else {
+      h = Math.max(480, Math.min(640, Math.floor(window.innerHeight * 0.65)));
+    }
     st.dpr = Math.min(window.devicePixelRatio || 1, 2);
     st.swarmCanvasW = w;
     st.swarmCanvasH = h;
@@ -1261,6 +1344,8 @@
       else if (st.subView === 'runway') renderRunwayView();
       syncAnimationLoop();
     } else {
+      if (st.expanded) setExpanded(false);
+      if (st.fullscreen && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       if (st.pollTimer) { clearInterval(st.pollTimer); st.pollTimer = null; }
       if (st.swarmPollTimer) { clearInterval(st.swarmPollTimer); st.swarmPollTimer = null; }
       st.pinnedSym = null;
@@ -1359,6 +1444,8 @@
     setSubView,
     setSwarmColor,
     setFilter,
+    toggleExpand,
+    toggleFullscreen,
     unpin: () => { st.pinnedSym = null; st.hoveredSym = null; hideTooltip(); },
     unpinSwarm: () => { st.swarmPinSym = null; st.swarmHoverSym = null; hideSwarmTooltip(); },
     onSseDelta,
