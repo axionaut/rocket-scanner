@@ -1,10 +1,11 @@
-# Active Task: Deployed v2110 / Operational
+# Active Task: Deployed v2111 / Operational
 
-Rocket Scanner v2110 deployed at 2026-12-29 09:47 IST. System operational and in sync with origin/master.
+Rocket Scanner v2111 deployed at 2026-12-29 09:54 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2111:** Phase 1 event-loop stall kill: gate legacy ModelComparison/telemetry out of mc.cockpitRefresh & evaluateAutoRegime in blend50_m4_m6 mode + hoist ws.onTicks rocketTick/foldTick
 - **v2110:** Tee helper console + helper.log, strip legacy 7-box regime warning from /api/cockpit, fix Methodology nav badge (202 dials)
 - **v2109:** D-028 Option A (exclude legacy holdings from Blend50 4-slot cap) + full worker_threads cold boot (69ms lag) + ws.onTicks hot-path fix
 - **v2108:** Off-thread worker_threads cold boot (74x lag cut) + instant <15ms Blend50 snapshot hydration + Cockpit held rankDelta
