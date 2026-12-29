@@ -1,10 +1,11 @@
-# Active Task: Deployed v2114 / Operational
+# Active Task: Deployed v2115 / Operational
 
-Rocket Scanner v2114 deployed at 2026-12-29 10:45 IST. System operational and in sync with origin/master.
+Rocket Scanner v2115 deployed at 2026-12-29 10:51 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2115:** Kill 5,160 sync NTFS statSync syscalls per COCKPIT.refresh (_loadPrevRanks 30s cache) + O(m) zero-slice escape_velocity in M6 & M7D + 45s mid-day / 15s EOD Blend3 scoring cadence
 - **v2114:** Kill 1.77s mc.cockpitRefresh stall (replace retired LOCAL_PAPER_ARENA._ensurePanel in exitLevels with O(1) PREDICTION_ENGINE RAM lookup) + skip non-held checkProfitLockTick
 - **v2113:** D-029 Blend3 LIVE (94% Blend50_z + 6% M7D_Bag5_z, 0.00e+0 parity, 65d causal Bhavcopy micro, D-028 BLEND3|BLEND50 slots, T18 trail, 1-click rollback) + liveLtp Top-10 overlay
 - **v2112:** Phase 2 Real-Time SSE Streaming: /api/live-stream (350ms deltas, max 8 clients, 15s ping, 256KB drop-frame backpressure, 15:17-15:26 throttle) + singleton EventSource surgical DOM cell patching & calm L5 badges
