@@ -115,12 +115,16 @@
     #pondVizHost.pond-expanded, #pondVizHost:fullscreen {
       position: fixed !important; inset: 0 !important; z-index: 9999 !important;
       width: 100vw !important; height: 100vh !important; max-width: none !important;
-      border-radius: 0 !important; border: none !important;
+      border-radius: 0 !important; border: none !important; overflow: hidden !important;
       display: flex !important; flex-direction: column !important; background: #050911 !important;
     }
     #pondVizHost.pond-expanded #pondSubPond, #pondVizHost:fullscreen #pondSubPond,
     #pondVizHost.pond-expanded #pondSubSwarm, #pondVizHost:fullscreen #pondSubSwarm {
-      flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0;
+      flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    }
+    #pondVizHost.pond-expanded #pondVizCanvas, #pondVizHost:fullscreen #pondVizCanvas,
+    #pondVizHost.pond-expanded #swarmVizCanvas, #pondVizHost:fullscreen #swarmVizCanvas {
+      flex: 1 1 auto; min-height: 0;
     }
     #pondVizHost.pond-expanded #pondSubPond.hidden, #pondVizHost:fullscreen #pondSubPond.hidden,
     #pondVizHost.pond-expanded #pondSubSwarm.hidden, #pondVizHost:fullscreen #pondSubSwarm.hidden {

@@ -10,6 +10,8 @@
   const $ = id => document.getElementById(id);
   const fin = v => typeof v === 'number' && Number.isFinite(v);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const jsAttr = s => esc(String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+  const normSec = s => String(s || 'Other').trim().toLowerCase() || 'other';
   const inr = v => (fin(v) ? Math.round(v).toLocaleString('en-IN') : '—');
   const pctStr = v => (fin(v) ? (v >= 0 ? '+' : '') + v.toFixed(2) + '%' : '—');
 
@@ -17,6 +19,7 @@
     mode: 'table',          // 'table' | 'pond'
     subView: 'pond',        // 'pond' | 'swarm' | 'sectors' | 'runway'
     filter: 'all',          // 'all' | 'net' | 'jumpers' | 'held' | 'absorbing'
+    sectorFilter: null,     // canonical sector name shared across ALL 4 visual tabs
     pondLegendFilter: null, // null | 'green' | 'red' | 'held' | 'absorbing' | 'thin' | 'jumpers'
     swarmLegendFilter: null,// null | 'up' | 'down' | 'fast' | 'held' | 'sec:<idx>'
     iocCache: new Map(),    // sym -> { ts, plan }
@@ -252,6 +255,7 @@
   }
 
   function matchesFilter(r) {
+    if (st.sectorFilter && normSec(r.sector) !== normSec(st.sectorFilter)) return false;
     if (st.search) {
       const q = st.search;
       if (!r.symbol.toLowerCase().includes(q) && !String(r.sector || '').toLowerCase().includes(q)) return false;
@@ -273,6 +277,10 @@
   }
 
   function matchesSwarmLegend(d) {
+    if (st.sectorFilter) {
+      const ds = st.swarmSectors[d.secIdx] || 'Other';
+      if (normSec(ds) !== normSec(st.sectorFilter)) return false;
+    }
     const f = st.swarmLegendFilter;
     if (!f) return true;
     if (f === 'up') return d.dayPct > 0.15;
@@ -284,17 +292,146 @@
     return true;
   }
 
+  function updateSectorFilterPill() {
+    const pill = $('pondActiveSectorPill');
+    if (!pill) return;
+    if (!st.sectorFilter) {
+      pill.classList.add('hidden');
+      pill.innerHTML = '';
+      return;
+    }
+    pill.classList.remove('hidden');
+    pill.innerHTML = `<span>🪐 Sector: <strong class="text-cyan-100">${esc(st.sectorFilter)}</strong></span><button type="button" onclick="window.RSPond.clearSectorFilter()" title="Clear sector filter across all tabs" class="ml-1 px-1 rounded hover:bg-cyan-400/25 text-cyan-200 cursor-pointer leading-none">&times;</button>`;
+  }
+
+  function updateSwarmCountLabel() {
+    const lbl = $('swarmCountLbl');
+    if (!lbl) return;
+    const total = st.swarmDots.length || st.swarmCount || 0;
+    if (!st.sectorFilter) {
+      lbl.textContent = total.toLocaleString('en-IN');
+      return;
+    }
+    const target = normSec(st.sectorFilter);
+    let cnt = 0;
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const ds = st.swarmSectors[st.swarmDots[i].secIdx] || 'Other';
+      if (normSec(ds) === target) cnt++;
+    }
+    lbl.textContent = `${cnt.toLocaleString('en-IN')} / ${total.toLocaleString('en-IN')}`;
+  }
+
+  function setSectorFilter(sectorName, targetSubView) {
+    const clean = sectorName ? String(sectorName).trim() : '';
+    const same = clean && st.sectorFilter && normSec(st.sectorFilter) === normSec(clean);
+    if (!clean || (same && !targetSubView)) {
+      st.sectorFilter = null;
+      if (st.swarmLegendFilter && st.swarmLegendFilter.startsWith('sec:')) st.swarmLegendFilter = null;
+    } else {
+      st.sectorFilter = clean;
+      const tNorm = normSec(clean);
+      const secIdx = st.swarmSectors.findIndex(s => normSec(s) === tNorm);
+      if (secIdx >= 0) st.swarmLegendFilter = 'sec:' + secIdx;
+      else if (st.swarmLegendFilter && st.swarmLegendFilter.startsWith('sec:')) st.swarmLegendFilter = null;
+    }
+    updateSectorFilterPill();
+    updateFilterCounts();
+    updateSwarmCountLabel();
+    renderSwarmLegend();
+    if (targetSubView && ['pond', 'swarm', 'sectors', 'runway'].includes(targetSubView)) {
+      if (targetSubView === 'pond') resetZoom('pond');
+      if (targetSubView === 'swarm') resetZoom('swarm');
+      setSubView(targetSubView);
+    } else {
+      if (st.subView === 'sectors') renderSectorsView();
+      else if (st.subView === 'runway') renderRunwayView();
+    }
+  }
+
+  function clearSectorFilter() {
+    setSectorFilter(null, null);
+  }
+
+  function focusStock(sym, targetSubView) {
+    const cleanSym = String(sym || '').trim().toUpperCase();
+    if (!cleanSym) return;
+    const view = targetSubView === 'pond' ? 'pond' : 'swarm';
+    // Clear conflicting filters only if the target stock would be hidden
+    if (view === 'swarm') {
+      const d = st.swarmBySym.get(cleanSym);
+      if (d) {
+        if (st.sectorFilter && normSec(st.swarmSectors[d.secIdx] || 'Other') !== normSec(st.sectorFilter)) {
+          st.sectorFilter = null;
+          updateSectorFilterPill();
+        }
+        if (st.swarmLegendFilter && !matchesSwarmLegend(d)) {
+          st.swarmLegendFilter = null;
+          renderSwarmLegend();
+        }
+        if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held) {
+          st.swarmScope = 'all';
+          updateSwarmColorButtons();
+        }
+      }
+      setSubView('swarm');
+      const doZoom = () => {
+        const dot = st.swarmBySym.get(cleanSym);
+        if (!dot) return;
+        focusComet(cleanSym);
+      };
+      if (st.swarmBySym.has(cleanSym)) requestAnimationFrame(doZoom);
+      else setTimeout(doZoom, 140);
+      return;
+    }
+    const r = st.bySym.get(cleanSym);
+    if (r) {
+      if (st.sectorFilter && normSec(r.sector) !== normSec(st.sectorFilter)) {
+        st.sectorFilter = null;
+        updateSectorFilterPill();
+        updateFilterCounts();
+      }
+      if (st.pondLegendFilter && !matchesFilter(r)) {
+        st.pondLegendFilter = null;
+        document.querySelectorAll('.pond-leg-btn').forEach(btn => {
+          btn.className = 'pond-leg-btn px-1.5 py-0.5 rounded border inline-flex items-center gap-1.5 cursor-pointer transition-all border-transparent hover:border-obs-borderHi text-obs-t3';
+        });
+      }
+      if (st.filter !== 'all' && !matchesFilter(r)) {
+        st.filter = 'all';
+        updateFilterButtons();
+      }
+    }
+    setSubView('pond');
+    const doPondZoom = () => {
+      const n = st.nodes.get(cleanSym);
+      if (!n) return;
+      const w = st.canvasW || 900, h = st.canvasH || 560;
+      const cam = st.pondCam;
+      cam.tz = 3.2;
+      cam.tox = n.x - (w / cam.tz) * 0.5;
+      cam.toy = n.y - (h / cam.tz) * 0.5;
+      clampCam(cam, w, h);
+      updateResetZoomBtn();
+      st.pinnedSym = cleanSym;
+      st.hoveredSym = cleanSym;
+      renderTooltip(cleanSym);
+    };
+    if (st.nodes.has(cleanSym)) requestAnimationFrame(doPondZoom);
+    else setTimeout(doPondZoom, 140);
+  }
+
   function ensureShell() {
     const host = $('pondVizHost');
     if (!host || st.mounted) return;
     st.mounted = true;
     host.innerHTML = `
-      <div class="px-3.5 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+      <div class="shrink-0 px-3.5 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" data-pond-sub="pond" onclick="window.RSPond.setSubView('pond')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🕸️ Pond &amp; Net</button>
           <button type="button" data-pond-sub="swarm" onclick="window.RSPond.setSubView('swarm')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">✨ Universe Swarm</button>
           <button type="button" data-pond-sub="sectors" onclick="window.RSPond.setSubView('sectors')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🪐 Sector Gravity</button>
           <button type="button" data-pond-sub="runway" onclick="window.RSPond.setSubView('runway')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🛫 Holdings Runway</button>
+          <div id="pondActiveSectorPill" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-cyan-400/60 bg-cyan-500/20 text-cyan-200 font-mono text-[11px]"></div>
         </div>
         <div id="swarmControlBar" class="hidden flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
           <span class="text-obs-t3 mr-1"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> live NSE stocks · 100% Model-Free</span>
@@ -323,7 +460,7 @@
       <div id="pondSubPond" class="relative w-full bg-[#060b14]">
         <canvas id="pondVizCanvas"></canvas>
         <div id="pondTooltip" class="hidden pond-glass absolute z-20 w-72 rounded-xl border border-obs-borderHi shadow-2xl p-3 text-xs font-mono text-obs-t1 pointer-events-auto"></div>
-        <div class="px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
+        <div class="shrink-0 px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
           <div id="pondLegendBar" class="flex flex-wrap items-center gap-1.5">
             <button type="button" data-pleg="green" onclick="window.RSPond.togglePondLegend('green')" class="pond-leg-btn px-1.5 py-0.5 rounded border border-transparent hover:border-obs-borderHi inline-flex items-center gap-1.5 cursor-pointer transition-all"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Green Day %</button>
             <button type="button" data-pleg="red" onclick="window.RSPond.togglePondLegend('red')" class="pond-leg-btn px-1.5 py-0.5 rounded border border-transparent hover:border-obs-borderHi inline-flex items-center gap-1.5 cursor-pointer transition-all"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Red Day %</button>
@@ -338,7 +475,7 @@
 
       <!-- Sub-view A2: Full-Universe Model-Free Swarm (~2,500 NSE stocks) -->
       <div id="pondSubSwarm" class="hidden relative w-full bg-[#050911]">
-        <div id="swarmCometStrip" class="px-3.5 py-1.5 bg-[#070d18] border-b border-obs-border/80 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
+        <div id="swarmCometStrip" class="shrink-0 px-3.5 py-1.5 bg-[#070d18] border-b border-obs-border/80 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
           <div id="swarmCometChips" class="flex flex-wrap items-center gap-1.5 text-obs-t3">
             <span class="text-cyan-300 font-semibold">☄️ Live Comets:</span>
             <span>Listening on 350ms dirty-delta stream…</span>
@@ -350,7 +487,7 @@
         </div>
         <canvas id="swarmVizCanvas" style="display:block;width:100%;height:580px;cursor:crosshair"></canvas>
         <div id="swarmTooltip" class="hidden pond-glass absolute z-20 w-72 rounded-xl border border-obs-borderHi shadow-2xl p-3 text-xs font-mono text-obs-t1 pointer-events-auto"></div>
-        <div class="px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
+        <div class="shrink-0 px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
           <div id="swarmLegendBar" class="flex flex-wrap items-center gap-3">
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</span>
@@ -407,6 +544,7 @@
       st.fullscreen = document.fullscreenElement === $('pondVizHost');
       updateScreenButtons();
       setTimeout(() => { resizeCanvas(); resizeSwarmCanvas(); }, 40);
+      setTimeout(() => { resizeCanvas(); resizeSwarmCanvas(); }, 180);
     });
     document.addEventListener('keydown', ev => {
       if (ev.key !== 'Escape') return;
@@ -433,6 +571,7 @@
     updateFilterButtons();
     updateSwarmColorButtons();
     updateScreenButtons();
+    updateSectorFilterPill();
   }
 
   function isImmersive() { return !!(st.expanded || st.fullscreen); }
@@ -591,6 +730,7 @@
     document.body.style.overflow = st.expanded ? 'hidden' : '';
     updateScreenButtons();
     setTimeout(() => { resizeCanvas(); resizeSwarmCanvas(); }, 20);
+    setTimeout(() => { resizeCanvas(); resizeSwarmCanvas(); }, 180);
   }
 
   function toggleExpand() {
@@ -624,7 +764,7 @@
     let h;
     if (isImmersive()) {
       const footerH = parent.lastElementChild ? parent.lastElementChild.getBoundingClientRect().height : 36;
-      h = Math.max(360, Math.floor(rect.height - footerH));
+      h = Math.max(240, Math.floor(rect.height - footerH));
     } else {
       h = Math.max(460, Math.min(620, Math.floor(window.innerHeight * 0.62)));
     }
@@ -892,7 +1032,7 @@
             ${r.held ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50">HELD</span>' : ''}
             ${l5Badge}
           </div>
-          <div class="text-[10px] text-obs-t3 truncate max-w-[175px]">${esc(r.sector || 'Other')}</div>
+          <button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(r.sector || 'Other')}','swarm')" title="Filter this sector in Universe Swarm" class="text-[10px] text-obs-t3 hover:text-cyan-300 hover:underline truncate max-w-[175px] block text-left cursor-pointer">${esc(r.sector || 'Other')} ↗</button>
         </div>
         <div class="flex items-center gap-1">
           <button type="button" onclick="if(typeof kiteOpen==='function')kiteOpen('${symSafe}')" title="Open in Zerodha Kite" class="w-6 h-6 rounded text-[10px] font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 hover:bg-orange-500/35 cursor-pointer">Z</button>
@@ -900,7 +1040,11 @@
           ${st.pinnedSym ? `<button type="button" onclick="window.RSPond.unpin()" class="w-6 h-6 rounded text-xs text-obs-t3 hover:text-obs-t1 cursor-pointer">&times;</button>` : ''}
         </div>
       </div>
-      <div class="mb-2"><span class="px-1.5 py-0.5 rounded border text-[10px] ${zoneCls}">${zone}</span></div>
+      <div class="mb-2 flex items-center gap-1.5 flex-wrap">
+        <span class="px-1.5 py-0.5 rounded border text-[10px] ${zoneCls}">${zone}</span>
+        <button type="button" onclick="window.RSPond.focusStock('${symSafe}','swarm')" class="px-1.5 py-0.5 rounded border border-cyan-400/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-[9.5px] text-cyan-200 cursor-pointer" title="Locate in Universe Swarm">✨ Swarm</button>
+        ${r.held ? `<button type="button" onclick="window.RSPond.setSubView('runway')" class="px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-[9.5px] text-amber-200 cursor-pointer" title="Open in Holdings Runway">🛫 Runway</button>` : ''}
+      </div>
       <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <div class="text-obs-t3">LTP</div><div class="text-right font-semibold text-obs-t1">${fin(r.ltp) ? '₹' + r.ltp.toFixed(2) : '—'}</div>
         <div class="text-obs-t3">Live Day %</div><div class="text-right font-semibold ${dayCls}">${pctStr(r.dayPct)}</div>
@@ -1149,29 +1293,45 @@
     }
 
     const maxCnt = Math.max(1, groups[0].count);
+    const activeSecNorm = st.sectorFilter ? normSec(st.sectorFilter) : null;
     el.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-[11px] font-mono text-obs-t3">
-        <div><strong class="text-obs-t1">Sector Gravity Map</strong> — Top-120 Blend3 candidates grouped by sector · Bubble size = stock count · Color = live SSE average Day %</div>
-        <div>${groups.length} active sectors</div>
+        <div><strong class="text-obs-t1">Sector Gravity Map</strong> — Top-120 Blend3 candidates · Click any bubble to filter <strong class="text-cyan-200">Universe Swarm</strong> · Click a stock chip to zoom</div>
+        <div class="flex items-center gap-2">
+          ${activeSecNorm ? `<button type="button" onclick="window.RSPond.clearSectorFilter()" class="px-2 py-0.5 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer">Clear: ${esc(st.sectorFilter)} &times;</button>` : ''}
+          <span>${groups.length} active sectors</span>
+        </div>
       </div>
       <div class="flex flex-wrap items-center justify-center gap-3.5 py-2">
         ${groups.map(g => {
-          const size = Math.round(148 + (g.count / maxCnt) * 96);
+          const size = Math.round(156 + (g.count / maxCnt) * 96);
           const pos = g.avgDay >= 0;
           const intensity = Math.min(0.32, 0.08 + Math.abs(g.avgDay) * 0.05);
+          const isActive = activeSecNorm && normSec(g.sector) === activeSecNorm;
           const bg = pos ? `rgba(16,185,129,${intensity.toFixed(2)})` : `rgba(239,68,68,${intensity.toFixed(2)})`;
-          const brd = pos ? 'rgba(52,211,153,0.45)' : 'rgba(248,113,113,0.45)';
+          const brd = isActive ? 'rgba(34,211,238,0.95)' : (pos ? 'rgba(52,211,153,0.45)' : 'rgba(248,113,113,0.45)');
+          const secJs = jsAttr(g.sector);
           const top3 = g.list.slice(0, 3);
           return `
-            <div class="rounded-full flex flex-col items-center justify-center text-center p-3 transition-transform hover:scale-[1.03] shadow-lg"
+            <div onclick="window.RSPond.setSectorFilter('${secJs}','swarm')" role="button" tabindex="0"
+                 title="Click to filter ${esc(g.sector)} in Universe Swarm (${g.count} Blend3 stocks)"
+                 class="rounded-full flex flex-col items-center justify-center text-center p-3 transition-all hover:scale-[1.04] cursor-pointer ${isActive ? 'ring-2 ring-cyan-400/80 shadow-lg shadow-cyan-500/30' : 'shadow-lg'}"
                  style="width:${size}px;height:${size}px;background:radial-gradient(circle at 35% 30%, ${bg}, rgba(9,13,20,0.94));border:1.5px solid ${brd};">
               <div class="text-[11px] font-bold text-obs-t1 leading-tight px-2 truncate max-w-[90%]" title="${esc(g.sector)}">${esc(g.sector)}</div>
               <div class="font-mono text-xs font-bold mt-0.5 ${pos ? 'text-emerald-300' : 'text-red-300'}">${pctStr(g.avgDay)}</div>
               <div class="font-mono text-[10px] text-obs-t3">${g.count} stocks${g.inNet ? ` · <span class="text-cyan-300">${g.inNet} in rim</span>` : ''}</div>
               <div class="mt-1.5 flex flex-wrap items-center justify-center gap-1 px-1">
-                ${top3.map(s => `<a href="https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(s.symbol)}" target="_blank" rel="noopener noreferrer"
-                    class="px-1.5 py-0.5 rounded bg-obs-bg/85 border border-obs-border text-[9.5px] font-mono text-obs-t1 hover:border-cyan-400"
-                    title="#${s.rank} ${esc(s.symbol)} (${pctStr(s.dayPct)})">${esc(s.symbol)}</a>`).join('')}
+                ${top3.map(s => `<button type="button" onclick="event.stopPropagation();window.RSPond.focusStock('${jsAttr(s.symbol)}','swarm')"
+                    class="px-1.5 py-0.5 rounded bg-obs-bg/85 border border-obs-border text-[9.5px] font-mono text-obs-t1 hover:border-cyan-400 hover:text-cyan-200 cursor-pointer"
+                    title="Zoom to #${s.rank} ${esc(s.symbol)} (${pctStr(s.dayPct)}) in Universe Swarm">${esc(s.symbol)}</button>`).join('')}
+              </div>
+              <div class="mt-1.5 flex items-center justify-center gap-1">
+                <button type="button" onclick="event.stopPropagation();window.RSPond.setSectorFilter('${secJs}','swarm')"
+                    class="px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-[9px] font-mono text-cyan-200 cursor-pointer"
+                    title="View ${esc(g.sector)} in Universe Swarm">✨ Swarm</button>
+                <button type="button" onclick="event.stopPropagation();window.RSPond.setSectorFilter('${secJs}','pond')"
+                    class="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-[9px] font-mono text-emerald-200 cursor-pointer"
+                    title="View ${esc(g.sector)} in Pond & Net">🕸️ Net</button>
               </div>
             </div>
           `;
@@ -1183,9 +1343,17 @@
   function renderRunwayView() {
     const el = $('pondSubRunway');
     if (!el) return;
-    const list = st.heldRows;
-    if (!list.length) {
+    const allHeld = st.heldRows;
+    if (!allHeld.length) {
       el.innerHTML = '<div class="py-10 text-center text-xs font-mono text-obs-t3">No open holdings right now.</div>';
+      return;
+    }
+    const list = st.sectorFilter ? allHeld.filter(r => normSec(r.sector) === normSec(st.sectorFilter)) : allHeld;
+    if (!list.length) {
+      el.innerHTML = `<div class="py-10 text-center text-xs font-mono text-obs-t3 space-y-2">
+        <div>No open holdings in sector <strong class="text-cyan-200">${esc(st.sectorFilter)}</strong> (${allHeld.length} total holdings).</div>
+        <button type="button" onclick="window.RSPond.clearSectorFilter()" class="px-2.5 py-1 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer">Clear Sector Filter</button>
+      </div>`;
       return;
     }
     let totalMtm = 0;
@@ -1214,15 +1382,18 @@
       return `
         <div class="rounded-xl bg-[#0b1220] border border-obs-border p-3.5 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <span class="text-sm font-bold text-obs-t1 font-mono">${esc(r.symbol)}</span>
               <span class="text-[11px] font-mono text-obs-t3">${qty} sh @ ₹${fin(avg) ? avg.toFixed(2) : '—'}</span>
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${greenArmed ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/40' : retPct <= -6 ? 'bg-red-500/20 text-red-300 border border-red-400/50' : 'bg-obs-bg text-obs-t2 border border-obs-border'}">${greenArmed ? 'GREEN GTT ARMED' : retPct <= -6 ? 'B0 EOD CUT ZONE' : 'IN FLIGHT'}</span>
+              <button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(r.sector || 'Other')}','swarm')" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-bg hover:bg-cyan-500/15 text-obs-t2 hover:text-cyan-200 border border-obs-border hover:border-cyan-400/40 cursor-pointer" title="Filter ${esc(r.sector || 'Other')} in Universe Swarm">${esc(r.sector || 'Other')}</button>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${greenArmed ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/40' : retPct <= cutPct ? 'bg-red-500/20 text-red-300 border border-red-400/50' : 'bg-obs-bg text-obs-t2 border border-obs-border'}">${greenArmed ? 'GREEN GTT ARMED' : retPct <= cutPct ? 'B0 EOD CUT ZONE' : 'IN FLIGHT'}</span>
             </div>
             <div class="flex items-center gap-3 font-mono text-xs">
               <span>LTP <strong class="text-obs-t1">₹${fin(ltp) ? ltp.toFixed(2) : '—'}</strong></span>
               <span class="${retPct >= 0 ? 'text-emerald-400' : 'text-red-400'} font-bold">${pctStr(retPct)} (${mtmRs >= 0 ? '+' : ''}₹${inr(mtmRs)})</span>
               <span class="inline-flex items-center gap-1">
+                <button type="button" onclick="window.RSPond.focusStock('${symSafe}','pond')" title="Locate in Pond & Net" class="px-1.5 h-5 rounded text-[9.5px] font-bold bg-emerald-500/15 text-emerald-200 border border-emerald-400/40 hover:bg-emerald-500/25 cursor-pointer">🕸️ Net</button>
+                <button type="button" onclick="window.RSPond.focusStock('${symSafe}','swarm')" title="Locate in Universe Swarm" class="px-1.5 h-5 rounded text-[9.5px] font-bold bg-cyan-500/15 text-cyan-200 border border-cyan-400/40 hover:bg-cyan-500/25 cursor-pointer">✨ Swarm</button>
                 <button type="button" onclick="if(typeof kiteOpen==='function')kiteOpen('${symSafe}')" class="w-5 h-5 rounded text-[10px] font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 cursor-pointer">Z</button>
                 <a href="${tvUrl}" target="_blank" rel="noopener noreferrer" class="w-5 h-5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40 inline-flex items-center justify-center">T</a>
               </span>
@@ -1277,11 +1448,13 @@
 
   function updateFilterCounts() {
     const setTxt = (id, v) => { const e = $(id); if (e) e.textContent = String(v); };
-    setTxt('pfCntAll', st.rows.length);
-    setTxt('pfCntNet', st.rows.filter(r => r.rank <= 15).length);
-    setTxt('pfCntJump', st.rows.filter(r => fin(r.rankDelta) && r.rankDelta >= 100).length);
-    setTxt('pfCntHeld', st.heldRows.length);
-    setTxt('pfCntAbs', st.rows.filter(r => r.l5State === 'ABSORBING').length);
+    const pool = st.sectorFilter ? st.rows.filter(r => normSec(r.sector) === normSec(st.sectorFilter)) : st.rows;
+    const heldPool = st.sectorFilter ? st.heldRows.filter(r => normSec(r.sector) === normSec(st.sectorFilter)) : st.heldRows;
+    setTxt('pfCntAll', pool.length);
+    setTxt('pfCntNet', pool.filter(r => r.rank <= 15).length);
+    setTxt('pfCntJump', pool.filter(r => fin(r.rankDelta) && r.rankDelta >= 100).length);
+    setTxt('pfCntHeld', heldPool.length);
+    setTxt('pfCntAbs', pool.filter(r => r.l5State === 'ABSORBING').length);
   }
 
   // =========================================================================
@@ -1306,8 +1479,10 @@
     const w = Math.max(320, Math.floor(rect.width));
     let h;
     if (isImmersive()) {
+      const strip = $('swarmCometStrip');
+      const stripH = strip ? strip.getBoundingClientRect().height : 0;
       const footerH = parent.lastElementChild ? parent.lastElementChild.getBoundingClientRect().height : 36;
-      h = Math.max(360, Math.floor(rect.height - footerH));
+      h = Math.max(240, Math.floor(rect.height - stripH - footerH));
     } else {
       h = Math.max(480, Math.min(640, Math.floor(window.innerHeight * 0.65)));
     }
@@ -1344,6 +1519,18 @@
   }
 
   function toggleSwarmLegend(key) {
+    if (key && key.startsWith('sec:')) {
+      const si = Number(key.slice(4));
+      const secName = st.swarmSectors[si] || 'Other';
+      const nextSame = st.sectorFilter && normSec(st.sectorFilter) === normSec(secName);
+      st.sectorFilter = nextSame ? null : secName;
+      st.swarmLegendFilter = nextSame ? null : key;
+      updateSectorFilterPill();
+      updateFilterCounts();
+      updateSwarmCountLabel();
+      renderSwarmLegend();
+      return;
+    }
     st.swarmLegendFilter = (st.swarmLegendFilter === key) ? null : key;
     renderSwarmLegend();
   }
@@ -1362,6 +1549,7 @@
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('fast')" class="${btnCls(f === 'fast')}"><span class="text-cyan-300">━━●</span>Fast Velocity</button>
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('held')" class="${btnCls(f === 'held')}"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</button>
       `;
+      if (isImmersive()) requestAnimationFrame(resizeSwarmCanvas);
       return;
     }
     // Clickable top-10 sectors legend when Color: Sector is active
@@ -1372,11 +1560,15 @@
     }
     const topSecs = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
     const f = st.swarmLegendFilter;
+    const sfNorm = st.sectorFilter ? normSec(st.sectorFilter) : null;
     leg.innerHTML = topSecs.map(([si, cnt]) => {
-      const name = (st.swarmSectors[si] || 'Other').slice(0, 16);
+      const rawName = st.swarmSectors[si] || 'Other';
+      const name = rawName.slice(0, 16);
       const key = 'sec:' + si;
-      return `<button type="button" onclick="window.RSPond.toggleSwarmLegend('${key}')" class="${btnCls(f === key)}"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)} (${cnt})</span></button>`;
+      const isOn = f === key || (sfNorm && normSec(rawName) === sfNorm);
+      return `<button type="button" onclick="window.RSPond.toggleSwarmLegend('${key}')" class="${btnCls(isOn)}"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)} (${cnt})</span></button>`;
     }).join('');
+    if (isImmersive()) requestAnimationFrame(resizeSwarmCanvas);
   }
 
   function recomputeSwarmTargets() {
@@ -1453,7 +1645,7 @@
     const box = $('swarmCometChips');
     if (!box) return;
     const wfHtml = (st.wavefronts || []).map(w =>
-      `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300" title="Sector Wavefront: ${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</span>`
+      `<button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(w.sector)}',null)" class="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 cursor-pointer transition-all" title="Click to filter ${esc(w.sector)} (${w.cnt} surging stocks, avg ${pctStr(w.avgDay)})">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</button>`
     ).join('');
 
     // Build stationary Top-5 clickable targets: extreme breakaway Comets first (bright neon cyan), padded by Top-5 fastest active tradeable movers so strip is NEVER empty!
@@ -1505,8 +1697,6 @@
     if (!j || !Array.isArray(j.rows) || !Array.isArray(j.syms)) return;
     st.swarmSectors = Array.isArray(j.sectors) ? j.sectors : [];
     st.swarmCount = j.rows.length;
-    const lbl = $('swarmCountLbl');
-    if (lbl) lbl.textContent = st.swarmCount.toLocaleString('en-IN');
 
     const heldSet = new Set(st.heldRows.map(x => x.symbol));
     const w = st.swarmCanvasW || 960;
@@ -1556,6 +1746,7 @@
       for (const [k, v] of Object.entries(j.b3Top20)) st.b3Top20.set(k, Number(v));
     }
     recomputeSwarmTargets();
+    updateSwarmCountLabel();
     renderCometStrip();
     renderSwarmLegend();
     if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
@@ -1642,8 +1833,10 @@
       if (!j || !Array.isArray(j.rows)) return;
       st.swarmSectors = Array.isArray(j.sectors) ? j.sectors : [];
       st.swarmCount = j.rows.length;
-      const lbl = $('swarmCountLbl');
-      if (lbl) lbl.textContent = st.swarmCount.toLocaleString('en-IN');
+      if (j.b3Top20 && typeof j.b3Top20 === 'object') {
+        st.b3Top20.clear();
+        for (const [k, v] of Object.entries(j.b3Top20)) st.b3Top20.set(k, Number(v));
+      }
 
       const heldSet = new Set(st.heldRows.map(x => x.symbol));
       const w = st.swarmCanvasW || 960;
@@ -1690,6 +1883,7 @@
       }
       st.swarmDots = nextDots;
       recomputeSwarmTargets();
+      updateSwarmCountLabel();
       if (st.swarmColorBy === 'sector') renderSwarmLegend();
       if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
     } catch (_) { /* ignore transient poll errors */ }
@@ -1769,7 +1963,7 @@
             ${st.cometAtBySym.has(d.sym) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">☄️ COMET</span>' : ''}
             ${(d.dayPct >= 2.0 && d.cir < 0.45) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/40">FADING SPIKE</span>' : ''}
           </div>
-          <div class="text-[10px] text-obs-t3 truncate max-w-[175px]">${esc(sec)}</div>
+          <button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(sec)}',null)" title="Filter ${esc(sec)} across Swarm & Net" class="text-[10px] text-obs-t3 hover:text-cyan-300 hover:underline truncate max-w-[175px] block text-left cursor-pointer">${esc(sec)} ↗</button>
         </div>
         <div class="flex items-center gap-1">
           <button type="button" onclick="if(typeof kiteOpen==='function')kiteOpen('${symSafe}')" title="Open in Zerodha Kite" class="w-6 h-6 rounded text-[10px] font-bold bg-orange-500/20 text-orange-300 border border-orange-500/40 cursor-pointer">Z</button>
@@ -1777,6 +1971,10 @@
           ${st.swarmPinSym ? `<button type="button" onclick="window.RSPond.unpinSwarm()" class="w-6 h-6 rounded text-xs text-obs-t3 hover:text-obs-t1 cursor-pointer">&times;</button>` : ''}
         </div>
       </div>
+      ${(st.bySym.has(d.sym) || d.held) ? `<div class="mb-1.5 flex items-center gap-1.5 flex-wrap">
+        ${st.bySym.has(d.sym) ? `<button type="button" onclick="window.RSPond.focusStock('${symSafe}','pond')" class="px-1.5 py-0.5 rounded border border-emerald-400/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[9.5px] text-emerald-200 cursor-pointer" title="Locate in Pond & Net">🕸️ Net</button>` : ''}
+        ${d.held ? `<button type="button" onclick="window.RSPond.setSubView('runway')" class="px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-[9.5px] text-amber-200 cursor-pointer" title="Open in Holdings Runway">🛫 Runway</button>` : ''}
+      </div>` : ''}
       <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <div class="text-obs-t3">LTP</div><div class="text-right font-semibold text-obs-t1">₹${d.ltp.toFixed(2)}</div>
         <div class="text-obs-t3">Day %</div><div class="text-right font-semibold ${dayCls}">${pctStr(d.dayPct)}</div>
@@ -2131,7 +2329,14 @@
   function setSwarmColor(mode) {
     if (!['day', 'sector'].includes(mode)) return;
     st.swarmColorBy = mode;
-    st.swarmLegendFilter = null;
+    if (mode === 'day') {
+      if (st.swarmLegendFilter && st.swarmLegendFilter.startsWith('sec:')) st.swarmLegendFilter = null;
+    } else if (st.sectorFilter) {
+      const si = st.swarmSectors.findIndex(s => normSec(s) === normSec(st.sectorFilter));
+      st.swarmLegendFilter = si >= 0 ? 'sec:' + si : null;
+    } else {
+      st.swarmLegendFilter = null;
+    }
     updateSwarmColorButtons();
   }
 
@@ -2209,6 +2414,9 @@
     setSwarmScope,
     setSwarmColor,
     setFilter,
+    setSectorFilter,
+    clearSectorFilter,
+    focusStock,
     togglePondLegend,
     toggleSwarmLegend,
     executeIocBuy,

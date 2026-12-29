@@ -1,10 +1,11 @@
-# Active Task: Deployed v2128 / Operational
+# Active Task: Deployed v2129 / Operational
 
-Rocket Scanner v2128 deployed at 2026-12-29 13:13 IST. System operational and in sync with origin/master.
+Rocket Scanner v2129 deployed at 2026-12-29 13:41 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2129:** Full cross-tab internavigability (Sector Gravity <-> Universe Swarm <-> Pond & Net <-> Holdings Runway) + Fullscreen legend bar fix + b3Top20 REST mirror
 - **v2128:** D-033 (PH-061 Same-Day Green-Win 15:20 Re-Entry w/ Vera 3-Guardrail Spec + lifetime FIFO override) + Always-Visible Blend3 Top-20 Diamond Halo & PH-063 Double-Pulse Ring + Clickable Blend3 Top-20 Filter on Swarm
 - **v2127:** Hoist EXECUTION_CONTROLS.get() & istDateStr() outside 2,400-stock Swarm loop (90x speedup: /api/universe-swarm 1093ms -> <20ms, 77/77 PASS)
 - **v2126:** Always-on Top-5 clickable Live Comets strip + unify direct Kite manual buys onto POLICY_T18_TRAIL + 60s regulatory cache & integer-share parity in isSwarmTradeable (77/77 PASS)
