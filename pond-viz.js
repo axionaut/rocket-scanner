@@ -69,6 +69,7 @@
     swarmCanvasH: 580,
     comets: [],             // recent Breakaway Comets from 0-token radar
     cometAtBySym: new Map(),// sym -> ts (for expanding sonar rings)
+    b3Top20: new Map(),     // sym -> rank (1..20) for always-visible Blend3 diamond halo + PH-063 double-pulse
     wavefronts: [],         // top surging sectors
     chimeOn: false,
   };
@@ -278,6 +279,7 @@
     if (f === 'down') return d.dayPct < -0.15;
     if (f === 'fast') return Math.abs(d.velPct) >= 0.7;
     if (f === 'held') return !!d.held;
+    if (f === 'b3top20') return st.b3Top20.has(d.sym);
     if (f.startsWith('sec:')) return d.secIdx === Number(f.slice(4));
     return true;
   }
@@ -1354,6 +1356,7 @@
     if (st.swarmColorBy === 'day') {
       const f = st.swarmLegendFilter;
       leg.innerHTML = `
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('b3top20')" class="${btnCls(f === 'b3top20')}"><span class="text-emerald-300 font-bold">◈</span>Blend3 Top-20 (${st.b3Top20.size || 20})</button>
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('up')" class="${btnCls(f === 'up')}"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</button>
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('down')" class="${btnCls(f === 'down')}"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</button>
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('fast')" class="${btnCls(f === 'fast')}"><span class="text-cyan-300">━━●</span>Fast Velocity</button>
@@ -1548,9 +1551,13 @@
       for (const c of j.comets) st.cometAtBySym.set(c.sym, c.ts || Date.now());
     }
     if (Array.isArray(j.wavefronts)) st.wavefronts = j.wavefronts;
+    if (j.b3Top20 && typeof j.b3Top20 === 'object') {
+      st.b3Top20.clear();
+      for (const [k, v] of Object.entries(j.b3Top20)) st.b3Top20.set(k, Number(v));
+    }
     recomputeSwarmTargets();
     renderCometStrip();
-    if (st.swarmColorBy === 'sector') renderSwarmLegend();
+    renderSwarmLegend();
     if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
   }
 
@@ -1591,6 +1598,10 @@
     } else if (Date.now() - (st._lastCometStripAt || 0) > 4000) {
       st._lastCometStripAt = Date.now();
       renderCometStrip();
+    }
+    if (j.b3Top20 && typeof j.b3Top20 === 'object') {
+      st.b3Top20.clear();
+      for (const [k, v] of Object.entries(j.b3Top20)) st.b3Top20.set(k, Number(v));
     }
     if (st.swarmPinSym || st.swarmHoverSym) {
       const active = st.swarmPinSym || st.swarmHoverSym;
@@ -1957,6 +1968,31 @@
       ctx.fill();
       ctx.globalAlpha = 1;
 
+      // Blend3 Top-20 always-visible emerald/cyan diamond halo + PH-063 Holy-Grail double-pulse ring!
+      const b3Rank = st.b3Top20.get(d.sym);
+      if (b3Rank) {
+        const dr = sr + 5.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - dr);
+        ctx.lineTo(sx + dr, sy);
+        ctx.lineTo(sx, sy + dr);
+        ctx.lineTo(sx - dr, sy);
+        ctx.closePath();
+        ctx.strokeStyle = b3Rank <= 4 ? 'rgba(52,211,153,0.98)' : 'rgba(34,211,238,0.88)';
+        ctx.lineWidth = b3Rank <= 4 ? 2.1 : 1.5;
+        ctx.stroke();
+
+        // PH-063 Holy-Grail Sweet Spot (Blend3 Top-20 + Day% >= +4% + CIR >= 0.85): pulsing gold/cyan target ring
+        if (d.dayPct >= 4.0 && d.cir >= 0.85) {
+          const ph = ((ts * 0.0018) % 1);
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr + 5 + ph * 16, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(251,191,36,${(1 - ph) * 0.9})`;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+      }
+
       if (d.held && match) {
         ctx.strokeStyle = 'rgba(251,191,36,0.95)';
         ctx.lineWidth = 1.8;
@@ -1967,12 +2003,12 @@
         ctx.stroke();
       }
 
-      // Auto-label symbols when zoomed in deeply (>= 3.5x), hovered, held, or searched!
-      if (isHot || (q && match) || (d.held && match) || (cam.z >= 3.5 && match && sr >= 3.2)) {
-        ctx.font = (isHot || d.held) ? '700 10px "DM Mono", ui-monospace, monospace' : '500 9px "DM Mono", ui-monospace, monospace';
+      // Always-visible labels for Blend3 Top-20 (#rank SYM), Held, Search, Hover, or deep zoom >= 3.5x
+      if (isHot || b3Rank || (q && match) || (d.held && match) || (cam.z >= 3.5 && match && sr >= 3.2)) {
+        ctx.font = (isHot || d.held || (b3Rank && b3Rank <= 4)) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : 'rgba(226,232,240,0.82)');
-        ctx.fillText(d.sym, sx, sy - sr - 4);
+        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : (b3Rank ? (b3Rank <= 4 ? '#6ee7b7' : '#a5f3fc') : 'rgba(226,232,240,0.82)'));
+        ctx.fillText(b3Rank ? `#${b3Rank} ${d.sym}` : d.sym, sx, sy - sr - (b3Rank ? 7 : 4));
       }
     }
 
