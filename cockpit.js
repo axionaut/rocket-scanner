@@ -573,7 +573,7 @@
         desc: 'REG1 file column · not configured as a hard filter', onlyNet: null });
     });
     rows.push({ id: 'u:eq', group: 'Universal', name: 'EQ Series Only (No BE/BZ/SM)', desc: 'Native entries restricted to EQ-series equities (engine policy, not toggleable here)', enabled: true, locked: true, onlyNet: null });
-    rows.push({ id: 'u:band', group: 'Universal', name: 'Price Band >= 20% or No Band', desc: 'Dated NSE price-band report must show a band of 20% or higher, or an explicit No Band (engine policy, not toggleable here)', enabled: true, locked: true, onlyNet: null });
+    rows.push({ id: 'u:band', group: 'Universal', name: 'Price Band >= 10% or No Band (D-030)', desc: 'Dated NSE price-band report must show a band of 10% or higher, or an explicit No Band (5%/2%/missing blocked; engine policy)', enabled: true, locked: true, onlyNet: null });
     let dMin = null, dMax = null;
     try { dMin = executionControls && executionControls.dayChangeMinPct; dMax = executionControls && executionControls.dayChangeMaxPct; } catch (_) { /* controls not loaded */ }
     const band = dMin != null || dMax != null;
@@ -1088,7 +1088,7 @@
                 <div class="text-[11px] text-cyan-300 mt-0.5">${row.totalTicketRs == null ? '—' : '₹' + row.totalTicketRs.toLocaleString('en-IN')}</div>
               </div>
               <div class="bg-obs-bg border border-obs-border rounded-xl p-3">
-                <div class="text-[10px] text-obs-t3">B0 EOD -6% Loss Cut (2% Cap / Max 2/d)</div>
+                <div class="text-[10px] text-obs-t3">B0 EOD -4% Loss Cut (D-031 · 2% Cap / Max 2/d)</div>
                 <div class="text-sm font-medium text-red-400 mt-1">${row.slPx == null ? '—' : '₹' + row.slPx.toFixed(2)}</div>
                 <div class="text-[11px] text-obs-t2 mt-0.5">${row.slPctDisplay == null ? '—' : '-' + row.slPctDisplay + '% risk'}</div>
               </div>

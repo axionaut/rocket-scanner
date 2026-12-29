@@ -1,10 +1,11 @@
-# Active Task: Deployed v2121 / Operational
+# Active Task: Deployed v2122 / Operational
 
-Rocket Scanner v2121 deployed at 2026-12-29 12:24 IST. System operational and in sync with origin/master.
+Rocket Scanner v2122 deployed at 2026-12-29 12:36 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2122:** Sir-approved D-030 (>=10%/No Band) + D-031 (B0 EOD -4% cut) + D-032 (Blend3 1.30x scale) + Scope Tradeable|All in Swarm + /api/cockpit live LTP overlay (74/74 parity)
 - **v2121:** Newtonian inertia physics (0 jitter) + clickable legend filters + Vera-audited ⚡ Buy IOC (CNC LIMIT IOC) + ResizeObserver toast fix + Comb3 card/pill atomic sync
 - **v2120:** Silky critically-damped lerp (zero jitter, <0.08px deadzone) + Rubber-Band Box Zoom & wheel zoom with dynamic % axes, auto-labels >=3.5x, Reset Zoom / dblclick / Esc
 - **v2119:** Add Expand (viewport fill + Esc) and native Fullscreen buttons with ResizeObserver DPI scaling across all 4 Pond/Swarm visualizations

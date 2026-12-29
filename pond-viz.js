@@ -51,6 +51,7 @@
     suppressClickUntil: 0,
     // Full-universe model-free Swarm state (~2,500 stocks, zero artificial gravity)
     swarmColorBy: 'day',    // 'day' | 'sector'
+    swarmScope: 'all',      // 'all' | 'tradeable'
     swarmDots: [],          // array of dot objects
     swarmBySym: new Map(),  // sym -> dot
     swarmSectors: [],
@@ -287,7 +288,10 @@
         </div>
         <div id="swarmControlBar" class="hidden flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
           <span class="text-obs-t3 mr-1"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> live NSE stocks · 100% Model-Free</span>
-          <span class="text-obs-t3">Color:</span>
+          <span class="text-obs-t3">Scope:</span>
+          <button type="button" data-swarm-scp="tradeable" onclick="window.RSPond.setSwarmScope('tradeable')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">Tradeable</button>
+          <button type="button" data-swarm-scp="all" onclick="window.RSPond.setSwarmScope('all')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">All</button>
+          <span class="text-obs-t3 ml-1">Color:</span>
           <button type="button" data-swarm-clr="day" onclick="window.RSPond.setSwarmColor('day')" class="swarm-clr-btn px-2.5 py-0.5 rounded-md border cursor-pointer">Day %</button>
           <button type="button" data-swarm-clr="sector" onclick="window.RSPond.setSwarmColor('sector')" class="swarm-clr-btn px-2.5 py-0.5 rounded-md border cursor-pointer">Sector</button>
         </div>
@@ -1083,7 +1087,7 @@
       const retPct = (avg && fin(ltp)) ? ((ltp / avg) - 1) * 100 : 0;
       const mtmRs = (avg && fin(ltp) && qty) ? (ltp - avg) * qty : 0;
       totalMtm += mtmRs;
-      const cutPct = -6.0; // B0 EOD Cut
+      const cutPct = -4.0; // B0 EOD Cut (D-031 / PH-046)
       const armPct = (avg && fin(r.armPx)) ? ((r.armPx / avg) - 1) * 100 : 0.65;
       const slPct = (avg && fin(r.slPx)) ? ((r.slPx / avg) - 1) * 100 : (fin(r.slPct) ? r.slPct : -6.0);
       const greenArmed = slPct >= 0;
@@ -1122,9 +1126,9 @@
               <div class="absolute top-0 bottom-0 left-0 bg-red-500/25" style="width:${pos(cutPct)}%"></div>
               <div class="absolute top-0 bottom-0 bg-emerald-500/20" style="left:${pos(armPct)}%;right:0"></div>
             </div>
-            <!-- -6% B0 EOD Cut marker -->
-            <div class="absolute top-2.5 w-0.5 h-5 bg-red-400" style="left:${pos(cutPct)}%" title="-6.0% B0 EOD Cut">
-              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-red-300 whitespace-nowrap">-6% B0</span>
+            <!-- -4% B0 EOD Cut marker -->
+            <div class="absolute top-2.5 w-0.5 h-5 bg-red-400" style="left:${pos(cutPct)}%" title="-4.0% B0 EOD Cut (D-031)">
+              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-red-300 whitespace-nowrap">-4% B0</span>
             </div>
             <!-- Avg Cost (0%) marker -->
             <div class="absolute top-2.5 w-0.5 h-5 bg-slate-300" style="left:${pos(0)}%" title="Avg Cost">
@@ -1145,7 +1149,7 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-obs-t3 pt-1">
-            <span>Buffer to -6% B0 Cut: <strong class="${Number(distCut) > 0 ? 'text-obs-t1' : 'text-red-300'}">${Number(distCut) >= 0 ? '+' : ''}${distCut}%</strong></span>
+            <span>Buffer to -4% B0 Cut: <strong class="${Number(distCut) > 0 ? 'text-obs-t1' : 'text-red-300'}">${Number(distCut) >= 0 ? '+' : ''}${distCut}%</strong></span>
             <span>${retPct >= armPct ? '<strong class="text-emerald-300">Above BE Arm</strong>' : `To BE Arm: <strong class="text-cyan-300">+${distArm}%</strong>`}</span>
             <span>SL / GTT: <strong class="text-obs-t1">${fin(r.slPx) ? '₹' + r.slPx.toFixed(2) : '—'} (${pctStr(slPct)})</strong></span>
           </div>
@@ -1212,6 +1216,11 @@
       const on = btn.getAttribute('data-swarm-clr') === st.swarmColorBy;
       btn.className = 'swarm-clr-btn px-2.5 py-0.5 rounded-md border cursor-pointer transition-all ' +
         (on ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
+    });
+    document.querySelectorAll('.swarm-scp-btn').forEach(btn => {
+      const on = btn.getAttribute('data-swarm-scp') === st.swarmScope;
+      btn.className = 'swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
+        (on ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
     });
     renderSwarmLegend();
   }
@@ -1298,14 +1307,14 @@
       const nextDots = [];
       for (let i = 0; i < j.rows.length; i++) {
         const row = j.rows[i];
-        const sym = row[0], secIdx = row[1], ltp = row[2], dayPct = row[3], cir = row[4], turnCr = row[5], vel5 = row[6];
+        const sym = row[0], secIdx = row[1], ltp = row[2], dayPct = row[3], cir = row[4], turnCr = row[5], vel5 = row[6], trd = row[7] ? 1 : 0;
         let d = st.swarmBySym.get(sym);
         const rad = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, turnCr)) * 2.1);
         if (!d) {
           const ha = hashAngle(sym);
           const hb = hashAngle(sym + '_j');
           d = {
-            sym, secIdx, ltp, prevLtp: ltp, dayPct, cir, turnCr, velPct: vel5, burstPct: 0,
+            sym, secIdx, ltp, prevLtp: ltp, dayPct, cir, turnCr, velPct: vel5, burstPct: 0, tradeable: !!trd,
             r: rad, held: heldSet.has(sym),
             x: w * 0.5 + Math.cos(ha) * 140,
             y: h * 0.5 + Math.sin(ha) * 140,
@@ -1329,6 +1338,7 @@
           d.turnCr = turnCr;
           d.burstPct = burst;
           d.velPct = Math.abs(burst) >= 0.15 ? (vel5 + burst * 2) : vel5;
+          d.tradeable = !!trd;
           d.r = rad;
           d.held = heldSet.has(sym);
         }
@@ -1555,7 +1565,8 @@
       bucket.push(d);
 
       const matchSearch = !q || d.sym.toLowerCase().includes(q) || (st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q);
-      const match = matchSearch && matchesSwarmLegend(d);
+      const matchScope = st.swarmScope !== 'tradeable' || d.tradeable || d.held;
+      const match = matchSearch && matchScope && matchesSwarmLegend(d);
       const alpha = match ? 1 : 0.1;
       const isHot = d.sym === hotSym;
       const speed = Math.abs(d.velPct);
@@ -1727,6 +1738,12 @@
     syncAnimationLoop();
   }
 
+  function setSwarmScope(scp) {
+    if (!['all', 'tradeable'].includes(scp)) return;
+    st.swarmScope = scp;
+    updateSwarmColorButtons();
+  }
+
   function setSwarmColor(mode) {
     if (!['day', 'sector'].includes(mode)) return;
     st.swarmColorBy = mode;
@@ -1805,6 +1822,7 @@
   window.RSPond = {
     setMode,
     setSubView,
+    setSwarmScope,
     setSwarmColor,
     setFilter,
     togglePondLegend,
