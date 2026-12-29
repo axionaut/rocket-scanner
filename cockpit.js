@@ -233,7 +233,8 @@
     set('lblShadowCount', String(nShadow));
     set('lblActiveGrid', state.executionMode === 'blend50_m4_m6' ? 'Blend50 M4+M6 (Live)' : (state.executionMode === 'm4_dialwave1' ? 'M4 DialWave1 (Live)' : `${nGrid} Models`));
     try { state.filters = liveFilters(); } catch (_) { /* engine rules not loaded yet */ }
-    set('navMethCount', String(state.filters.filter(f => f.enabled).length));
+    const dialCnt = (typeof TOP10_DATA !== 'undefined' && TOP10_DATA && Array.isArray(TOP10_DATA.dialBoard) && TOP10_DATA.dialBoard.length) ? TOP10_DATA.dialBoard.length : 0;
+    set('navMethCount', String(dialCnt > 0 ? dialCnt : state.filters.filter(f => f.enabled).length));
   }
 
   function renderFeed() {
