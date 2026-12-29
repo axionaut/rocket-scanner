@@ -376,12 +376,12 @@
             <td class="px-3.5 py-2.5 sticky left-0 bg-obs-card group-hover:bg-obs-hover z-10 border-r border-obs-border/50">
               <div class="flex items-center flex-wrap">
                 <span class="font-mono font-bold text-obs-t1">${row.symbol}</span>
-                ${renderZTButtons(row.symbol)}${stBadge}${prevRkBadge}
+                ${renderZTButtons(row.symbol)}${stBadge}${prevRkBadge}<span data-sym="${row.symbol}" data-field="l5Badge" class="ml-1"></span>
               </div>
               <div class="text-[10px] text-obs-t3 truncate max-w-[190px]">${row.sector}</div>
             </td>
-            <td class="px-2.5 py-2.5 text-right font-mono text-obs-t1 whitespace-nowrap">${fin(row.ltp) ? '₹' + row.ltp.toFixed(2) : '—'}</td>
-            <td class="px-2.5 py-2.5 text-right font-mono whitespace-nowrap border-r border-obs-border/50 ${(row.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(row.dayPct) ? (row.dayPct >= 0 ? '+' : '') + row.dayPct.toFixed(2) + '%' : '—'}</td>
+            <td data-sym="${row.symbol}" data-field="ltp" class="px-2.5 py-2.5 text-right font-mono text-obs-t1 whitespace-nowrap">${fin(row.ltp) ? '₹' + row.ltp.toFixed(2) : '—'}</td>
+            <td data-sym="${row.symbol}" data-field="dayPct" class="px-2.5 py-2.5 text-right font-mono whitespace-nowrap border-r border-obs-border/50 ${(row.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(row.dayPct) ? (row.dayPct >= 0 ? '+' : '') + row.dayPct.toFixed(2) + '%' : '—'}</td>
             ${row.votes.map(v => {
               const sc = v.score == null ? null : v.score;
               const isTrig = Boolean(v.triggered);
@@ -411,6 +411,7 @@
     });
     patchRows(tbody, rows.map(x => x.symbol), htmls);
     renderPager(allRows.length);
+    if (typeof syncLiveStreamWatch === 'function') syncLiveStreamWatch(rows.map(x => x.symbol));
   }
 
   // pagination + keyed row patching (rows whose HTML is unchanged keep their DOM node)
@@ -1592,9 +1593,9 @@
         ? topList.map(p => `<tr class="border-t border-obs-border/40 hover:bg-obs-hover transition text-xs">
             <td class="px-3 py-2 font-mono font-bold text-obs-t2">#${p.rank}</td>
             <td class="px-2 py-2 font-mono text-[10.5px] whitespace-nowrap">${fmtDelta(p)}</td>
-            <td class="px-3 py-2"><div class="flex items-center"><span class="font-mono font-bold text-obs-t1">${escTop(p.sym)}</span>${renderZTButtons(p.sym)}</div><div class="text-[10px] text-obs-t3">${escTop(p.sector || '—')}</div></td>
-            <td class="px-2.5 py-2 text-right font-mono text-obs-t1">${fin(p.liveLtp) ? '₹' + Number(p.liveLtp).toFixed(2) : '—'}</td>
-            <td class="px-2.5 py-2 text-right font-mono ${(p.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(p.dayPct) ? (p.dayPct >= 0 ? '+' : '') + p.dayPct.toFixed(2) + '%' : '—'}</td>
+            <td class="px-3 py-2"><div class="flex items-center"><span class="font-mono font-bold text-obs-t1">${escTop(p.sym)}</span>${renderZTButtons(p.sym)}<span data-sym="${escTop(p.sym)}" data-field="l5Badge" class="ml-1"></span></div><div class="text-[10px] text-obs-t3">${escTop(p.sector || '—')}</div></td>
+            <td data-sym="${escTop(p.sym)}" data-field="ltp" class="px-2.5 py-2 text-right font-mono text-obs-t1">${fin(p.liveLtp) ? '₹' + Number(p.liveLtp).toFixed(2) : '—'}</td>
+            <td data-sym="${escTop(p.sym)}" data-field="dayPct" class="px-2.5 py-2 text-right font-mono ${(p.dayPct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}">${fin(p.dayPct) ? (p.dayPct >= 0 ? '+' : '') + p.dayPct.toFixed(2) + '%' : '—'}</td>
             <td class="px-2.5 py-2 text-right font-mono text-emerald-400">${fin(p.pRocket5Pct) ? p.pRocket5Pct.toFixed(2) + '%' : '—'}</td>
             <td class="px-2.5 py-2 text-right font-mono ${p.pBag5Pct >= 15 ? 'text-red-400' : 'text-sky-300'}">${fin(p.pBag5Pct) ? p.pBag5Pct.toFixed(2) + '%' : '—'}</td>
             <td class="px-3 py-2 text-right font-mono font-bold text-emerald-300">${fin(p.blendScore) ? p.blendScore.toFixed(3) : (fin(p.shadowScore) ? p.shadowScore.toFixed(2) : '—')}</td>
@@ -1632,8 +1633,8 @@
                 <td class="px-3 py-1.5 font-mono text-obs-t3">#${pk.rank || '—'}</td>
                 <td class="px-3 py-1.5 font-mono font-bold text-obs-t1">${escTop(pk.sym)}${renderZTButtons(pk.sym)}</td>
                 <td class="px-2 py-1.5 text-right font-mono text-obs-t2">${fin(pk.closePx) ? '₹' + Number(pk.closePx).toFixed(2) : '—'}</td>
-                <td class="px-2 py-1.5 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + Number(pk.liveLtp).toFixed(2) : (fin(gr.nextClose) ? '₹' + Number(gr.nextClose).toFixed(2) : '—')}</td>
-                <td class="px-2 py-1.5 text-right font-mono ${lCls}">${lRet}</td>
+                <td data-sym="${escTop(pk.sym)}" data-field="batchLtp" class="px-2 py-1.5 text-right font-mono text-obs-t1">${fin(pk.liveLtp) ? '₹' + Number(pk.liveLtp).toFixed(2) : (fin(gr.nextClose) ? '₹' + Number(gr.nextClose).toFixed(2) : '—')}</td>
+                <td data-sym="${escTop(pk.sym)}" data-field="batchRet" data-lock="${fin(pk.closePx) ? Number(pk.closePx) : ''}" class="px-2 py-1.5 text-right font-mono ${lCls}">${lRet}</td>
                 <td class="px-2 py-1.5 text-right font-mono text-amber-300">${exRet}${pr ? ` <span class="text-[9px] text-obs-t3">${pr}</span>` : ''}</td>
                 <td class="px-2 py-1.5 text-right font-mono text-[10px]">${probTxt}</td>
                 <td class="px-3 py-1.5 text-right">${pill(gr.outcome || 'PENDING')}</td>
@@ -1809,6 +1810,172 @@
     }).join('');
   }
 
+  // ── PHASE 2 REAL-TIME SSE STREAMING (SINGLETON EventSource + SURGICAL DOM CELL PATCH) ──
+  const LIVE_SSE = { es: null, clientId: null, lastAt: 0, lastWatchKey: '', lastPrices: new Map(), watched: [] };
+  function updateSsePill(mode, tip) {
+    const el = document.getElementById('sseFeedPill');
+    if (!el) return;
+    if (mode === 'live') {
+      el.className = 'px-2.5 py-1.5 rounded-xl border text-[11px] font-mono font-semibold flex items-center gap-1.5 bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+      el.textContent = '● LIVE';
+    } else if (mode === 'stale') {
+      el.className = 'px-2.5 py-1.5 rounded-xl border text-[11px] font-mono font-semibold flex items-center gap-1.5 bg-amber-500/15 border-amber-400/50 text-amber-300';
+      el.textContent = '⚠ STALE';
+    } else {
+      el.className = 'px-2.5 py-1.5 rounded-xl border text-[11px] font-mono font-semibold flex items-center gap-1.5 bg-obs-card border-obs-border text-obs-t3';
+      el.textContent = '○ LIVE';
+    }
+    if (tip) el.title = tip;
+  }
+  function l5BadgeHtml(st) {
+    if (!st) return '';
+    if (st === 'LC RISK') return '<span class="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-500/45">LC RISK</span>';
+    if (st === 'UC <1.5%') return '<span class="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-400/45">UC &lt;1.5%</span>';
+    if (st === 'THIN BOOK') return '<span class="px-1 py-0.5 rounded text-[9px] font-mono bg-orange-500/15 text-orange-300 border border-orange-400/40">THIN BOOK</span>';
+    if (st === 'ABSORBING') return '<span class="px-1 py-0.5 rounded text-[9px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-400/40">ABSORBING</span>';
+    return '';
+  }
+  function flashTick(el, dir) {
+    if (!el || !dir) return;
+    el.classList.remove('rs-tick-up', 'rs-tick-dn');
+    void el.offsetWidth;
+    el.classList.add(dir > 0 ? 'rs-tick-up' : 'rs-tick-dn');
+  }
+  function syncLiveStreamWatch(extraSyms) {
+    const set = new Set();
+    if (Array.isArray(extraSyms)) extraSyms.forEach(s => s && set.add(String(s).toUpperCase()));
+    else LIVE_SSE.watched.forEach(s => set.add(s));
+    if (TOP10_DATA && TOP10_DATA.blend50Engine && Array.isArray(TOP10_DATA.blend50Engine.top10)) {
+      TOP10_DATA.blend50Engine.top10.forEach(r => r && r.sym && set.add(String(r.sym).toUpperCase()));
+    }
+    if (TOP10_DATA && Array.isArray(TOP10_DATA.batches) && TOP10_DATA.batches[0]) {
+      const b0 = TOP10_DATA.batches[0];
+      (b0.shadowPicks || b0.picks || []).forEach(p => p && p.sym && set.add(String(p.sym).toUpperCase()));
+    }
+    const arr = [...set].slice(0, 60);
+    if (Array.isArray(extraSyms)) LIVE_SSE.watched = arr;
+    const key = arr.join(',');
+    if (!LIVE_SSE.clientId || !arr.length || key === LIVE_SSE.lastWatchKey) return;
+    LIVE_SSE.lastWatchKey = key;
+    const base = typeof HELPER_URL === 'string' && HELPER_URL ? HELPER_URL : 'http://127.0.0.1:8787';
+    fetch(`${base}/api/live-stream/watch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clientId: LIVE_SSE.clientId, syms: arr }),
+    }).catch(() => {});
+  }
+  function applyLiveSseDelta(payload) {
+    if (!payload || typeof payload !== 'object') return;
+    LIVE_SSE.lastAt = Date.now();
+    const scoreAge = fin(payload.scoreAgeSec) ? `${payload.scoreAgeSec}s` : '—';
+    updateSsePill('live', `SSE Live · Score age: ${scoreAge} · Clients: ${payload.clients || 1}`);
+    if (payload.physics && payload.physics.ready) {
+      state.marketPhysics = { ...(state.marketPhysics || {}), ...payload.physics };
+    }
+    const q = payload.q;
+    if (!q || typeof q !== 'object') return;
+    // Update in-memory caches so tab switches stay 100% price-synced
+    if (Array.isArray(state.stocks)) {
+      for (let i = 0; i < state.stocks.length; i++) {
+        const s = state.stocks[i];
+        const u = s && q[s.symbol];
+        if (!u) continue;
+        if (fin(u.ltp)) s.ltp = u.ltp;
+        if (fin(u.dayPct)) s.dayPct = u.dayPct;
+      }
+    }
+    if (TOP10_DATA && TOP10_DATA.blend50Engine && Array.isArray(TOP10_DATA.blend50Engine.top10)) {
+      for (const p of TOP10_DATA.blend50Engine.top10) {
+        const u = p && q[p.sym];
+        if (!u) continue;
+        if (fin(u.ltp)) p.liveLtp = u.ltp;
+        if (fin(u.dayPct)) p.dayPct = u.dayPct;
+      }
+    }
+    // Surgical DOM cell patch (zero innerHTML table rebuilds!)
+    const cells = document.querySelectorAll('[data-sym][data-field]');
+    for (let i = 0; i < cells.length; i++) {
+      const el = cells[i];
+      const sym = el.getAttribute('data-sym');
+      const fld = el.getAttribute('data-field');
+      const u = sym && q[sym];
+      if (!u) continue;
+      if (fld === 'ltp' || fld === 'batchLtp') {
+        if (!fin(u.ltp)) continue;
+        const nextTxt = '₹' + Number(u.ltp).toFixed(2);
+        if (el.textContent !== nextTxt) {
+          const prevPx = LIVE_SSE.lastPrices.get(sym);
+          el.textContent = nextTxt;
+          if (fin(prevPx) && prevPx !== u.ltp) flashTick(el, u.ltp > prevPx ? 1 : -1);
+        }
+      } else if (fld === 'dayPct') {
+        if (!fin(u.dayPct)) continue;
+        const nextTxt = (u.dayPct >= 0 ? '+' : '') + Number(u.dayPct).toFixed(2) + '%';
+        if (el.textContent !== nextTxt) {
+          el.textContent = nextTxt;
+          el.classList.toggle('text-emerald-400', u.dayPct >= 0);
+          el.classList.toggle('text-red-400', u.dayPct < 0);
+        }
+      } else if (fld === 'batchRet') {
+        const lockPx = Number(el.getAttribute('data-lock'));
+        if (!fin(u.ltp) || !(lockPx > 0)) continue;
+        const retPct = ((u.ltp / lockPx) - 1) * 100;
+        if (!fin(retPct)) continue;
+        const nextTxt = (retPct >= 0 ? '+' : '') + retPct.toFixed(2) + '%';
+        if (el.textContent !== nextTxt) {
+          el.textContent = nextTxt;
+          el.classList.toggle('text-emerald-400', retPct >= 0);
+          el.classList.toggle('text-red-400', retPct < 0);
+        }
+      } else if (fld === 'l5Badge') {
+        const html = l5BadgeHtml(u.l5State);
+        if (el.innerHTML !== html) el.innerHTML = html;
+      }
+    }
+    for (const sym of Object.keys(q)) {
+      if (fin(q[sym]?.ltp)) LIVE_SSE.lastPrices.set(sym, q[sym].ltp);
+    }
+  }
+  function startLiveSseSingleton() {
+    if (typeof EventSource === 'undefined') return;
+    if (window.__RS_LIVE_SSE_ES) {
+      try { window.__RS_LIVE_SSE_ES.close(); } catch (_) {}
+    }
+    const base = typeof HELPER_URL === 'string' && HELPER_URL ? HELPER_URL : 'http://127.0.0.1:8787';
+    const es = new EventSource(`${base}/api/live-stream`);
+    window.__RS_LIVE_SSE_ES = es;
+    LIVE_SSE.es = es;
+    es.addEventListener('hello', ev => {
+      try {
+        const j = JSON.parse(ev.data);
+        if (j && j.clientId) {
+          LIVE_SSE.clientId = j.clientId;
+          LIVE_SSE.lastWatchKey = '';
+          syncLiveStreamWatch();
+        }
+      } catch (_) {}
+    });
+    es.addEventListener('delta', ev => {
+      try { applyLiveSseDelta(JSON.parse(ev.data)); } catch (_) {}
+    });
+    es.onerror = () => {
+      if (Date.now() - LIVE_SSE.lastAt > 5000) updateSsePill('stale', 'SSE reconnecting...');
+    };
+    window.addEventListener('beforeunload', () => {
+      try { if (window.__RS_LIVE_SSE_ES) window.__RS_LIVE_SSE_ES.close(); } catch (_) {}
+    });
+    setInterval(() => {
+      if (!LIVE_SSE.lastAt) return;
+      const ist = new Date(Date.now() + 19800000);
+      const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+      const dow = ist.getUTCDay();
+      const mktOpen = dow >= 1 && dow <= 5 && mins >= 555 && mins <= 930;
+      if (mktOpen && (Date.now() - LIVE_SSE.lastAt) > 5000) {
+        updateSsePill('stale', `Live feed stale (${Math.round((Date.now() - LIVE_SSE.lastAt) / 1000)}s since last SSE frame)`);
+      }
+    }, 1000);
+  }
+
   function init() {
     relabelFloor();
     mountLegacy();
@@ -1822,6 +1989,7 @@
     renderAll();
     fetchCockpit();
     fetchTop10();
+    startLiveSseSingleton();
     setInterval(() => {
       if (document.hidden) return;
       if (state.activeTab === 'grid' || state.activeTab === 'arena') fetchCockpit();

@@ -105,6 +105,10 @@
     #rankLatestSession th { font-size: 11px !important; line-height: 1.25; padding: 7px 6px; white-space: normal; }
     #rankLatestSession td { font-size: 12.5px !important; line-height: 1.35; padding: 7px 6px; }
     #legacyRoot { display: none; }
+    @keyframes rsTickUp { 0% { background-color: rgba(16, 185, 129, 0.24); } 100% { background-color: transparent; } }
+    @keyframes rsTickDn { 0% { background-color: rgba(239, 68, 68, 0.24); } 100% { background-color: transparent; } }
+    .rs-tick-up { animation: rsTickUp 360ms ease-out; border-radius: 4px; }
+    .rs-tick-dn { animation: rsTickDn 360ms ease-out; border-radius: 4px; }
   </style>
 </head>
 <body class="min-h-screen w-full bg-obs-bg text-obs-t1 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
@@ -177,8 +181,13 @@
         </nav>
       </div>
 
-      <!-- Right: ONLY Auto-Buy, Auto-Sell, and Goal button -->
+      <!-- Right: Live SSE Feed Pill, Goal, Auto-Buy, Auto-Sell -->
       <div class="flex items-center gap-2">
+        <span
+          id="sseFeedPill"
+          class="px-2.5 py-1.5 rounded-xl border text-[11px] font-mono font-semibold flex items-center gap-1.5 bg-obs-card border-obs-border text-obs-t3"
+          title="Real-time SSE tick stream (250–500ms coalesced deltas)"
+        >○ LIVE</span>
         <button
           id="btnGoal"
           onclick="openGoalModal()"
