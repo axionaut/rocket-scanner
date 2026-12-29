@@ -113,6 +113,7 @@
         equity: fin(p.equity ?? (p.account && p.account.equity)) ? Number(p.equity ?? (p.account && p.account.equity)) : null,
       };
       try { if (document.getElementById('goalModal')?.open && typeof window.renderGoalModalBody === 'function') window.renderGoalModalBody(); } catch (_) {}
+      try { if (window.RSPond && typeof window.RSPond.onCockpitPayload === 'function') window.RSPond.onCockpitPayload(p); } catch (_) {}
     }
   }
 
@@ -1129,6 +1130,7 @@
   // -------------------------------------------------------------------------
   function switchTab(tab) {
     state.activeTab = tab;
+    try { if (window.RSPond && typeof window.RSPond.onTabChange === 'function') window.RSPond.onTabChange(tab); } catch (_) {}
     const isGrid = tab === 'grid';
     const isArena = tab === 'arena';
     const isMeth = tab === 'meth';
@@ -1390,6 +1392,7 @@
     const clr = $('searchClear'), si = $('searchInput');
     if (clr && si) { const has = !!si.value.trim(); clr.classList.toggle('hidden', !has); clr.classList.toggle('inline-flex', has); }
     renderGrid();
+    try { if (window.RSPond && typeof window.RSPond.onSearch === 'function') window.RSPond.onSearch(si ? si.value : ''); } catch (_) {}
     clearTimeout(srvSearchTimer);
     if (immediate) fetchCockpit();
     else srvSearchTimer = setTimeout(fetchCockpit, 150); // server-side search across the full universe
@@ -1428,7 +1431,8 @@
 
   window.CK = {
     search, clearSearch, gotoPage, setPageSize, setPinHeld, setHeldOnly, selectRegime, toggleSort, openModal, closeModal, stepModal, onBackdropClick,
-    toggleFilterRule, setFilterSearch, setDialCategory, setDialSearch, setDialSort, setPerfPeriod, setExecutionMode, openControls, _state: state, _applyPayload: applyPayload
+    toggleFilterRule, setFilterSearch, setDialCategory, setDialSearch, setDialSort, setPerfPeriod, setExecutionMode, openControls, _state: state, _applyPayload: applyPayload,
+    getStocks: () => STOCKS, syncWatch: syncLiveStreamWatch
   };
 
   // --- boot ---
@@ -1940,6 +1944,7 @@
     for (const sym of Object.keys(q)) {
       if (fin(q[sym]?.ltp)) LIVE_SSE.lastPrices.set(sym, q[sym].ltp);
     }
+    try { if (window.RSPond && typeof window.RSPond.onSseDelta === 'function') window.RSPond.onSseDelta(q, payload); } catch (_) {}
   }
   function startLiveSseSingleton() {
     if (typeof EventSource === 'undefined') return;

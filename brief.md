@@ -1,10 +1,11 @@
-# Active Task: Deployed v2116 / Operational
+# Active Task: Deployed v2117 / Operational
 
-Rocket Scanner v2116 deployed at 2026-12-29 11:02 IST. System operational and in sync with origin/master.
+Rocket Scanner v2117 deployed at 2026-12-29 11:29 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2117:** Live Pond & Net / Sector Gravity / Holdings Runway visual toggle (pond-viz.js) + permanent AboveNormal process priority on boot
 - **v2116:** Kill final event-loop stalls: O(1) integer isFreshSessionTick in ws.onTicks (kills 181ms/batch), top-60 exitLevels in cockpit.cjs (40x faster mc.cockpitRefresh), 30s regime/cockpit debounce, bypass legacy observeCumulativeChange in Blend3/Blend50/M4
 - **v2115:** Kill 5,160 sync NTFS statSync syscalls per COCKPIT.refresh (_loadPrevRanks 30s cache) + O(m) zero-slice escape_velocity in M6 & M7D + 45s mid-day / 15s EOD Blend3 scoring cadence
 - **v2114:** Kill 1.77s mc.cockpitRefresh stall (replace retired LOCAL_PAPER_ARENA._ensurePanel in exitLevels with O(1) PREDICTION_ENGINE RAM lookup) + skip non-held checkProfitLockTick
