@@ -839,8 +839,12 @@
     }
     const rankStr = plan.b3Rank ? `#${plan.b3Rank}${fin(plan.b3Delta) ? (plan.b3Delta > 0 ? ` ▲+${plan.b3Delta}` : ` ▼${plan.b3Delta}`) : ''}` : 'Outside Top';
     const bandStr = plan.bandPct === null ? 'No Band' : `${plan.bandPct}%${fin(plan.ucRoomPct) ? ` (+${plan.ucRoomPct}% UC)` : ''}`;
+    const shieldWarn = plan.panicShieldWarning
+      ? `<div class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/45 text-[9.5px] text-amber-300 font-semibold">🛡 ${esc(plan.physicsMode || 'PANIC_SHIELD')} (${Math.round((plan.expMult || 0.55) * 100)}%) — Manual Override Active</div>`
+      : '';
     return `
       <div class="mt-2 pt-2 border-t border-obs-border/60 space-y-1.5">
+        ${shieldWarn}
         <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
           <div class="text-obs-t3">1. Blend3 Rank</div><div class="text-right text-cyan-200 font-semibold">${rankStr}</div>
           <div class="text-obs-t3">2. L5 Spread/Depth</div><div class="text-right text-obs-t1">${plan.spreadPct.toFixed(2)}% · ${plan.depthMult}x</div>
