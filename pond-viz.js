@@ -21,6 +21,8 @@
     swarmLegendFilter: null,// null | 'up' | 'down' | 'fast' | 'held' | 'sec:<idx>'
     iocCache: new Map(),    // sym -> { ts, plan }
     iocStatus: new Map(),   // sym -> { state: 'idle'|'placing'|'ok'|'err', msg }
+    sellIocCache: new Map(),
+    sellIocStatus: new Map(),
     activeTab: 'grid',
     search: '',
     rows: [],               // Top-120 + all Held merged
@@ -54,15 +56,21 @@
     swarmScope: 'all',      // 'all' | 'tradeable'
     swarmDots: [],          // array of dot objects
     swarmBySym: new Map(),  // sym -> dot
+    swarmByIdx: [],         // integer idx -> dot (for 350ms dirty-delta SSE)
     swarmSectors: [],
     swarmGrid: new Map(),   // spatial hash cellKey -> [dot, ...]
     swarmHoverSym: null,
     swarmPinSym: null,
+    swarmEs: null,          // EventSource('/api/swarm-stream')
     swarmPollTimer: null,
     swarmFetching: false,
     swarmCount: 0,
     swarmCanvasW: 0,
     swarmCanvasH: 580,
+    comets: [],             // recent Breakaway Comets from 0-token radar
+    cometAtBySym: new Map(),// sym -> ts (for expanding sonar rings)
+    wavefronts: [],         // top surging sectors
+    chimeOn: false,
   };
 
   function hashAngle(str) {
@@ -328,6 +336,16 @@
 
       <!-- Sub-view A2: Full-Universe Model-Free Swarm (~2,500 NSE stocks) -->
       <div id="pondSubSwarm" class="hidden relative w-full bg-[#050911]">
+        <div id="swarmCometStrip" class="px-3.5 py-1.5 bg-[#070d18] border-b border-obs-border/80 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
+          <div id="swarmCometChips" class="flex flex-wrap items-center gap-1.5 text-obs-t3">
+            <span class="text-cyan-300 font-semibold">☄️ Live Comets:</span>
+            <span>Listening on 350ms dirty-delta stream…</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="swarmPhaseBadge" class="px-1.5 py-0.5 rounded border text-[9.5px] font-semibold"></span>
+            <button id="btnSwarmChime" type="button" onclick="window.RSPond.toggleChime()" title="Subtle audio ping on new Breakaway Comet" class="px-2 py-0.5 rounded border border-obs-border bg-obs-bg text-obs-t3 hover:text-obs-t1 cursor-pointer">🔕 Chime: OFF</button>
+          </div>
+        </div>
         <canvas id="swarmVizCanvas" style="display:block;width:100%;height:580px;cursor:crosshair"></canvas>
         <div id="swarmTooltip" class="hidden pond-glass absolute z-20 w-72 rounded-xl border border-obs-borderHi shadow-2xl p-3 text-xs font-mono text-obs-t1 pointer-events-auto"></div>
         <div class="px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
@@ -381,6 +399,7 @@
       sCanvas.addEventListener('click', onSwarmClick);
     }
     window.addEventListener('resize', () => { resizeCanvas(); resizeSwarmCanvas(); });
+    window.addEventListener('beforeunload', stopSwarmStream);
     document.addEventListener('visibilitychange', syncAnimationLoop);
     document.addEventListener('fullscreenchange', () => {
       st.fullscreen = document.fullscreenElement === $('pondVizHost');
@@ -716,13 +735,88 @@
     if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
   }
 
+  function fetchSellIocQuote(sym) {
+    if (!sym) return;
+    const cached = st.sellIocCache.get(sym);
+    if (cached && (Date.now() - cached.ts) < 5000) return;
+    st.sellIocCache.set(sym, { ts: Date.now(), plan: { loading: true } });
+    fetch(HELPER + '/api/manual-ioc-sell-quote?sym=' + encodeURIComponent(sym), { cache: 'no-store' })
+      .then(r => r.json())
+      .then(plan => {
+        st.sellIocCache.set(sym, { ts: Date.now(), plan });
+        if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+        if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+      })
+      .catch(e => {
+        st.sellIocCache.set(sym, { ts: Date.now(), plan: { ok: false, reason: e.message } });
+      });
+  }
+
+  async function executeSellIoc(sym) {
+    if (!sym) return;
+    const cur = st.sellIocStatus.get(sym);
+    if (cur && cur.state === 'placing') return;
+    st.sellIocStatus.set(sym, { state: 'placing', msg: 'Cancelling GTT & placing Sell IOC…' });
+    if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+    if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+    try {
+      const r = await fetch(HELPER + '/api/manual-ioc-sell', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sym }),
+      });
+      const j = await r.json();
+      if (j && j.ok) {
+        st.sellIocStatus.set(sym, { state: 'ok', msg: `SOLD IOC #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
+        st.sellIocCache.delete(sym);
+      } else {
+        st.sellIocStatus.set(sym, { state: 'err', msg: `REJECTED: ${(j && (j.reason || j.blocked)) || 'Sell blocked'}` });
+      }
+    } catch (e) {
+      st.sellIocStatus.set(sym, { state: 'err', msg: `ERROR: ${e.message}` });
+    }
+    if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+    if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+  }
+
   function renderIocBlock(sym, held, isPinned) {
     const symSafe = String(sym || '').replace(/[^A-Z0-9._&-]/gi, '');
-    if (held) {
-      return '<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10px] text-amber-300">Already held (no-duplicate guard active)</div>';
-    }
     if (!isPinned) {
-      return '<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10px] text-obs-t3">Click dot to pin &amp; unlock ⚡ Buy IOC</div>';
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10px] text-obs-t3">Click dot to pin &amp; unlock ${held ? '⚡ Sell IOC' : '⚡ Buy IOC + 5-Number HUD'}</div>`;
+    }
+    if (held) {
+      const cached = st.sellIocCache.get(sym);
+      if (!cached) fetchSellIocQuote(sym);
+      const plan = cached && cached.plan;
+      const sSt = st.sellIocStatus.get(sym);
+      if (sSt && sSt.state === 'placing') {
+        return `<div class="mt-2 pt-2 border-t border-obs-border/60"><button type="button" disabled class="w-full py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold">⏳ ${esc(sSt.msg)}</button></div>`;
+      }
+      if (sSt && sSt.state === 'ok') {
+        return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold">✅ ${esc(sSt.msg)}</div>`;
+      }
+      const errHtml = (sSt && sSt.state === 'err') ? `<div class="mt-1 text-[10px] text-red-300 leading-snug">${esc(sSt.msg)}</div>` : '';
+      if (!plan || plan.loading) {
+        return `<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10.5px] text-obs-t3">Checking L5 bid depth &amp; GTT status…</div>`;
+      }
+      if (!plan.ok) {
+        return `<div class="mt-2 pt-2 border-t border-obs-border/60"><div class="px-2 py-1 rounded bg-slate-800/80 border border-obs-border text-[10px] text-amber-300 leading-snug">Sell IOC Blocked: ${esc(plan.reason || plan.blocked)}</div>${errHtml}</div>`;
+      }
+      const mtmCls = plan.mtmRs >= 0 ? 'text-emerald-300' : 'text-red-300';
+      return `
+        <div class="mt-2 pt-2 border-t border-obs-border/60 space-y-1.5">
+          <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
+            <div class="text-obs-t3">Live MTM</div><div class="text-right font-semibold ${mtmCls}">${plan.mtmRs >= 0 ? '+' : ''}₹${inr(plan.mtmRs)} (${pctStr(plan.retPct)})</div>
+            <div class="text-obs-t3">L5 Bid / Depth</div><div class="text-right text-obs-t1">${plan.spreadPct.toFixed(2)}% · ${plan.depthMult}x</div>
+          </div>
+          <button type="button" onclick="window.RSPond.executeSellIoc('${symSafe}')"
+            class="w-full py-1.5 px-2.5 rounded-lg bg-red-500/25 hover:bg-red-500/35 border border-red-400/60 text-red-200 text-[11px] font-bold cursor-pointer transition-all flex items-center justify-between gap-1">
+            <span>⚡ Sell IOC</span>
+            <span class="text-[10px] font-normal text-red-100">${plan.qty} sh @ ₹${plan.limitPx}</span>
+          </button>
+          ${errHtml}
+        </div>
+      `;
     }
     const cached = st.iocCache.get(sym);
     if (!cached) fetchIocQuote(sym);
@@ -732,19 +826,27 @@
       return `<div class="mt-2 pt-2 border-t border-obs-border/60"><button type="button" disabled class="w-full py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold">⏳ ${esc(iocSt.msg)}</button></div>`;
     }
     if (iocSt && iocSt.state === 'ok') {
-      return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold">✅ ${esc(iocSt.msg)}</div>`;
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold">✅ ${esc(iocSt.msg)} (T18 Auto-Armed)</div>`;
     }
     const errHtml = (iocSt && iocSt.state === 'err')
       ? `<div class="mt-1 text-[10px] text-red-300 leading-snug">${esc(iocSt.msg)}</div>`
       : '';
     if (!plan || plan.loading) {
-      return `<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10.5px] text-obs-t3">Computing live IOC sizing &amp; L5 depth…</div>`;
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10.5px] text-obs-t3">Computing 5-Number Execution HUD &amp; L5 depth…</div>`;
     }
     if (!plan.ok) {
       return `<div class="mt-2 pt-2 border-t border-obs-border/60"><div class="px-2 py-1 rounded bg-slate-800/80 border border-obs-border text-[10px] text-amber-300 leading-snug">IOC Blocked: ${esc(plan.reason || plan.blocked || 'Guardrail')}</div>${errHtml}</div>`;
     }
+    const rankStr = plan.b3Rank ? `#${plan.b3Rank}${fin(plan.b3Delta) ? (plan.b3Delta > 0 ? ` ▲+${plan.b3Delta}` : ` ▼${plan.b3Delta}`) : ''}` : 'Outside Top';
+    const bandStr = plan.bandPct === null ? 'No Band' : `${plan.bandPct}%${fin(plan.ucRoomPct) ? ` (+${plan.ucRoomPct}% UC)` : ''}`;
     return `
-      <div class="mt-2 pt-2 border-t border-obs-border/60">
+      <div class="mt-2 pt-2 border-t border-obs-border/60 space-y-1.5">
+        <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
+          <div class="text-obs-t3">1. Blend3 Rank</div><div class="text-right text-cyan-200 font-semibold">${rankStr}</div>
+          <div class="text-obs-t3">2. L5 Spread/Depth</div><div class="text-right text-obs-t1">${plan.spreadPct.toFixed(2)}% · ${plan.depthMult}x</div>
+          <div class="text-obs-t3">3. Band / UC Room</div><div class="text-right text-obs-t1">${bandStr}</div>
+          <div class="text-obs-t3">4. Free for 15:20</div><div class="text-right text-emerald-300">₹${inr(plan.postBuyFreeCashRs)}</div>
+        </div>
         <button type="button" onclick="window.RSPond.executeIocBuy('${symSafe}')"
           class="w-full py-1.5 px-2.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/60 text-emerald-200 text-[11px] font-bold cursor-pointer transition-all flex items-center justify-between gap-1">
           <span>⚡ Buy IOC</span>
@@ -909,6 +1011,7 @@
       const n = st.nodes.get(r.symbol);
       if (!n) continue;
       const visible = matchesFilter(r);
+      if (!visible) continue; // Sir UX: completely hide non-matching dots when filter active (zero dimmed ghosts)
 
       // Continuous Newtonian inertia (vx, vy) with soft spring + viscous damping (silky underwater glide, zero jitter)
       const dxT = n.tx - n.x, dyT = n.ty - n.y, drT = n.tr - n.r;
@@ -1288,6 +1391,205 @@
     }
   }
 
+  function updatePhaseBadge() {
+    const el = $('swarmPhaseBadge');
+    if (!el) return;
+    const ist = new Date(Date.now() + 19800000);
+    const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    if (mins >= 555 && mins < 585) {
+      el.textContent = 'OPEN NOISE (09:15–09:45)';
+      el.className = 'px-1.5 py-0.5 rounded border text-[9.5px] font-semibold bg-amber-500/15 border-amber-400/40 text-amber-300';
+    } else if (mins >= 915 && mins <= 926) {
+      el.textContent = 'T-1 PRIME (15:15–15:25)';
+      el.className = 'px-1.5 py-0.5 rounded border text-[9.5px] font-semibold bg-emerald-500/20 border-emerald-400/50 text-emerald-300';
+    } else if (mins >= 585 && mins < 915) {
+      el.textContent = 'POST-NOISE LIVE';
+      el.className = 'px-1.5 py-0.5 rounded border text-[9.5px] font-semibold bg-cyan-500/15 border-cyan-400/40 text-cyan-300';
+    } else {
+      el.textContent = 'AFTER HOURS';
+      el.className = 'px-1.5 py-0.5 rounded border text-[9.5px] font-semibold bg-obs-bg border-obs-border text-obs-t3';
+    }
+  }
+
+  function playCometChime() {
+    if (!st.chimeOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.05, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.22);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 0.24);
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 320);
+    } catch (_) {}
+  }
+
+  function toggleChime() {
+    st.chimeOn = !st.chimeOn;
+    const b = $('btnSwarmChime');
+    if (b) {
+      b.textContent = st.chimeOn ? '🔔 Chime: ON' : '🔕 Chime: OFF';
+      b.className = 'px-2 py-0.5 rounded border cursor-pointer transition-all ' +
+        (st.chimeOn ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'border-obs-border bg-obs-bg text-obs-t3 hover:text-obs-t1');
+    }
+    if (st.chimeOn) playCometChime();
+  }
+
+  function renderCometStrip() {
+    updatePhaseBadge();
+    const box = $('swarmCometChips');
+    if (!box) return;
+    const wfHtml = (st.wavefronts || []).map(w =>
+      `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300" title="Sector Wavefront: ${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</span>`
+    ).join('');
+    const cHtml = (st.comets || []).slice(0, 7).map(c => {
+      const symSafe = String(c.sym || '').replace(/[^A-Z0-9._&-]/gi, '');
+      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" class="px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 cursor-pointer transition-all" title="Click to zoom onto ${esc(c.sym)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)}">☄️ ${esc(c.sym)} <span class="text-emerald-300">${pctStr(c.dayPct)}</span></button>`;
+    }).join('');
+    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">Scanning 350ms ticks for CIR≥80% breakaways…</span>'} ${wfHtml}`;
+  }
+
+  function focusComet(sym) {
+    const d = st.swarmBySym.get(sym);
+    if (!d) return;
+    const w = st.swarmCanvasW || 960, h = st.swarmCanvasH || 580;
+    const cam = st.swarmCam;
+    cam.tz = 4.5;
+    cam.tox = d.x - (w / cam.tz) * 0.5;
+    cam.toy = d.y - (h / cam.tz) * 0.5;
+    clampCam(cam, w, h);
+    updateResetZoomBtn();
+    st.swarmPinSym = sym;
+    st.swarmHoverSym = sym;
+    renderSwarmTooltip(sym);
+  }
+
+  function applySwarmInit(j) {
+    if (!j || !Array.isArray(j.rows) || !Array.isArray(j.syms)) return;
+    st.swarmSectors = Array.isArray(j.sectors) ? j.sectors : [];
+    st.swarmCount = j.rows.length;
+    const lbl = $('swarmCountLbl');
+    if (lbl) lbl.textContent = st.swarmCount.toLocaleString('en-IN');
+
+    const heldSet = new Set(st.heldRows.map(x => x.symbol));
+    const w = st.swarmCanvasW || 960;
+    const h = st.swarmCanvasH || 580;
+    const nextDots = [];
+    st.swarmByIdx = new Array(j.syms.length);
+    for (let i = 0; i < j.rows.length; i++) {
+      const row = j.rows[i];
+      const idx = row[0], secIdx = row[1], ltp = row[2], dayPct = row[3], cir = row[4], turnCr = row[5], vel = row[6], trd = row[7] ? 1 : 0;
+      const sym = j.syms[idx];
+      if (!sym) continue;
+      let d = st.swarmBySym.get(sym);
+      const rad = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, turnCr)) * 2.1);
+      if (!d) {
+        const ha = hashAngle(sym);
+        const hb = hashAngle(sym + '_j');
+        d = {
+          idx, sym, secIdx, ltp, prevLtp: ltp, dayPct, cir, turnCr, velPct: vel, burstPct: 0, tradeable: !!trd,
+          r: rad, held: heldSet.has(sym),
+          x: w * 0.5 + Math.cos(ha) * 140,
+          y: h * 0.5 + Math.sin(ha) * 140,
+          vx: 0, vy: 0,
+          px: w * 0.5 + Math.cos(ha) * 140,
+          py: h * 0.5 + Math.sin(ha) * 140,
+          tx: w * 0.5, ty: h * 0.5,
+          ang: ha, phase: hb,
+          jx: ((ha / (Math.PI * 2)) - 0.5) * 2,
+          jy: ((hb / (Math.PI * 2)) - 0.5) * 2,
+          jr: (hb / (Math.PI * 2)),
+        };
+        st.swarmBySym.set(sym, d);
+      } else {
+        d.idx = idx; d.secIdx = secIdx; d.ltp = ltp; d.dayPct = dayPct; d.cir = cir;
+        d.turnCr = turnCr; d.velPct = vel; d.tradeable = !!trd; d.r = rad; d.held = heldSet.has(sym);
+      }
+      st.swarmByIdx[idx] = d;
+      nextDots.push(d);
+    }
+    st.swarmDots = nextDots;
+    if (Array.isArray(j.comets)) {
+      st.comets = j.comets;
+      for (const c of j.comets) st.cometAtBySym.set(c.sym, c.ts || Date.now());
+    }
+    if (Array.isArray(j.wavefronts)) st.wavefronts = j.wavefronts;
+    recomputeSwarmTargets();
+    renderCometStrip();
+    if (st.swarmColorBy === 'sector') renderSwarmLegend();
+    if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
+  }
+
+  function applySwarmDelta(j) {
+    if (!j || typeof j !== 'object') return;
+    const w = st.swarmCanvasW || 960, h = st.swarmCanvasH || 580;
+    const padX = 44, padY = 38;
+    const innerW = w - padX * 2, innerH = h - padY * 2;
+    if (Array.isArray(j.d)) {
+      for (let i = 0; i < j.d.length; i++) {
+        const row = j.d[i];
+        const d = st.swarmByIdx[row[0]];
+        if (!d) continue;
+        d.prevLtp = d.ltp;
+        d.ltp = row[1];
+        d.dayPct = row[2];
+        d.cir = row[3];
+        d.turnCr = row[4];
+        d.velPct = row[5];
+        d.r = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, d.turnCr)) * 2.1);
+        const clampedDay = Math.max(-10, Math.min(10, d.dayPct));
+        d.tx = padX + ((clampedDay + 10) / 20) * innerW + d.jx * 6;
+        d.ty = padY + (1 - Math.max(0, Math.min(1, d.cir))) * innerH + d.jy * 6;
+      }
+    }
+    if (Array.isArray(j.comets) && j.comets.length) {
+      for (const c of j.comets) {
+        st.cometAtBySym.set(c.sym, c.ts || Date.now());
+        st.comets.unshift(c);
+      }
+      if (st.comets.length > 12) st.comets.length = 12;
+      renderCometStrip();
+      playCometChime();
+    }
+    if (Array.isArray(j.wavefronts)) {
+      st.wavefronts = j.wavefronts;
+      renderCometStrip();
+    }
+    if (st.swarmPinSym || st.swarmHoverSym) {
+      const active = st.swarmPinSym || st.swarmHoverSym;
+      if (st.swarmBySym.has(active)) renderSwarmTooltip(active);
+    }
+  }
+
+  function startSwarmStream() {
+    if (st.swarmEs || typeof EventSource === 'undefined') return;
+    const base = HELPER || 'http://127.0.0.1:8787';
+    try {
+      const es = new EventSource(`${base}/api/swarm-stream`);
+      st.swarmEs = es;
+      es.addEventListener('init', ev => { try { applySwarmInit(JSON.parse(ev.data)); } catch (_) {} });
+      es.addEventListener('delta', ev => { try { applySwarmDelta(JSON.parse(ev.data)); } catch (_) {} });
+      es.onerror = () => {
+        if (!st.swarmDots.length) fetchSwarmData();
+      };
+    } catch (_) {
+      fetchSwarmData();
+    }
+  }
+
+  function stopSwarmStream() {
+    if (st.swarmEs) {
+      try { st.swarmEs.close(); } catch (_) {}
+      st.swarmEs = null;
+    }
+  }
+
   async function fetchSwarmData() {
     if (st.mode !== 'pond' || st.subView !== 'swarm' || st.swarmFetching) return;
     st.swarmFetching = true;
@@ -1422,6 +1724,8 @@
           <div class="flex items-center gap-1.5">
             <span class="text-sm font-bold text-obs-t1">${esc(d.sym)}</span>
             ${d.held ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50">HELD</span>' : ''}
+            ${st.cometAtBySym.has(d.sym) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">☄️ COMET</span>' : ''}
+            ${(d.dayPct >= 2.0 && d.cir < 0.45) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/40">FADING SPIKE</span>' : ''}
           </div>
           <div class="text-[10px] text-obs-t3 truncate max-w-[175px]">${esc(sec)}</div>
         </div>
@@ -1556,7 +1860,13 @@
       d.sx = sx; d.sy = sy; d.sr = sr;
       if (sx < -24 || sx > w + 24 || sy < -24 || sy > h + 24) continue;
 
-      // Insert into O(1) spatial hash at exact screen coordinates
+      const matchSearch = !q || d.sym.toLowerCase().includes(q) || (st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q);
+      const matchScope = st.swarmScope !== 'tradeable' || d.tradeable || d.held;
+      const match = matchSearch && matchScope && matchesSwarmLegend(d);
+      // Sir UX: completely hide non-matching dots & skip spatial-hash hover when any filter is active!
+      if (!match) continue;
+
+      // Insert into O(1) spatial hash at exact screen coordinates (ONLY visible dots!)
       const gx = Math.floor(sx / SWARM_CELL);
       const gy = Math.floor(sy / SWARM_CELL);
       const key = (gx << 16) ^ gy;
@@ -1564,12 +1874,20 @@
       if (!bucket) { bucket = []; st.swarmGrid.set(key, bucket); }
       bucket.push(d);
 
-      const matchSearch = !q || d.sym.toLowerCase().includes(q) || (st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q);
-      const matchScope = st.swarmScope !== 'tradeable' || d.tradeable || d.held;
-      const match = matchSearch && matchScope && matchesSwarmLegend(d);
-      const alpha = match ? 1 : 0.1;
+      const alpha = 1;
       const isHot = d.sym === hotSym;
       const speed = Math.abs(d.velPct);
+
+      // Expanding cyan sonar ring for live Breakaway Comets (< 120s)
+      const cometAt = st.cometAtBySym.get(d.sym);
+      if (cometAt && (Date.now() - cometAt) < 120000) {
+        const phase = ((ts * 0.0014) % 1);
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr + 3 + phase * 22, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(34,211,238,${(1 - phase) * 0.85})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
 
       // Smooth velocity comet tail for fast movers
       const dx = (d.x - d.px) * cam.z, dy = (d.y - d.py) * cam.z;
@@ -1673,16 +1991,14 @@
         st.rafId = requestAnimationFrame(drawSwarmFrame);
       }
     }
-    // Manage Swarm 2.5s poll strictly when Swarm is active
-    const shouldPollSwarm = st.mode === 'pond' && st.subView === 'swarm' && st.activeTab === 'grid' && !document.hidden;
-    if (shouldPollSwarm && !st.swarmPollTimer) {
-      fetchSwarmData();
-      st.swarmPollTimer = setInterval(() => {
-        if (st.mode === 'pond' && st.subView === 'swarm' && st.activeTab === 'grid' && !document.hidden) fetchSwarmData();
-      }, 2500);
-    } else if (!shouldPollSwarm && st.swarmPollTimer) {
-      clearInterval(st.swarmPollTimer);
-      st.swarmPollTimer = null;
+    // Manage sub-second 350ms Swarm SSE stream strictly when Swarm is active & visible (zero leaks!)
+    const shouldStreamSwarm = st.mode === 'pond' && st.subView === 'swarm' && st.activeTab === 'grid' && !document.hidden;
+    if (shouldStreamSwarm) {
+      updatePhaseBadge();
+      startSwarmStream();
+    } else {
+      stopSwarmStream();
+      if (st.swarmPollTimer) { clearInterval(st.swarmPollTimer); st.swarmPollTimer = null; }
     }
   }
 
@@ -1719,6 +2035,7 @@
     } else {
       if (st.expanded) setExpanded(false);
       if (st.fullscreen && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      stopSwarmStream();
       if (st.pollTimer) { clearInterval(st.pollTimer); st.pollTimer = null; }
       if (st.swarmPollTimer) { clearInterval(st.swarmPollTimer); st.swarmPollTimer = null; }
       st.pinnedSym = null;
@@ -1828,6 +2145,9 @@
     togglePondLegend,
     toggleSwarmLegend,
     executeIocBuy,
+    executeSellIoc,
+    focusComet,
+    toggleChime,
     toggleExpand,
     toggleFullscreen,
     resetZoom,
