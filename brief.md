@@ -1,10 +1,11 @@
-# Active Task: Deployed v2106 / Operational
+# Active Task: Deployed v2107 / Operational
 
-Rocket Scanner v2106 deployed at 2026-12-29 09:09 IST. System operational and in sync with origin/master.
+Rocket Scanner v2107 deployed at 2026-12-29 09:14 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2107:** Fix Cockpit HELD sector/LTP/prevRank + non-alphabetical pre-open sort and cold-start WARMING_FALLBACK sector/prevRank enrichment
 - **v2106:** Auto-reload Blend50 prevRank file on change + full 2571-stock 2026-12-28 EOD rank seed (PH-022 parity)
 - **v2105:** Fix Blend50 prevRank auto-seed loader (safeReadJsonl) for PH-022 live parity
 - **v2104:** Fix Blend50 rolling deliv_5d_t1 + live OHLCV parity (A-127.2) and 5 Top-10 UI truth bugs (sectors, prevRank seed, DRAGARWQ fallback, batch header/rows, ₹72K/d pill)
