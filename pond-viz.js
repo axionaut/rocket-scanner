@@ -38,6 +38,13 @@
     fullscreen: false,
     resizeObs: null,
     lastFrameTs: 0,
+    prevPondTs: 0,
+    prevSwarmTs: 0,
+    // Smooth zoom/pan cameras + rubber-band selection state
+    pondCam: { z: 1, tz: 1, ox: 0, oy: 0, tox: 0, toy: 0 },
+    swarmCam: { z: 1, tz: 1, ox: 0, oy: 0, tox: 0, toy: 0 },
+    drag: null,             // { view: 'pond'|'swarm', x0, y0, x1, y1, moved: false }
+    suppressClickUntil: 0,
     // Full-universe model-free Swarm state (~2,500 stocks, zero artificial gravity)
     swarmColorBy: 'day',    // 'day' | 'sector'
     swarmDots: [],          // array of dot objects
@@ -267,6 +274,7 @@
           <button type="button" data-pond-flt="absorbing" onclick="window.RSPond.setFilter('absorbing')" class="pond-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Absorbing (<span id="pfCntAbs">0</span>)</button>
         </div>
         <div class="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
+          <button id="btnPondResetZoom" type="button" onclick="window.RSPond.resetZoom()" title="Reset zoom (or double-click / Esc)" class="hidden px-2.5 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 cursor-pointer transition-all">🔍 Reset Zoom</button>
           <button id="btnPondExpand" type="button" onclick="window.RSPond.toggleExpand()" title="Fill browser viewport (Esc to exit)" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⤢ Expand</button>
           <button id="btnPondFullscreen" type="button" onclick="window.RSPond.toggleFullscreen()" title="True monitor fullscreen" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⛶ Fullscreen</button>
         </div>
@@ -313,8 +321,13 @@
 
     const canvas = $('pondVizCanvas');
     if (canvas) {
-      canvas.addEventListener('mousemove', onCanvasMove);
+      canvas.addEventListener('mousedown', ev => onDragStart('pond', canvas, ev));
+      canvas.addEventListener('mousemove', ev => { if (!onDragMove('pond', canvas, ev)) onCanvasMove(ev); });
+      canvas.addEventListener('mouseup', ev => onDragEnd('pond', canvas, ev));
+      canvas.addEventListener('dblclick', () => resetZoom('pond'));
+      canvas.addEventListener('wheel', ev => onCanvasWheel('pond', canvas, ev), { passive: false });
       canvas.addEventListener('mouseleave', () => {
+        if (st.drag && st.drag.view === 'pond') st.drag = null;
         if (!st.pinnedSym) {
           st.hoveredSym = null;
           hideTooltip();
@@ -324,8 +337,13 @@
     }
     const sCanvas = $('swarmVizCanvas');
     if (sCanvas) {
-      sCanvas.addEventListener('mousemove', onSwarmMove);
+      sCanvas.addEventListener('mousedown', ev => onDragStart('swarm', sCanvas, ev));
+      sCanvas.addEventListener('mousemove', ev => { if (!onDragMove('swarm', sCanvas, ev)) onSwarmMove(ev); });
+      sCanvas.addEventListener('mouseup', ev => onDragEnd('swarm', sCanvas, ev));
+      sCanvas.addEventListener('dblclick', () => resetZoom('swarm'));
+      sCanvas.addEventListener('wheel', ev => onCanvasWheel('swarm', sCanvas, ev), { passive: false });
       sCanvas.addEventListener('mouseleave', () => {
+        if (st.drag && st.drag.view === 'swarm') st.drag = null;
         if (!st.swarmPinSym) {
           st.swarmHoverSym = null;
           hideSwarmTooltip();
@@ -341,7 +359,14 @@
       setTimeout(() => { resizeCanvas(); resizeSwarmCanvas(); }, 40);
     });
     document.addEventListener('keydown', ev => {
-      if (ev.key === 'Escape' && st.expanded && !st.fullscreen) setExpanded(false);
+      if (ev.key !== 'Escape') return;
+      // Reset zoom first before exiting Expand mode
+      const cam = activeCam();
+      if (cam && cam.tz > 1.02) {
+        resetZoom();
+        return;
+      }
+      if (st.expanded && !st.fullscreen) setExpanded(false);
     });
     if (typeof ResizeObserver !== 'undefined') {
       st.resizeObs = new ResizeObserver(() => {
@@ -356,6 +381,139 @@
   }
 
   function isImmersive() { return !!(st.expanded || st.fullscreen); }
+
+  function activeCam() {
+    if (st.subView === 'swarm') return st.swarmCam;
+    if (st.subView === 'pond') return st.pondCam;
+    return null;
+  }
+
+  function updateResetZoomBtn() {
+    const btn = $('btnPondResetZoom');
+    if (!btn) return;
+    const cam = activeCam();
+    const zoomed = !!(cam && cam.tz > 1.02);
+    btn.classList.toggle('hidden', !zoomed);
+    if (zoomed) btn.textContent = `🔍 Reset Zoom (${cam.tz.toFixed(1)}x)`;
+  }
+
+  function clampCam(cam, w, h) {
+    cam.tz = Math.max(1, Math.min(14, cam.tz));
+    if (cam.tz <= 1.01) {
+      cam.tz = 1; cam.tox = 0; cam.toy = 0;
+      return;
+    }
+    const maxOx = w - w / cam.tz;
+    const maxOy = h - h / cam.tz;
+    cam.tox = Math.max(0, Math.min(maxOx, cam.tox));
+    cam.toy = Math.max(0, Math.min(maxOy, cam.toy));
+  }
+
+  function stepCam(cam, dt) {
+    const kc = 1 - Math.exp(-9.0 * dt);
+    const dz = cam.tz - cam.z;
+    const dx = cam.tox - cam.ox;
+    const dy = cam.toy - cam.oy;
+    cam.z = Math.abs(dz) < 0.001 ? cam.tz : cam.z + dz * kc;
+    cam.ox = Math.abs(dx) < 0.05 ? cam.tox : cam.ox + dx * kc;
+    cam.oy = Math.abs(dy) < 0.05 ? cam.toy : cam.oy + dy * kc;
+  }
+
+  function resetZoom(view) {
+    const target = view || st.subView;
+    const cam = target === 'swarm' ? st.swarmCam : target === 'pond' ? st.pondCam : null;
+    if (!cam) return;
+    cam.tz = 1; cam.tox = 0; cam.toy = 0;
+    updateResetZoomBtn();
+  }
+
+  function onDragStart(view, canvas, ev) {
+    if (ev.button !== 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const y = ev.clientY - rect.top;
+    st.drag = { view, x0: x, y0: y, x1: x, y1: y, moved: false };
+  }
+
+  function onDragMove(view, canvas, ev) {
+    if (!st.drag || st.drag.view !== view) return false;
+    const rect = canvas.getBoundingClientRect();
+    st.drag.x1 = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
+    st.drag.y1 = Math.max(0, Math.min(rect.height, ev.clientY - rect.top));
+    if (Math.hypot(st.drag.x1 - st.drag.x0, st.drag.y1 - st.drag.y0) > 6) {
+      st.drag.moved = true;
+      hideTooltip();
+      hideSwarmTooltip();
+    }
+    return st.drag.moved;
+  }
+
+  function onDragEnd(view, canvas, ev) {
+    if (!st.drag || st.drag.view !== view) return;
+    const d = st.drag;
+    st.drag = null;
+    const rect = canvas.getBoundingClientRect();
+    const x1 = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
+    const y1 = Math.max(0, Math.min(rect.height, ev.clientY - rect.top));
+    const bw = Math.abs(x1 - d.x0);
+    const bh = Math.abs(y1 - d.y0);
+    if (Math.max(bw, bh) > 12) {
+      st.suppressClickUntil = Date.now() + 220;
+      const w = view === 'swarm' ? (st.swarmCanvasW || rect.width) : (st.canvasW || rect.width);
+      const h = view === 'swarm' ? (st.swarmCanvasH || rect.height) : (st.canvasH || rect.height);
+      const cam = view === 'swarm' ? st.swarmCam : st.pondCam;
+      const sxMin = Math.min(d.x0, x1);
+      const syMin = Math.min(d.y0, y1);
+      const wxMin = cam.ox + sxMin / cam.z;
+      const wyMin = cam.oy + syMin / cam.z;
+      const worldW = Math.max(12, bw / cam.z);
+      const worldH = Math.max(12, bh / cam.z);
+      const nextZ = Math.min(14, Math.min(w / worldW, h / worldH));
+      const worldCx = wxMin + worldW * 0.5;
+      const worldCy = wyMin + worldH * 0.5;
+      cam.tz = nextZ;
+      cam.tox = worldCx - (w / nextZ) * 0.5;
+      cam.toy = worldCy - (h / nextZ) * 0.5;
+      clampCam(cam, w, h);
+      updateResetZoomBtn();
+    }
+  }
+
+  function onCanvasWheel(view, canvas, ev) {
+    ev.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const w = view === 'swarm' ? (st.swarmCanvasW || rect.width) : (st.canvasW || rect.width);
+    const h = view === 'swarm' ? (st.swarmCanvasH || rect.height) : (st.canvasH || rect.height);
+    const cam = view === 'swarm' ? st.swarmCam : st.pondCam;
+    const factor = ev.deltaY < 0 ? 1.25 : 0.8;
+    const nextZ = Math.max(1, Math.min(14, cam.tz * factor));
+    const wx = cam.ox + mx / cam.z;
+    const wy = cam.oy + my / cam.z;
+    cam.tz = nextZ;
+    cam.tox = wx - mx / nextZ;
+    cam.toy = wy - my / nextZ;
+    clampCam(cam, w, h);
+    updateResetZoomBtn();
+  }
+
+  function drawRubberBand(ctx, view) {
+    if (!st.drag || st.drag.view !== view || !st.drag.moved) return;
+    const x = Math.min(st.drag.x0, st.drag.x1);
+    const y = Math.min(st.drag.y0, st.drag.y1);
+    const rw = Math.abs(st.drag.x1 - st.drag.x0);
+    const rh = Math.abs(st.drag.y1 - st.drag.y0);
+    ctx.save();
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.12)';
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    ctx.fillRect(x, y, rw, rh);
+    ctx.strokeRect(x, y, rw, rh);
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
 
   function updateScreenButtons() {
     const bExp = $('btnPondExpand'), bFs = $('btnPondFullscreen');
@@ -430,14 +588,17 @@
     const rect = canvas.getBoundingClientRect();
     const mx = clientX - rect.left;
     const my = clientY - rect.top;
+    const cam = st.pondCam;
+    const wx = cam.ox + mx / cam.z;
+    const wy = cam.oy + my / cam.z;
     let best = null, bestD = Infinity;
     for (const r of st.rows) {
       if (!matchesFilter(r)) continue;
       const n = st.nodes.get(r.symbol);
       if (!n) continue;
-      const dx = mx - n.x, dy = my - n.y;
+      const dx = wx - n.x, dy = wy - n.y;
       const d = Math.hypot(dx, dy);
-      if (d <= n.r + 7 && d < bestD) {
+      if (d <= n.r + (7 / cam.z) && d < bestD) {
         best = r.symbol;
         bestD = d;
       }
@@ -458,6 +619,7 @@
   }
 
   function onCanvasClick(ev) {
+    if (Date.now() < st.suppressClickUntil) return;
     const hit = hitTest(ev.clientX, ev.clientY);
     if (hit) {
       st.pinnedSym = (st.pinnedSym === hit) ? null : hit;
@@ -524,12 +686,16 @@
       </div>
     `;
     tip.classList.remove('hidden');
-    // Position cleanly inside canvas bounds
+    // Position cleanly inside canvas bounds (accounting for zoom camera)
+    const cam = st.pondCam;
+    const sx = (n.x - cam.ox) * cam.z;
+    const sy = (n.y - cam.oy) * cam.z;
+    const sr = n.r * cam.z;
     const pad = 12;
     const tw = 288, th = 210;
-    let left = n.x + n.r + 14;
-    let top = n.y - 36;
-    if (left + tw > st.canvasW - pad) left = n.x - n.r - tw - 14;
+    let left = sx + sr + 14;
+    let top = sy - 36;
+    if (left + tw > st.canvasW - pad) left = sx - sr - tw - 14;
     if (left < pad) left = pad;
     if (top + th > st.canvasH - pad) top = st.canvasH - th - pad;
     if (top < pad) top = pad;
@@ -549,7 +715,12 @@
     const cx = w * 0.5;
     const cy = h * 0.5;
     const maxR = Math.max(120, Math.min(cx, cy) - 34);
+    const dt = st.prevPondTs ? Math.min(0.05, Math.max(0.001, (ts - st.prevPondTs) * 0.001)) : 0.016;
+    st.prevPondTs = ts;
+    const kPos = 1 - Math.exp(-3.5 * dt);
     const t = ts * 0.001;
+    stepCam(st.pondCam, dt);
+    const cam = st.pondCam;
 
     ctx.save();
     ctx.scale(st.dpr, st.dpr);
@@ -562,6 +733,11 @@
     bg.addColorStop(1, '#050a12');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+
+    // Apply smooth viewport zoom/pan transform
+    ctx.save();
+    ctx.scale(cam.z, cam.z);
+    ctx.translate(-cam.ox, -cam.oy);
 
     // 2. Concentric Net Zones
     const zones = [
@@ -616,12 +792,11 @@
       if (!n) continue;
       const visible = matchesFilter(r);
 
-      // Smooth spring glide + gentle organic swimming bob
-      const bobX = Math.cos(t * n.speed + n.phase) * 2.4;
-      const bobY = Math.sin(t * n.speed * 1.15 + n.phase) * 2.4;
-      n.x += ((n.tx + bobX) - n.x) * 0.08;
-      n.y += ((n.ty + bobY) - n.y) * 0.08;
-      n.r += (n.tr - n.r) * 0.12;
+      // Critically-damped smooth glide with <0.08px deadzone (zero jitter!)
+      const dxT = n.tx - n.x, dyT = n.ty - n.y, drT = n.tr - n.r;
+      n.x = Math.abs(dxT) < 0.08 ? n.tx : n.x + dxT * kPos;
+      n.y = Math.abs(dyT) < 0.08 ? n.ty : n.y + dyT * kPos;
+      n.r = Math.abs(drT) < 0.05 ? n.tr : n.r + drT * kPos;
 
       const alpha = visible ? 1 : 0.12;
       const isHot = r.symbol === st.hoveredSym || r.symbol === st.pinnedSym;
@@ -712,6 +887,8 @@
       }
     }
 
+    ctx.restore();
+    drawRubberBand(ctx, 'pond');
     ctx.restore();
     st.rafId = requestAnimationFrame(drawPondFrame);
   }
@@ -1041,8 +1218,8 @@
         if (!bucket) continue;
         for (let i = 0; i < bucket.length; i++) {
           const d = bucket[i];
-          const dist = Math.hypot(mx - d.x, my - d.y);
-          if (dist <= d.r + 7 && dist < bestD) { best = d.sym; bestD = dist; }
+          const dist = Math.hypot(mx - d.sx, my - d.sy);
+          if (dist <= d.sr + 7 && dist < bestD) { best = d.sym; bestD = dist; }
         }
       }
     }
@@ -1062,6 +1239,7 @@
   }
 
   function onSwarmClick(ev) {
+    if (Date.now() < st.suppressClickUntil) return;
     const hit = hitTestSwarm(ev.clientX, ev.clientY);
     if (hit) {
       st.swarmPinSym = (st.swarmPinSym === hit) ? null : hit;
@@ -1114,8 +1292,11 @@
     `;
     tip.classList.remove('hidden');
     const pad = 12, tw = 288, th = 178;
-    let left = d.x + d.r + 14, top = d.y - 32;
-    if (left + tw > st.swarmCanvasW - pad) left = d.x - d.r - tw - 14;
+    const sx = fin(d.sx) ? d.sx : d.x;
+    const sy = fin(d.sy) ? d.sy : d.y;
+    const sr = fin(d.sr) ? d.sr : d.r;
+    let left = sx + sr + 14, top = sy - 32;
+    if (left + tw > st.swarmCanvasW - pad) left = sx - sr - tw - 14;
     if (left < pad) left = pad;
     if (top + th > st.swarmCanvasH - pad) top = st.swarmCanvasH - th - pad;
     if (top < pad) top = pad;
@@ -1132,64 +1313,97 @@
     if (!ctx) return;
     const w = st.swarmCanvasW || 960;
     const h = st.swarmCanvasH || 580;
-    const t = ts * 0.001;
+    const dt = st.prevSwarmTs ? Math.min(0.05, Math.max(0.001, (ts - st.prevSwarmTs) * 0.001)) : 0.016;
+    st.prevSwarmTs = ts;
+    const kPos = 1 - Math.exp(-3.5 * dt);
+    stepCam(st.swarmCam, dt);
+    const cam = st.swarmCam;
 
     ctx.save();
     ctx.scale(st.dpr, st.dpr);
     ctx.fillStyle = '#050911';
     ctx.fillRect(0, 0, w, h);
 
-    // Draw pure Flow Field axes & quadrant labels (zero artificial gravity)
+    // Dynamic Flow Field axes & quadrant labels (auto-update accurately when zoomed!)
     {
       const padX = 44, padY = 38;
       const innerW = w - padX * 2, innerH = h - padY * 2;
-      const midX = padX + innerW * 0.5;
-      const midY = padY + innerH * 0.5;
+      const worldXToScreen = wx => (wx - cam.ox) * cam.z;
+      const worldYToScreen = wy => (wy - cam.oy) * cam.z;
+      const pctToScreenX = pct => worldXToScreen(padX + ((pct + 10) / 20) * innerW);
+      const cirToScreenY = cir => worldYToScreen(padY + (1 - cir) * innerH);
+
+      // Compute visible Day% range for dynamic ticks
+      const visDayMin = (((cam.ox - padX) / innerW) * 20) - 10;
+      const visDayMax = ((((cam.ox + w / cam.z) - padX) / innerW) * 20) - 10;
+      const spanDay = Math.max(0.5, visDayMax - visDayMin);
+      const tickStep = spanDay <= 2 ? 0.5 : spanDay <= 6 ? 1 : spanDay <= 12 ? 2 : 5;
+      const firstTick = Math.ceil(visDayMin / tickStep) * tickStep;
+
       ctx.strokeStyle = 'rgba(100,116,139,0.16)';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 5]);
-      for (const pct of [-5, 0, 5]) {
-        const x = padX + ((pct + 10) / 20) * innerW;
-        ctx.beginPath(); ctx.moveTo(x, padY); ctx.lineTo(x, h - padY); ctx.stroke();
+      ctx.font = '600 10px "DM Mono", ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      for (let pct = firstTick; pct <= visDayMax + 0.001; pct += tickStep) {
+        const sx = pctToScreenX(pct);
+        if (sx < 18 || sx > w - 18) continue;
+        ctx.strokeStyle = Math.abs(pct) < 0.01 ? 'rgba(148,163,184,0.32)' : 'rgba(100,116,139,0.15)';
+        ctx.beginPath(); ctx.moveTo(sx, 22); ctx.lineTo(sx, h - 22); ctx.stroke();
+        ctx.fillStyle = Math.abs(pct) < 0.01 ? 'rgba(203,213,225,0.68)' : 'rgba(148,163,184,0.48)';
+        const lbl = Math.abs(pct) < 0.01 ? '0%' : (pct > 0 ? '+' : '') + (tickStep < 1 ? pct.toFixed(1) : Math.round(pct)) + '%';
+        ctx.fillText(lbl, sx, h - 7);
       }
-      ctx.beginPath(); ctx.moveTo(padX, midY); ctx.lineTo(w - padX, midY); ctx.stroke();
+      // Horizontal CIR lines (25%, 50%, 75%)
+      ctx.textAlign = 'left';
+      for (const cir of [0.25, 0.5, 0.75]) {
+        const sy = cirToScreenY(cir);
+        if (sy < 22 || sy > h - 22) continue;
+        ctx.strokeStyle = cir === 0.5 ? 'rgba(148,163,184,0.22)' : 'rgba(100,116,139,0.12)';
+        ctx.beginPath(); ctx.moveTo(28, sy); ctx.lineTo(w - 12, sy); ctx.stroke();
+        ctx.fillStyle = 'rgba(148,163,184,0.42)';
+        ctx.fillText(Math.round(cir * 100) + '%', 6, sy + 3);
+      }
       ctx.setLineDash([]);
 
-      ctx.font = '600 10px "DM Mono", ui-monospace, monospace';
-      ctx.fillStyle = 'rgba(52,211,153,0.45)';
-      ctx.textAlign = 'right';
-      ctx.fillText('BREAKOUT RUNNERS (GREEN · NEAR DAY HIGH) ↗', w - padX, padY - 10);
-      ctx.fillStyle = 'rgba(251,191,36,0.38)';
-      ctx.fillText('FADING SPIKES (GREEN · OFF HIGHS) ↘', w - padX, h - padY + 20);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = 'rgba(56,189,248,0.42)';
-      ctx.fillText('↖ REBOUNDING DIPS (RED · BOUNCING)', padX, padY - 10);
-      ctx.fillStyle = 'rgba(248,113,113,0.45)';
-      ctx.fillText('↙ SELLOFF / CAPITULATION (RED · NEAR LOWS)', padX, h - padY + 20);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(148,163,184,0.45)';
-      ctx.fillText('-5%', padX + innerW * 0.25, h - 8);
-      ctx.fillText('0% Flat', midX, h - 8);
-      ctx.fillText('+5%', padX + innerW * 0.75, h - 8);
+      if (cam.z < 1.25) {
+        ctx.fillStyle = 'rgba(52,211,153,0.45)';
+        ctx.textAlign = 'right';
+        ctx.fillText('BREAKOUT RUNNERS (GREEN · NEAR DAY HIGH) ↗', w - padX, 16);
+        ctx.fillStyle = 'rgba(251,191,36,0.38)';
+        ctx.fillText('FADING SPIKES ↘', w - padX, h - 24);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(56,189,248,0.42)';
+        ctx.fillText('↖ REBOUNDING DIPS', padX, 16);
+        ctx.fillStyle = 'rgba(248,113,113,0.45)';
+        ctx.fillText('↙ SELLOFF / CAPITULATION', padX, h - 24);
+      }
     }
 
-    // Rebuild O(1) spatial hash grid & draw all ~2,500 dots in one pass
+    // Rebuild O(1) spatial hash grid in screen-space & draw all ~2,500 dots in one pass
     st.swarmGrid.clear();
     const q = st.search;
     const hotSym = st.swarmPinSym || st.swarmHoverSym;
+    const radScale = Math.min(2.2, Math.sqrt(cam.z));
     for (let i = 0; i < st.swarmDots.length; i++) {
       const d = st.swarmDots[i];
-      const bobX = Math.cos(t * 0.9 + d.phase) * 1.1;
-      const bobY = Math.sin(t * 1.05 + d.phase) * 1.1;
       d.px = d.x;
       d.py = d.y;
-      d.x += ((d.tx + bobX) - d.x) * 0.11;
-      d.y += ((d.ty + bobY) - d.y) * 0.11;
+      // Critically-damped smooth lerp with <0.08px deadzone (zero jitter!)
+      const dxT = d.tx - d.x, dyT = d.ty - d.y;
+      d.x = Math.abs(dxT) < 0.08 ? d.tx : d.x + dxT * kPos;
+      d.y = Math.abs(dyT) < 0.08 ? d.ty : d.y + dyT * kPos;
 
-      // Insert into spatial hash
-      const gx = Math.floor(d.x / SWARM_CELL);
-      const gy = Math.floor(d.y / SWARM_CELL);
+      // Project to screen coordinates
+      const sx = (d.x - cam.ox) * cam.z;
+      const sy = (d.y - cam.oy) * cam.z;
+      const sr = d.r * radScale;
+      d.sx = sx; d.sy = sy; d.sr = sr;
+      if (sx < -24 || sx > w + 24 || sy < -24 || sy > h + 24) continue;
+
+      // Insert into O(1) spatial hash at exact screen coordinates
+      const gx = Math.floor(sx / SWARM_CELL);
+      const gy = Math.floor(sy / SWARM_CELL);
       const key = (gx << 16) ^ gy;
       let bucket = st.swarmGrid.get(key);
       if (!bucket) { bucket = []; st.swarmGrid.set(key, bucket); }
@@ -1200,18 +1414,18 @@
       const isHot = d.sym === hotSym;
       const speed = Math.abs(d.velPct);
 
-      // Velocity comet tail for fast movers (|velPct| >= 0.6% or live displacement)
-      const dx = d.x - d.px, dy = d.y - d.py;
+      // Smooth velocity comet tail for fast movers
+      const dx = (d.x - d.px) * cam.z, dy = (d.y - d.py) * cam.z;
       const stepDist = Math.hypot(dx, dy);
-      if (match && (speed >= 0.7 || stepDist >= 1.2)) {
-        const tailScale = Math.min(24, 6 + speed * 5 + stepDist * 3.5);
-        const dirX = stepDist > 0.2 ? (dx / stepDist) : (d.velPct >= 0 ? 0.85 : -0.85);
-        const dirY = stepDist > 0.2 ? (dy / stepDist) : (d.velPct >= 0 ? -0.52 : 0.52);
+      if (match && (speed >= 0.7 || stepDist >= 0.6)) {
+        const tailScale = Math.min(28, 6 + speed * 5 + stepDist * 4.5);
+        const dirX = stepDist > 0.15 ? (dx / stepDist) : (d.velPct >= 0 ? 0.85 : -0.85);
+        const dirY = stepDist > 0.15 ? (dy / stepDist) : (d.velPct >= 0 ? -0.52 : 0.52);
         ctx.beginPath();
-        ctx.moveTo(d.x, d.y);
-        ctx.lineTo(d.x - dirX * tailScale, d.y - dirY * tailScale);
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - dirX * tailScale, sy - dirY * tailScale);
         ctx.strokeStyle = d.dayPct >= 0 ? `rgba(34,211,238,${0.55 * alpha})` : `rgba(248,113,113,${0.55 * alpha})`;
-        ctx.lineWidth = Math.max(1.2, d.r * 0.45);
+        ctx.lineWidth = Math.max(1.2, sr * 0.42);
         ctx.stroke();
       }
 
@@ -1232,7 +1446,7 @@
       }
 
       ctx.beginPath();
-      ctx.arc(d.x, d.y, isHot ? d.r + 3 : d.r, 0, Math.PI * 2);
+      ctx.arc(sx, sy, isHot ? sr + 3 : sr, 0, Math.PI * 2);
       ctx.fillStyle = fill;
       ctx.fill();
       ctx.globalAlpha = 1;
@@ -1247,15 +1461,16 @@
         ctx.stroke();
       }
 
-      // Label big search hits, held stocks, or hovered dot
-      if (isHot || (q && match) || (d.held && match)) {
-        ctx.font = '700 10px "DM Mono", ui-monospace, monospace';
+      // Auto-label symbols when zoomed in deeply (>= 3.5x), hovered, held, or searched!
+      if (isHot || (q && match) || (d.held && match) || (cam.z >= 3.5 && match && sr >= 3.2)) {
+        ctx.font = (isHot || d.held) ? '700 10px "DM Mono", ui-monospace, monospace' : '500 9px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = isHot ? '#ffffff' : '#fde68a';
-        ctx.fillText(d.sym, d.x, d.y - d.r - 4);
+        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : 'rgba(226,232,240,0.82)');
+        ctx.fillText(d.sym, sx, sy - sr - 4);
       }
     }
 
+    drawRubberBand(ctx, 'swarm');
     ctx.restore();
     st.rafId = requestAnimationFrame(drawSwarmFrame);
   }
@@ -1274,6 +1489,7 @@
     if (pSwarm) pSwarm.classList.toggle('hidden', st.subView !== 'swarm');
     if (pSec) pSec.classList.toggle('hidden', st.subView !== 'sectors');
     if (pRun) pRun.classList.toggle('hidden', st.subView !== 'runway');
+    updateResetZoomBtn();
   }
 
   function updateFilterButtons() {
@@ -1446,6 +1662,7 @@
     setFilter,
     toggleExpand,
     toggleFullscreen,
+    resetZoom,
     unpin: () => { st.pinnedSym = null; st.hoveredSym = null; hideTooltip(); },
     unpinSwarm: () => { st.swarmPinSym = null; st.swarmHoverSym = null; hideSwarmTooltip(); },
     onSseDelta,

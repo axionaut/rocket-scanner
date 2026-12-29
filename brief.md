@@ -1,10 +1,11 @@
-# Active Task: Deployed v2119 / Operational
+# Active Task: Deployed v2120 / Operational
 
-Rocket Scanner v2119 deployed at 2026-12-29 11:45 IST. System operational and in sync with origin/master.
+Rocket Scanner v2120 deployed at 2026-12-29 11:50 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2120:** Silky critically-damped lerp (zero jitter, <0.08px deadzone) + Rubber-Band Box Zoom & wheel zoom with dynamic % axes, auto-labels >=3.5x, Reset Zoom / dblclick / Esc
 - **v2119:** Add Expand (viewport fill + Esc) and native Fullscreen buttons with ResizeObserver DPI scaling across all 4 Pond/Swarm visualizations
 - **v2118:** Add model-free Universe Swarm (2500 NSE stocks, Day% x CIR, Color Day%|Sector, zero artificial gravity) + /api/universe-swarm + track pond-viz.js
 - **v2117:** Live Pond & Net / Sector Gravity / Holdings Runway visual toggle (pond-viz.js) + permanent AboveNormal process priority on boot
