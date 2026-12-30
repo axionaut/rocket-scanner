@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 09:47 IST'; // release build date (IST)
-const APP_VERSION=2137;
+const BUILD_TS='2026-12-30 09:55 IST'; // release build date (IST)
+const APP_VERSION=2138;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -9585,23 +9585,33 @@ function renderStats(){
     const posMin = Number(ec?.minPositionRs) || 0, posMax = Number(ec?.maxPositionRs) || 0;
     const fmtK = v => v >= 1000 ? '₹' + (v % 1000 === 0 ? (v / 1000).toFixed(0) : (v / 1000).toFixed(1)) + 'K' : fmtINR(v);
     const posStr = posMax > 0 ? ` · Pos ${fmtK(posMin)}–${fmtK(posMax)}` : '';
-    const modeTag = isBlendMode ? 'Blend50 M4+M6' : (isM4Mode ? 'M4 DialWave1' : (isCombinedMode ? 'Combined' : 'Single'));
+    const modeTag = execMode === 'blend4_m4_m6_m7_m9'
+      ? 'Blend4 M4+M6+M7D+M9'
+      : (execMode === 'blend3_m4_m6_m7'
+        ? 'Blend3 M4+M6+M7D'
+        : (execMode === 'blend50_m4_m6'
+          ? 'Blend50 M4+M6'
+          : (isM4Mode ? 'M4 DialWave1' : (isCombinedMode ? 'Combined' : 'Single'))));
     const ctrlLink = ` · <a href="javascript:void(0)" onclick="if(window.CK&&CK.openControls)CK.openControls()" style="color:var(--cyan);text-decoration:none;font-weight:600" title="Open Execution Controls &amp; Settings (Capital, Min/Max Position, Day % band, Loss Trim %)">⚙ Controls</a>`;
     cards.push(`<div class="st" title="Live ${modeTag} GO signals, funded order count, free Kite cash, active position size bounds (${posMax>0?fmtINR(posMin)+'–'+fmtINR(posMax):'auto'}), and currently held NSE positions.">
       <div class="st-l">Signals &amp; Cash · ${modeTag}</div>
       <div class="st-v"><span style="color:${goClr}">${go} GO</span> <span style="font-size:13px;font-weight:600">· ${fundedTxt}</span></div>
       <div class="st-d">Free cash <b style="color:var(--t1)">${fmtINR(capital)}</b>${posStr}${heldCount>0?` · <span style="color:#f472b6">${heldCount} held</span>`:''}${ctrlLink}</div></div>`);
 
-    // Card 3: Active Exit Rule (B0_NoBudget_EOD_4pct + BE Ratchet + 4-Dial Comb3 Physics)
+    // Card 3: Active Exit Rule (v2137 E_Close1m_Vol30_Cut30: B0 EOD -3% + BE Ratchet + 4-Dial Comb3 Physics)
     const bpRaw = dec?.ready && dec?.breadthPercentile != null && Number.isFinite(Number(dec.breadthPercentile)) ? Math.max(0, Math.min(100, Number(dec.breadthPercentile))) : null;
     const activeBeRs = bpRaw !== null ? Math.round(75 + 225 * (bpRaw / 100)) : (baseRg==='UP' ? 300 : baseRg==='DOWN' ? 75 : 190);
     const kMult = bpRaw !== null ? (0.75 - 0.30 * (bpRaw / 100)).toFixed(2) : (baseRg==='UP' ? '0.45' : baseRg==='DOWN' ? '0.75' : '0.60');
     const mpExitLbl = mp?.ready ? `${mp.mode || 'NORMAL'}${mp.pct4DialPct != null ? ` (4D P${Math.round(mp.pct4DialPct)})` : ''}` : '4-Dial Comb3';
     const eodCut = PROFIT_LOCK_STATUS?.eodLossCut || null;
+    const eodCutAbsPct = (eodCut && Number.isFinite(Number(eodCut.thresholdPct)))
+      ? Math.abs(Number(eodCut.thresholdPct))
+      : ((eodCut && Number.isFinite(Number(eodCut.lossCutPct))) ? Math.abs(Number(eodCut.lossCutPct)) : 3);
+    const eodCutLbl = Number.isInteger(eodCutAbsPct) ? String(eodCutAbsPct) : eodCutAbsPct.toFixed(1);
     const eodCapStr = eodCut?.dailyCapRs ? `₹${Math.round(eodCut.dailyCapRs).toLocaleString('en-IN')}` : '2% Cap';
-    cards.push(`<div class="st" title="Live Exit Policy: B0_NoBudget_EOD_4pct (D-031) cuts carried losers <= -4.0% during 15:18–15:26 IST (unified 2.0% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails). Green winners arm at BE + ₹${activeBeRs} (0.29% floor) with upward-only Kite GTT ratchet.">
+    cards.push(`<div class="st" title="Live Exit Policy: E_Close1m_Vol30_Cut30 (B0 EOD &minus;${eodCutLbl}%) cuts carried losers <= &minus;${eodCutLbl}% during 15:18–15:26 IST (unified 2.0% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails). Green winners arm at BE + ₹${activeBeRs} (0.29% floor) with upward-only Kite GTT ratchet.">
       <div class="st-l">Active Exit Rule</div>
-      <div class="st-v" style="color:var(--cyan)">B0 EOD &minus;4% <span style="font-size:12px;color:var(--t2);font-weight:600">(15:18–15:26 · ${escHtml(eodCapStr)})</span></div>
+      <div class="st-v" style="color:var(--cyan)">B0 EOD &minus;${eodCutLbl}% <span style="font-size:12px;color:var(--t2);font-weight:600">(15:18–15:26 · ${escHtml(eodCapStr)})</span></div>
       <div class="st-d">BE @ ₹${activeBeRs} (0.29% floor) · 4-Dial ${escHtml(mpExitLbl)} · ATR SL ${kMult}×σ</div></div>`);
 
     // Card 4: Booked Today (clean, zero retired trim-budget clutter unless active trims exist)

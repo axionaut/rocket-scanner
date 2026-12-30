@@ -65,6 +65,8 @@
     swarmGrid: new Map(),   // spatial hash cellKey -> [dot, ...]
     swarmHoverSym: null,
     swarmPinSym: null,
+    swarmSpotlight: null,   // null | { type: 'sym'|'sector', value: string } (highlight + dim others, zero zoom)
+    _lastCometStripAt: 0,
     swarmEs: null,          // EventSource('/api/swarm-stream')
     swarmPollTimer: null,
     swarmFetching: false,
@@ -552,7 +554,12 @@
     });
     document.addEventListener('keydown', ev => {
       if (ev.key !== 'Escape') return;
-      // Reset zoom first before exiting Expand mode
+      // Clear active Swarm spotlight first (zero-zoom highlight)
+      if (st.subView === 'swarm' && st.swarmSpotlight) {
+        clearSwarmSpotlight();
+        return;
+      }
+      // Reset zoom next before exiting Expand mode
       const cam = activeCam();
       if (cam && cam.tz > 1.02) {
         resetZoom();
@@ -857,6 +864,12 @@
   function pollBridgeStatus(sym, bridgeId, isSell) {
     const map = isSell ? st.sellIocStatus : st.iocStatus;
     let attempts = 0;
+    let lastNote = '';
+    let lastStatus = '';
+    const redraw = () => {
+      if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+      if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+    };
     const tick = async () => {
       attempts++;
       try {
@@ -864,26 +877,32 @@
         const j = await r.json();
         if (j && j.ok) {
           const stLow = String(j.status || '').toLowerCase();
+          if (j.status) lastStatus = String(j.status).trim();
+          if (j.note) lastNote = String(j.note).trim();
           if (stLow === 'done' || (j.filled > 0 && stLow === 'complete')) {
             map.set(sym, { state: 'ok', msg: `Filled (${j.filled}/${j.qty})${isSell ? '' : ' · T18 Auto-Armed'}` });
-            if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
-            if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+            redraw();
             return;
           }
-          if (['expired', 'failed', 'rejected', 'cancelled'].includes(stLow)) {
-            map.set(sym, { state: 'err', msg: `${String(j.status).toUpperCase()}: ${j.note || 'Order not filled'}` });
-            if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
-            if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+          if (['expired', 'failed', 'rejected', 'cancelled', 'skipped', 'blocked'].includes(stLow)) {
+            map.set(sym, { state: 'err', msg: `${String(j.status).toUpperCase()}: ${lastNote || 'Order not filled'}` });
+            redraw();
             return;
+          }
+          if (lastNote) {
+            map.set(sym, { state: 'placing', msg: `${(lastStatus || 'QUEUED').toUpperCase()}: ${lastNote}` });
+            redraw();
           }
         }
       } catch (_) {}
       if (attempts < 10) {
         setTimeout(tick, 1500);
       } else {
-        map.set(sym, { state: 'err', msg: 'Still queued in Extension after 15s — check Kite tab' });
-        if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
-        if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+        const msg = lastNote
+          ? `${(lastStatus || 'UNFILLED').toUpperCase()}: ${lastNote}`
+          : 'Still queued in Extension after 15s — check Kite tab';
+        map.set(sym, { state: 'err', msg });
+        redraw();
       }
     };
     setTimeout(tick, 1500);
@@ -981,12 +1000,12 @@
       const plan = cached && cached.plan;
       const sSt = st.sellIocStatus.get(sym);
       if (sSt && sSt.state === 'placing') {
-        return `<div class="mt-2 pt-2 border-t border-obs-border/60"><button type="button" disabled class="w-full py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold">⏳ ${esc(sSt.msg)}</button></div>`;
+        return `<div class="mt-2 pt-2 border-t border-obs-border/60"><button type="button" disabled class="w-full py-1.5 px-2 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-bold leading-snug whitespace-normal break-words">⏳ ${esc(sSt.msg)}</button></div>`;
       }
       if (sSt && sSt.state === 'ok') {
-        return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold">✅ ${esc(sSt.msg)}</div>`;
+        return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold leading-snug break-words">✅ ${esc(sSt.msg)}</div>`;
       }
-      const errHtml = (sSt && sSt.state === 'err') ? `<div class="mt-1 text-[10px] text-red-300 leading-snug">${esc(sSt.msg)}</div>` : '';
+      const errHtml = (sSt && sSt.state === 'err') ? `<div class="mt-1 text-[10px] text-red-300 leading-snug break-words">${esc(sSt.msg)}</div>` : '';
       if (!plan || plan.loading) {
         return `<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10.5px] text-obs-t3">Checking L5 bid depth &amp; GTT status…</div>`;
       }
@@ -1014,13 +1033,13 @@
     const plan = cached && cached.plan;
     const iocSt = st.iocStatus.get(sym);
     if (iocSt && iocSt.state === 'placing') {
-      return `<div class="mt-2 pt-2 border-t border-obs-border/60"><button type="button" disabled class="w-full py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold">⏳ ${esc(iocSt.msg)}</button></div>`;
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60"><button type="button" disabled class="w-full py-1.5 px-2 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-bold leading-snug whitespace-normal break-words">⏳ ${esc(iocSt.msg)}</button></div>`;
     }
     if (iocSt && iocSt.state === 'ok') {
-      return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold">✅ ${esc(iocSt.msg)} (T18 Auto-Armed)</div>`;
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold leading-snug break-words">✅ ${esc(iocSt.msg)} (T18 Auto-Armed)</div>`;
     }
     const errHtml = (iocSt && iocSt.state === 'err')
-      ? `<div class="mt-1 text-[10px] text-red-300 leading-snug">${esc(iocSt.msg)}</div>`
+      ? `<div class="mt-1 text-[10px] text-red-300 leading-snug break-words">${esc(iocSt.msg)}</div>`
       : '';
     if (!plan || plan.loading) {
       return `<div class="mt-2 pt-2 border-t border-obs-border/60 text-[10.5px] text-obs-t3">Computing 5-Number Execution HUD &amp; L5 depth…</div>`;
@@ -1413,7 +1432,7 @@
       const retPct = (avg && fin(ltp)) ? ((ltp / avg) - 1) * 100 : 0;
       const mtmRs = (avg && fin(ltp) && qty) ? (ltp - avg) * qty : 0;
       totalMtm += mtmRs;
-      const cutPct = -4.0; // B0 EOD Cut (D-031 / PH-046)
+      const cutPct = -3.0; // B0 EOD Cut (v2137 E_Close1m_Vol30_Cut30)
       const armPct = (avg && fin(r.armPx)) ? ((r.armPx / avg) - 1) * 100 : 0.65;
       const slPct = (avg && fin(r.slPx)) ? ((r.slPx / avg) - 1) * 100 : (fin(r.slPct) ? r.slPct : -6.0);
       const greenArmed = slPct >= 0;
@@ -1455,9 +1474,9 @@
               <div class="absolute top-0 bottom-0 left-0 bg-red-500/25" style="width:${pos(cutPct)}%"></div>
               <div class="absolute top-0 bottom-0 bg-emerald-500/20" style="left:${pos(armPct)}%;right:0"></div>
             </div>
-            <!-- -4% B0 EOD Cut marker -->
-            <div class="absolute top-2.5 w-0.5 h-5 bg-red-400" style="left:${pos(cutPct)}%" title="-4.0% B0 EOD Cut (D-031)">
-              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-red-300 whitespace-nowrap">-4% B0</span>
+            <!-- -3% B0 EOD Cut marker -->
+            <div class="absolute top-2.5 w-0.5 h-5 bg-red-400" style="left:${pos(cutPct)}%" title="-3.0% B0 EOD Cut">
+              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-red-300 whitespace-nowrap">-3% B0</span>
             </div>
             <!-- Avg Cost (0%) marker -->
             <div class="absolute top-2.5 w-0.5 h-5 bg-slate-300" style="left:${pos(0)}%" title="Avg Cost">
@@ -1478,7 +1497,7 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-obs-t3 pt-1">
-            <span>Buffer to -4% B0 Cut: <strong class="${Number(distCut) > 0 ? 'text-obs-t1' : 'text-red-300'}">${Number(distCut) >= 0 ? '+' : ''}${distCut}%</strong></span>
+            <span>Buffer to -3% B0 Cut: <strong class="${Number(distCut) > 0 ? 'text-obs-t1' : 'text-red-300'}">${Number(distCut) >= 0 ? '+' : ''}${distCut}%</strong></span>
             <span>${retPct >= armPct ? '<strong class="text-emerald-300">Above BE Arm</strong>' : `To BE Arm: <strong class="text-cyan-300">+${distArm}%</strong>`}</span>
             <span>SL / GTT: <strong class="text-obs-t1">${fin(r.slPx) ? '₹' + r.slPx.toFixed(2) : '—'} (${pctStr(slPct)})</strong></span>
           </div>
@@ -1713,28 +1732,118 @@
     if (st.chimeOn) playCometChime();
   }
 
+  const COMET_LIVE_TTL_MS = 180000; // 3m live freshness window; flat/cold comets drop immediately
+
+  function liveCometScore(d) {
+    if (!d) return -Infinity;
+    const vel = Math.max(0, Number.isFinite(d.velPct) ? d.velPct : 0);
+    const flow = Math.max(0, Number.isFinite(d.flowImpY) ? d.flowImpY : 0);
+    const day = Math.max(0, Number.isFinite(d.dayPct) ? d.dayPct : 0);
+    const cir = Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
+    return (d.cometHot ? 4.0 : 0) + vel * 3.0 + flow * 3.5 + day * cir * 0.25;
+  }
+
+  function isActivelyMovingComet(d) {
+    if (!d || !d.tradeable) return false;
+    if (!(d.dayPct > 0.5 && d.cir >= 0.55)) return false;
+    return Boolean(d.cometHot === 1 || (d.velPct || 0) > 0.10 || (d.flowImpY || 0) >= 0.20);
+  }
+
+  function computeLiveWavefronts() {
+    if (!st.swarmDots.length) return st.wavefronts || [];
+    const bySec = new Map();
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const d = st.swarmDots[i];
+      if (!d || !d.tradeable) continue;
+      if (d.dayPct >= 1.5 && d.cir >= 0.65) {
+        const sec = st.swarmSectors[d.secIdx] || 'Other';
+        if (sec === 'Other') continue;
+        let g = bySec.get(sec);
+        if (!g) { g = { sector: sec, cnt: 0, sumDay: 0 }; bySec.set(sec, g); }
+        g.cnt++;
+        g.sumDay += d.dayPct;
+      }
+    }
+    const live = [...bySec.values()]
+      .filter(g => g.cnt >= 3)
+      .map(g => ({ sector: g.sector, cnt: g.cnt, avgDay: g.sumDay / g.cnt }))
+      .sort((a, b) => (b.cnt - a.cnt) || (b.avgDay - a.avgDay))
+      .slice(0, 3);
+    return live.length ? live : (st.wavefronts || []);
+  }
+
   function renderCometStrip() {
+    st._lastCometStripAt = Date.now();
     updatePhaseBadge();
     const box = $('swarmCometChips');
     if (!box) return;
-    const wfHtml = (st.wavefronts || []).map(w =>
-      `<button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(w.sector)}',null)" class="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 cursor-pointer transition-all" title="Click to filter ${esc(w.sector)} (${w.cnt} surging stocks, avg ${pctStr(w.avgDay)})">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</button>`
-    ).join('');
+    const now = Date.now();
+    const spot = st.swarmSpotlight;
 
-    // Build stationary Top-5 clickable targets: extreme breakaway Comets first (bright neon cyan), padded by Top-5 fastest active tradeable movers so strip is NEVER empty!
+    // Prune stale or cold breakaway comets so the ribbon never latches onto dead movers
+    if (Array.isArray(st.comets) && st.comets.length) {
+      st.comets = st.comets.filter(c => {
+        if (!c || !c.sym) return false;
+        const ts = st.cometAtBySym.get(c.sym) || c.ts || 0;
+        if (ts && (now - ts) > COMET_LIVE_TTL_MS) {
+          st.cometAtBySym.delete(c.sym);
+          return false;
+        }
+        const liveDot = st.swarmBySym.get(c.sym);
+        if (liveDot && !isActivelyMovingComet(liveDot)) {
+          st.cometAtBySym.delete(c.sym);
+          return false;
+        }
+        return true;
+      });
+    }
+    for (const [sym, ts] of st.cometAtBySym.entries()) {
+      if (now - ts > COMET_LIVE_TTL_MS) st.cometAtBySym.delete(sym);
+    }
+
+    const liveWavefronts = computeLiveWavefronts();
+    const wfHtml = liveWavefronts.map(w => {
+      const isSpot = spot && spot.type === 'sector' && normSec(spot.value) === normSec(w.sector);
+      const cls = isSpot
+        ? 'px-1.5 py-0.5 rounded bg-emerald-500/35 border border-emerald-300 ring-1 ring-emerald-300/80 text-emerald-100 font-bold cursor-pointer transition-all'
+        : 'px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 cursor-pointer transition-all';
+      return `<button type="button" onclick="window.RSPond.spotlightSector('${jsAttr(w.sector)}')" class="${cls}" title="Click to spotlight ${esc(w.sector)} without zooming (${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}) · Click again or Esc to clear">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</button>`;
+    }).join('');
+
+    // Build Top-5 LIVE movers: always read live dayPct/vel/cir from st.swarmBySym, dropping any stock that goes flat/cold
     const picked = [];
     const seen = new Set();
+    const freshBreakaways = [];
     for (const c of (st.comets || [])) {
       if (!c || !c.sym || seen.has(c.sym)) continue;
+      const d = st.swarmBySym.get(c.sym);
+      if (!d || !isActivelyMovingComet(d)) continue;
       seen.add(c.sym);
-      picked.push({ sym: c.sym, dayPct: c.dayPct, vel: c.vel, cir: c.cir, isBreakaway: true });
+      freshBreakaways.push({ sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir, score: liveCometScore(d), isBreakaway: true });
+    }
+    freshBreakaways.sort((a, b) => b.score - a.score);
+    for (const c of freshBreakaways) {
+      picked.push(c);
       if (picked.length >= 5) break;
     }
+
     if (picked.length < 5 && st.swarmDots.length) {
       const activeMovers = st.swarmDots
-        .filter(d => d && d.tradeable && !seen.has(d.sym) && d.dayPct > 0.5 && d.cir >= 0.55)
-        .sort((a, b) => ((b.velPct || 0) * 2 + b.dayPct * b.cir) - ((a.velPct || 0) * 2 + a.dayPct * a.cir));
+        .filter(d => d && !seen.has(d.sym) && isActivelyMovingComet(d))
+        .sort((a, b) => liveCometScore(b) - liveCometScore(a));
       for (const d of activeMovers) {
+        seen.add(d.sym);
+        picked.push({ sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir, isBreakaway: Boolean(d.cometHot === 1) });
+        if (picked.length >= 5) break;
+      }
+    }
+
+    // Graceful quiet-market fallback so strip stays populated with positive live leaders (never stale/red)
+    if (picked.length < 5 && st.swarmDots.length) {
+      const quietLeaders = st.swarmDots
+        .filter(d => d && d.tradeable && !seen.has(d.sym) && d.dayPct > 0.5 && d.cir >= 0.55)
+        .sort((a, b) => (b.dayPct * b.cir) - (a.dayPct * a.cir));
+      for (const d of quietLeaders) {
         seen.add(d.sym);
         picked.push({ sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir, isBreakaway: false });
         if (picked.length >= 5) break;
@@ -1743,27 +1852,82 @@
 
     const cHtml = picked.map(c => {
       const symSafe = String(c.sym || '').replace(/[^A-Z0-9._&-]/gi, '');
-      const cls = c.isBreakaway
-        ? 'px-2 py-0.5 rounded bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300 text-cyan-100 font-bold shadow-sm shadow-cyan-500/30 cursor-pointer transition-all'
-        : 'px-2 py-0.5 rounded bg-obs-bg hover:bg-obs-raised border border-obs-borderHi text-obs-t1 cursor-pointer transition-all';
-      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" class="${cls}" title="Click to zoom onto ${esc(c.sym)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)}">${c.isBreakaway ? '☄️' : '⚡'} ${esc(c.sym)} <span class="text-emerald-300">${pctStr(c.dayPct)}</span></button>`;
+      const isSpot = spot && spot.type === 'sym' && spot.value === c.sym;
+      const cls = isSpot
+        ? 'px-2 py-0.5 rounded bg-cyan-500/40 border border-cyan-200 ring-1 ring-cyan-200/90 text-white font-bold shadow-sm shadow-cyan-400/50 cursor-pointer transition-all'
+        : c.isBreakaway
+          ? 'px-2 py-0.5 rounded bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300 text-cyan-100 font-bold shadow-sm shadow-cyan-500/30 cursor-pointer transition-all'
+          : 'px-2 py-0.5 rounded bg-obs-bg hover:bg-obs-raised border border-obs-borderHi text-obs-t1 cursor-pointer transition-all';
+      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" class="${cls}" title="Click to spotlight ${esc(c.sym)} (zero zoom) · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${c.isBreakaway ? '☄️' : '⚡'} ${esc(c.sym)} <span class="text-emerald-300">${pctStr(c.dayPct)}</span></button>`;
     }).join('');
-    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">Loading live movers…</span>'} ${wfHtml}`;
+    const clearSpotHtml = spot
+      ? `<button type="button" onclick="window.RSPond.clearSwarmSpotlight()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 text-[10px] cursor-pointer transition-all" title="Clear spotlight (Esc)">✕ Clear</button>`
+      : '';
+    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">Scanning live movers…</span>'} ${wfHtml} ${clearSpotHtml}`;
+  }
+
+  function clearSwarmSpotlight() {
+    st.swarmSpotlight = null;
+    st.swarmPinSym = null;
+    st.swarmHoverSym = null;
+    hideSwarmTooltip();
+    renderCometStrip();
+  }
+
+  function spotlightSector(sectorName) {
+    const clean = sectorName ? String(sectorName).trim() : '';
+    if (!clean) { clearSwarmSpotlight(); return; }
+    if (st.swarmSpotlight && st.swarmSpotlight.type === 'sector' && normSec(st.swarmSpotlight.value) === normSec(clean)) {
+      clearSwarmSpotlight();
+      return;
+    }
+    // Keep full universe intact (dim others) instead of hiding them via sectorFilter
+    if (st.sectorFilter && normSec(st.sectorFilter) !== normSec(clean)) {
+      st.sectorFilter = null;
+      if (st.swarmLegendFilter && st.swarmLegendFilter.startsWith('sec:')) st.swarmLegendFilter = null;
+      updateSectorFilterPill();
+      updateFilterCounts();
+      updateSwarmCountLabel();
+      renderSwarmLegend();
+    }
+    st.swarmSpotlight = { type: 'sector', value: clean };
+    st.swarmPinSym = null;
+    st.swarmHoverSym = null;
+    hideSwarmTooltip();
+    renderCometStrip();
   }
 
   function focusComet(sym) {
-    const d = st.swarmBySym.get(sym);
+    const cleanSym = String(sym || '').trim().toUpperCase();
+    if (!cleanSym) return;
+    if (st.swarmSpotlight && st.swarmSpotlight.type === 'sym' && st.swarmSpotlight.value === cleanSym) {
+      clearSwarmSpotlight();
+      return;
+    }
+    const d = st.swarmBySym.get(cleanSym);
     if (!d) return;
-    const w = st.swarmCanvasW || 960, h = st.swarmCanvasH || 580;
-    const cam = st.swarmCam;
-    cam.tz = 4.5;
-    cam.tox = d.x - (w / cam.tz) * 0.5;
-    cam.toy = d.y - (h / cam.tz) * 0.5;
-    clampCam(cam, w, h);
-    updateResetZoomBtn();
-    st.swarmPinSym = sym;
-    st.swarmHoverSym = sym;
-    renderSwarmTooltip(sym);
+    // Clear any filter that would hide the spotlighted stock, without zooming/panning camera
+    if (st.sectorFilter && normSec(st.swarmSectors[d.secIdx] || 'Other') !== normSec(st.sectorFilter)) {
+      st.sectorFilter = null;
+      if (st.swarmLegendFilter && st.swarmLegendFilter.startsWith('sec:')) st.swarmLegendFilter = null;
+      updateSectorFilterPill();
+      updateFilterCounts();
+      updateSwarmCountLabel();
+      renderSwarmLegend();
+    }
+    if (st.swarmLegendFilter && !matchesSwarmLegend(d)) {
+      st.swarmLegendFilter = null;
+      renderSwarmLegend();
+    }
+    if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held) {
+      st.swarmScope = 'all';
+      updateSwarmColorButtons();
+    }
+    st.swarmSpotlight = { type: 'sym', value: cleanSym };
+    st.swarmPinSym = cleanSym;
+    st.swarmHoverSym = cleanSym;
+    renderSwarmTooltip(cleanSym);
+    renderCometStrip();
   }
 
   function applySwarmInit(j) {
@@ -1853,20 +2017,23 @@
         computeSwarmDotTarget(d, padX, padY, innerW, innerH);
       }
     }
+    let cometStripDirty = false;
     if (Array.isArray(j.comets) && j.comets.length) {
       for (const c of j.comets) {
+        if (!c || !c.sym) continue;
         st.cometAtBySym.set(c.sym, c.ts || Date.now());
+        st.comets = st.comets.filter(x => x && x.sym !== c.sym);
         st.comets.unshift(c);
       }
-      if (st.comets.length > 12) st.comets.length = 12;
-      renderCometStrip();
+      if (st.comets.length > 16) st.comets.length = 16;
+      cometStripDirty = true;
       playCometChime();
     }
     if (Array.isArray(j.wavefronts)) {
       st.wavefronts = j.wavefronts;
-      renderCometStrip();
-    } else if (Date.now() - (st._lastCometStripAt || 0) > 4000) {
-      st._lastCometStripAt = Date.now();
+      cometStripDirty = true;
+    }
+    if (cometStripDirty || (Date.now() - (st._lastCometStripAt || 0) > 750)) {
       renderCometStrip();
     }
     if (j.b3Top20 && typeof j.b3Top20 === 'object') {
@@ -1970,6 +2137,7 @@
       st.swarmDots = nextDots;
       recomputeSwarmTargets();
       updateSwarmCountLabel();
+      renderCometStrip();
       if (st.swarmColorBy === 'sector') renderSwarmLegend();
       if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
     } catch (_) { /* ignore transient poll errors */ }
@@ -2015,14 +2183,22 @@
     if (Date.now() < st.suppressClickUntil) return;
     const hit = hitTestSwarm(ev.clientX, ev.clientY);
     if (hit) {
+      if (st.swarmSpotlight && st.swarmSpotlight.type === 'sym' && st.swarmSpotlight.value !== hit) {
+        st.swarmSpotlight = null;
+        renderCometStrip();
+      }
       st.swarmPinSym = (st.swarmPinSym === hit) ? null : hit;
       st.swarmHoverSym = hit;
       if (st.swarmPinSym) renderSwarmTooltip(st.swarmPinSym);
       else hideSwarmTooltip();
     } else {
-      st.swarmPinSym = null;
-      st.swarmHoverSym = null;
-      hideSwarmTooltip();
+      if (st.swarmSpotlight) {
+        clearSwarmSpotlight();
+      } else {
+        st.swarmPinSym = null;
+        st.swarmHoverSym = null;
+        hideSwarmTooltip();
+      }
     }
   }
 
@@ -2179,12 +2355,160 @@
       }
     }
 
-    // Rebuild O(1) spatial hash grid in screen-space & draw all ~2,500 dots in one pass
+    // Rebuild O(1) spatial hash grid in screen-space & draw all ~2,500 dots
+    // When Swarm Spotlight is active (clicked Live Comet or Sector pill), dim all others & draw spotlit dots on top!
     st.swarmGrid.clear();
     const q = st.search;
     const hotSym = st.swarmPinSym || st.swarmHoverSym;
     const radScale = Math.min(2.2, Math.sqrt(cam.z));
     const damp = Math.exp(-2.6 * dt);
+    const spot = st.swarmSpotlight;
+    const spotSecNorm = (spot && spot.type === 'sector') ? normSec(spot.value) : null;
+    const spotlitList = spot ? [] : null;
+    const nowMs = Date.now();
+
+    const drawDot = (d, dimmed, isSpotlit) => {
+      const sx = d.sx, sy = d.sy, sr = d.sr;
+      const alpha = dimmed ? 0.11 : 1;
+      const isHot = d.sym === hotSym;
+      const speed = Math.abs(d.velPct);
+
+      // Expanding cyan sonar ring for live Breakaway Comets (< 120s)
+      if (!dimmed) {
+        const cometAt = st.cometAtBySym.get(d.sym);
+        if (cometAt && (nowMs - cometAt) < 120000) {
+          const phase = ((ts * 0.0014) % 1);
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr + 3 + phase * 22, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(34,211,238,${(1 - phase) * 0.85})`;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+      }
+
+      // Smooth velocity comet tail ONLY on genuine liquid surges in Institutional Flow mode
+      const dx = (d.x - d.px) * cam.z, dy = (d.y - d.py) * cam.z;
+      const stepDist = Math.hypot(dx, dy);
+      const showTail = !dimmed && (st.swarmAxisMode === 'flow'
+        ? Boolean(d.cometHot === 1)
+        : Boolean(d.turnCr >= 2.0 && (speed >= 0.7 || stepDist >= 0.6)));
+      if (showTail) {
+        const tailScale = Math.min(28, 6 + speed * 5 + stepDist * 4.5);
+        const dirX = stepDist > 0.15 ? (dx / stepDist) : (d.velPct >= 0 ? 0.85 : -0.85);
+        const dirY = stepDist > 0.15 ? (dy / stepDist) : (d.velPct >= 0 ? -0.52 : 0.52);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - dirX * tailScale, sy - dirY * tailScale);
+        ctx.strokeStyle = d.dayPct >= 0 ? `rgba(34,211,238,${0.62 * alpha})` : `rgba(248,113,113,${0.62 * alpha})`;
+        ctx.lineWidth = Math.max(1.2, sr * 0.42);
+        ctx.stroke();
+      }
+
+      // Spotlight soft glow aura behind highlighted dot(s)
+      if (isSpotlit) {
+        const glowR = sr + (spot.type === 'sym' ? 11 : 6.5);
+        ctx.beginPath();
+        ctx.arc(sx, sy, glowR, 0, Math.PI * 2);
+        ctx.fillStyle = spot.type === 'sym' ? 'rgba(34,211,238,0.28)' : 'rgba(52,211,153,0.22)';
+        ctx.fill();
+        if (spot.type === 'sym') {
+          const ph = ((ts * 0.0016) % 1);
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr + 5 + ph * 20, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(103,232,249,${(1 - ph) * 0.92})`;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
+      }
+
+      // Color by Day % OR Sector
+      let fill;
+      if (st.swarmColorBy === 'sector') {
+        ctx.globalAlpha = dimmed ? 0.11 : 0.86;
+        fill = sectorColorFor(d.secIdx);
+      } else {
+        ctx.globalAlpha = 1;
+        if (d.dayPct >= 5) fill = `rgba(16,185,129,${0.95 * alpha})`;
+        else if (d.dayPct >= 1.5) fill = `rgba(52,211,153,${0.82 * alpha})`;
+        else if (d.dayPct > 0.15) fill = `rgba(52,211,153,${0.52 * alpha})`;
+        else if (d.dayPct <= -5) fill = `rgba(220,38,38,${0.95 * alpha})`;
+        else if (d.dayPct <= -1.5) fill = `rgba(248,113,113,${0.82 * alpha})`;
+        else if (d.dayPct < -0.15) fill = `rgba(248,113,113,${0.52 * alpha})`;
+        else fill = `rgba(148,163,184,${0.38 * alpha})`;
+      }
+
+      const drawR = isSpotlit ? (spot.type === 'sym' ? sr + 3.2 : sr + 1.5) : (isHot ? sr + 3 : sr);
+      ctx.beginPath();
+      ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (dimmed) return;
+
+      // In Institutional Flow mode, demote CIR >= 0.80 to a crisp subtle bright glow ring
+      if (st.swarmAxisMode === 'flow' && d.cir >= 0.80 && d.dayPct > 0 && d.flowImpY >= 0.20) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, drawR + 2.2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(52,211,153,0.45)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+
+      // Blend3 Top-20 always-visible emerald/cyan diamond halo + PH-063 Holy-Grail double-pulse ring
+      const b3Rank = st.b3Top20.get(d.sym);
+      if (b3Rank) {
+        const dr = drawR + 5.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - dr);
+        ctx.lineTo(sx + dr, sy);
+        ctx.lineTo(sx, sy + dr);
+        ctx.lineTo(sx - dr, sy);
+        ctx.closePath();
+        ctx.strokeStyle = b3Rank <= 4 ? 'rgba(52,211,153,0.98)' : 'rgba(34,211,238,0.88)';
+        ctx.lineWidth = b3Rank <= 4 ? 2.1 : 1.5;
+        ctx.stroke();
+
+        if (d.dayPct >= 4.0 && d.cir >= 0.85) {
+          const ph = ((ts * 0.0018) % 1);
+          ctx.beginPath();
+          ctx.arc(sx, sy, drawR + 5 + ph * 16, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(251,191,36,${(1 - ph) * 0.9})`;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+      }
+
+      // Crisp highlight ring for Spotlight, Held, or Hovered/Pinned
+      if (isSpotlit) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, drawR + 1.4, 0, Math.PI * 2);
+        ctx.strokeStyle = spot.type === 'sym' ? '#ffffff' : '#67e8f9';
+        ctx.lineWidth = spot.type === 'sym' ? 2.4 : 1.8;
+        ctx.stroke();
+      } else if (d.held) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(251,191,36,0.95)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      } else if (isHot) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Labels (normal mode: Blend3 Top-20, Held, Search, Hover, deep zoom; spotlight mode handled cleanly below)
+      if (!spot && (isHot || b3Rank || q || d.held || (cam.z >= 3.5 && sr >= 3.2))) {
+        ctx.font = (isHot || d.held || (b3Rank && b3Rank <= 4)) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : (b3Rank ? (b3Rank <= 4 ? '#6ee7b7' : '#a5f3fc') : 'rgba(226,232,240,0.82)'));
+        ctx.fillText(b3Rank ? `#${b3Rank} ${d.sym}` : d.sym, sx, sy - drawR - (b3Rank ? 7 : 4));
+      }
+    };
+
     for (let i = 0; i < st.swarmDots.length; i++) {
       const d = st.swarmDots[i];
       d.px = d.x;
@@ -2208,7 +2532,6 @@
       const matchSearch = !q || d.sym.toLowerCase().includes(q) || (st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q);
       const matchScope = st.swarmScope !== 'tradeable' || d.tradeable || d.held;
       const match = matchSearch && matchScope && matchesSwarmLegend(d);
-      // Sir UX: completely hide non-matching dots & skip spatial-hash hover when any filter is active!
       if (!match) continue;
 
       // Insert into O(1) spatial hash at exact screen coordinates (ONLY visible dots!)
@@ -2219,111 +2542,37 @@
       if (!bucket) { bucket = []; st.swarmGrid.set(key, bucket); }
       bucket.push(d);
 
-      const alpha = 1;
-      const isHot = d.sym === hotSym;
-      const speed = Math.abs(d.velPct);
-
-      // Expanding cyan sonar ring for live Breakaway Comets (< 120s)
-      const cometAt = st.cometAtBySym.get(d.sym);
-      if (cometAt && (Date.now() - cometAt) < 120000) {
-        const phase = ((ts * 0.0014) % 1);
-        ctx.beginPath();
-        ctx.arc(sx, sy, sr + 3 + phase * 22, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(34,211,238,${(1 - phase) * 0.85})`;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      }
-
-      // Smooth velocity comet tail ONLY on genuine liquid surges in Institutional Flow mode (no fake thin-stock zig-zags!)
-      const dx = (d.x - d.px) * cam.z, dy = (d.y - d.py) * cam.z;
-      const stepDist = Math.hypot(dx, dy);
-      const showTail = st.swarmAxisMode === 'flow'
-        ? Boolean(d.cometHot === 1)
-        : Boolean(d.turnCr >= 2.0 && (speed >= 0.7 || stepDist >= 0.6));
-      if (match && showTail) {
-        const tailScale = Math.min(28, 6 + speed * 5 + stepDist * 4.5);
-        const dirX = stepDist > 0.15 ? (dx / stepDist) : (d.velPct >= 0 ? 0.85 : -0.85);
-        const dirY = stepDist > 0.15 ? (dy / stepDist) : (d.velPct >= 0 ? -0.52 : 0.52);
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx - dirX * tailScale, sy - dirY * tailScale);
-        ctx.strokeStyle = d.dayPct >= 0 ? `rgba(34,211,238,${0.62 * alpha})` : `rgba(248,113,113,${0.62 * alpha})`;
-        ctx.lineWidth = Math.max(1.2, sr * 0.42);
-        ctx.stroke();
-      }
-
-      // Color by Day % OR Sector (so natural sector herds emerge visually with zero forced clustering)
-      let fill;
-      if (st.swarmColorBy === 'sector') {
-        ctx.globalAlpha = match ? 0.82 : 0.08;
-        fill = sectorColorFor(d.secIdx);
-      } else {
-        ctx.globalAlpha = 1;
-        if (d.dayPct >= 5) fill = `rgba(16,185,129,${0.95 * alpha})`;
-        else if (d.dayPct >= 1.5) fill = `rgba(52,211,153,${0.82 * alpha})`;
-        else if (d.dayPct > 0.15) fill = `rgba(52,211,153,${0.52 * alpha})`;
-        else if (d.dayPct <= -5) fill = `rgba(220,38,38,${0.95 * alpha})`;
-        else if (d.dayPct <= -1.5) fill = `rgba(248,113,113,${0.82 * alpha})`;
-        else if (d.dayPct < -0.15) fill = `rgba(248,113,113,${0.52 * alpha})`;
-        else fill = `rgba(148,163,184,${0.38 * alpha})`;
-      }
-
-      ctx.beginPath();
-      ctx.arc(sx, sy, isHot ? sr + 3 : sr, 0, Math.PI * 2);
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      // In Institutional Flow mode, demote CIR >= 0.80 to a crisp subtle bright glow ring (never Y-axis!)
-      if (st.swarmAxisMode === 'flow' && d.cir >= 0.80 && d.dayPct > 0 && d.flowImpY >= 0.20) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, sr + 2.2, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(52,211,153,0.45)';
-        ctx.lineWidth = 1.1;
-        ctx.stroke();
-      }
-
-      // Blend3 Top-20 always-visible emerald/cyan diamond halo + PH-063 Holy-Grail double-pulse ring!
-      const b3Rank = st.b3Top20.get(d.sym);
-      if (b3Rank) {
-        const dr = sr + 5.5;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy - dr);
-        ctx.lineTo(sx + dr, sy);
-        ctx.lineTo(sx, sy + dr);
-        ctx.lineTo(sx - dr, sy);
-        ctx.closePath();
-        ctx.strokeStyle = b3Rank <= 4 ? 'rgba(52,211,153,0.98)' : 'rgba(34,211,238,0.88)';
-        ctx.lineWidth = b3Rank <= 4 ? 2.1 : 1.5;
-        ctx.stroke();
-
-        // PH-063 Holy-Grail Sweet Spot (Blend3 Top-20 + Day% >= +4% + CIR >= 0.85): pulsing gold/cyan target ring
-        if (d.dayPct >= 4.0 && d.cir >= 0.85) {
-          const ph = ((ts * 0.0018) % 1);
-          ctx.beginPath();
-          ctx.arc(sx, sy, sr + 5 + ph * 16, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(251,191,36,${(1 - ph) * 0.9})`;
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
+      if (spot) {
+        const isSpotlit = spot.type === 'sym'
+          ? d.sym === spot.value
+          : normSec(st.swarmSectors[d.secIdx] || 'Other') === spotSecNorm;
+        if (isSpotlit) {
+          spotlitList.push(d);
+        } else {
+          drawDot(d, true, false);
         }
+      } else {
+        drawDot(d, false, false);
       }
+    }
 
-      if (d.held && match) {
-        ctx.strokeStyle = 'rgba(251,191,36,0.95)';
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-      } else if (isHot) {
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+    // Foreground pass for Spotlighted stock(s) so they pop crisply over dimmed universe
+    if (spot && spotlitList && spotlitList.length) {
+      for (let i = 0; i < spotlitList.length; i++) {
+        drawDot(spotlitList[i], false, true);
       }
-
-      // Always-visible labels for Blend3 Top-20 (#rank SYM), Held, Search, Hover, or deep zoom >= 3.5x
-      if (isHot || b3Rank || (q && match) || (d.held && match) || (cam.z >= 3.5 && match && sr >= 3.2)) {
-        ctx.font = (isHot || d.held || (b3Rank && b3Rank <= 4)) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : (b3Rank ? (b3Rank <= 4 ? '#6ee7b7' : '#a5f3fc') : 'rgba(226,232,240,0.82)'));
-        ctx.fillText(b3Rank ? `#${b3Rank} ${d.sym}` : d.sym, sx, sy - sr - (b3Rank ? 7 : 4));
+      // Label spotlit stocks cleanly (all if <= 18, otherwise top 15 by live move + flow so zero text pileups)
+      const labelPool = spotlitList.length <= 18
+        ? spotlitList
+        : [...spotlitList].sort((a, b) => (Math.abs(b.dayPct) + (b.flowImpY || 0) * 5) - (Math.abs(a.dayPct) + (a.flowImpY || 0) * 5)).slice(0, 15);
+      ctx.textAlign = 'center';
+      for (let i = 0; i < labelPool.length; i++) {
+        const d = labelPool[i];
+        const isSingle = spot.type === 'sym';
+        ctx.font = isSingle ? '700 11px "DM Mono", ui-monospace, monospace' : '700 9.5px "DM Mono", ui-monospace, monospace';
+        ctx.fillStyle = isSingle ? '#ffffff' : '#a5f3fc';
+        const lbl = isSingle ? `${d.sym} ${pctStr(d.dayPct)}` : d.sym;
+        ctx.fillText(lbl, d.sx, d.sy - d.sr - (isSingle ? 10 : 7));
       }
     }
 
@@ -2424,6 +2673,7 @@
       st.hoveredSym = null;
       st.swarmPinSym = null;
       st.swarmHoverSym = null;
+      st.swarmSpotlight = null;
       syncAnimationLoop();
     }
   }
@@ -2514,6 +2764,7 @@
     } else if (st.subView === 'swarm') {
       const tipSym = st.swarmPinSym || st.swarmHoverSym;
       if (tipSym && q[tipSym]) renderSwarmTooltip(tipSym);
+      if (now - (st._lastCometStripAt || 0) > 750) renderCometStrip();
     }
   }
 
@@ -2548,12 +2799,22 @@
     executeIocBuy,
     executeSellIoc,
     focusComet,
+    spotlightSector,
+    clearSwarmSpotlight,
     toggleChime,
     toggleExpand,
     toggleFullscreen,
     resetZoom,
     unpin: () => { st.pinnedSym = null; st.hoveredSym = null; hideTooltip(); },
-    unpinSwarm: () => { st.swarmPinSym = null; st.swarmHoverSym = null; hideSwarmTooltip(); },
+    unpinSwarm: () => {
+      st.swarmPinSym = null;
+      st.swarmHoverSym = null;
+      if (st.swarmSpotlight && st.swarmSpotlight.type === 'sym') {
+        st.swarmSpotlight = null;
+        renderCometStrip();
+      }
+      hideSwarmTooltip();
+    },
     onSseDelta,
     onCockpitPayload,
     onTabChange,
