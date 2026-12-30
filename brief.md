@@ -1,10 +1,11 @@
-# Active Task: Deployed v2146 / Operational
+# Active Task: Deployed v2147 / Operational
 
-Rocket Scanner v2146 deployed at 2026-12-30 11:17 IST. System operational and in sync with origin/master.
+Rocket Scanner v2147 deployed at 2026-12-30 11:37 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2147:** Fix hardcoded intraday=false in breakevenPrice: pass sameDay through bracket-exit, bracket-live, funded-sell, and server.js so same-day trades use exact Zerodha intraday charges (+0.106%) while carried T+1 holdings keep delivery charges
 - **v2146:** UX: Live Comets ribbon strictly shows actively firing rockets only (vel >= 0.35%, zero sticky cache or padding)
 - **v2145:** UX: Velocity-based Swarm dimming + 6s Comet/Chime visual radar flash + hover-to-spotlight on Live Comets & Sector pills
 - **v2144:** Stop-the-Line Full-Stack Hardening (Vera + Devon + Maya + Sam + Aria): hard BUY+SELL whitelists, kill all zombie buyers/sellers/GTTs/US timers, B0 EOD ref clamp, 15:20 bestAsk anchor, manual-ioc instant expire + Auto-Buy OFF exemption, 0-fill ghost-ban cure, Swarm tradeable parity, zero morning 404s, Day-0 peak backfill guard, and 7 pond-viz UX fixes
