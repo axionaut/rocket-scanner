@@ -71,7 +71,7 @@
     // Full-universe unified Swarm state (~2,500 stocks: Day% x Day Range CIR, Size/Glow = 5m ₹Flow, Solid/Hollow = VWAP side)
     swarmAxisMode: 'unified',
     swarmScaleMode: 'abs',   // 'abs' (Absolute Day%) | 'rel' (Day% - Median Tradeable Day%)
-    swarmColorBy: 'day',     // 'day' | 'sector'
+    swarmColorBy: 'sector',  // Always Sector-colored (canvas BG encodes Down Red / Up Green)
     swarmScope: 'tradeable', // 'tradeable' (default) | 'all'
     swarmFilters: {
       hideUc: true,          // default ON: excludes ucRoom > -900 && ucRoom <= 0.3 (when bandPct > 0)
@@ -396,9 +396,6 @@
           <span class="text-obs-t3">Scope:</span>
           <button type="button" data-swarm-scp="tradeable" onclick="window.RSPond.setSwarmScope('tradeable')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">Tradeable</button>
           <button type="button" data-swarm-scp="all" onclick="window.RSPond.setSwarmScope('all')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">All</button>
-          <span class="text-obs-t3 ml-1">Color:</span>
-          <button type="button" data-swarm-clr="day" onclick="window.RSPond.setSwarmColor('day')" class="swarm-clr-btn px-2 py-0.5 rounded-md border cursor-pointer">Day %</button>
-          <button type="button" data-swarm-clr="sector" onclick="window.RSPond.setSwarmColor('sector')" class="swarm-clr-btn px-2 py-0.5 rounded-md border cursor-pointer">Sector</button>
           <span class="text-obs-t3 ml-1">Filter:</span>
           <button type="button" data-swarm-flt="hideUc" onclick="window.RSPond.toggleSwarmFilter('hideUc')" title="Exclude stocks pinned near Upper Circuit (ucRoom ≤ 0.3%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Hide UC</button>
           <button type="button" data-swarm-flt="min50L" onclick="window.RSPond.toggleSwarmFilter('min50L')" title="Keep only liquid ≥₹50L/5m institutional flow" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">≥₹50L/5m</button>
@@ -2359,6 +2356,23 @@
       const xMaxAbs = 10;
       const pctToScreenX = pct => worldXToScreen(padX + ((pct + xMaxAbs) / (xMaxAbs * 2)) * innerW);
       const yNormToScreenY = yn => worldYToScreen(padY + (1 - yn) * innerH);
+
+      // Red-left (Down < 0%) / Green-right (Up > 0%) subtle canvas background split anchored to 0%
+      const zeroX = Math.max(0, Math.min(w, pctToScreenX(0)));
+      if (zeroX > 0) {
+        const gRed = ctx.createLinearGradient(0, 0, zeroX, 0);
+        gRed.addColorStop(0, 'rgba(239, 68, 68, 0.14)');
+        gRed.addColorStop(1, 'rgba(239, 68, 68, 0.03)');
+        ctx.fillStyle = gRed;
+        ctx.fillRect(0, 0, zeroX, h);
+      }
+      if (zeroX < w) {
+        const gGrn = ctx.createLinearGradient(zeroX, 0, w, 0);
+        gGrn.addColorStop(0, 'rgba(16, 185, 129, 0.03)');
+        gGrn.addColorStop(1, 'rgba(16, 185, 129, 0.15)');
+        ctx.fillStyle = gGrn;
+        ctx.fillRect(zeroX, 0, w - zeroX, h);
+      }
 
       // Compute visible X range for dynamic ticks
       const visMin = (((cam.ox - padX) / innerW) * (xMaxAbs * 2)) - xMaxAbs;
