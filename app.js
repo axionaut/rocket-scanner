@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 16:34 IST'; // release build date (IST)
-const APP_VERSION=2173;
+const BUILD_TS='2026-12-30 16:43 IST'; // release build date (IST)
+const APP_VERSION=2174;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -10334,252 +10334,205 @@ function compareOpenPositionVwapDistance(a,b){
   if(ap!==bp)return ap-bp;
   return String(a.sym).localeCompare(String(b.sym));
 }
+let _POS_TRADES_FILTER='all';
+function setPosTradesFilter(mode){
+  if(!['all','open','closed'].includes(mode)) return;
+  _POS_TRADES_FILTER=mode;
+  try{renderRankingsPanels();}catch(_){}
+}
 function buildOpenPositionsPanel(query=''){
-  const useVwapGap=floorModel()==='AVWAP_CROSS';
+  const clr=v=>v==null?'var(--t3)':v>0?'var(--green)':v<0?'var(--red)':'var(--t2)';
+  const fmtPct=v=>(v>=0?'+':'')+Number(v).toFixed(2)+'%';
+  const fmtPx=v=>v!=null&&Number.isFinite(Number(v))?Number(v).toLocaleString('en-IN',INR_2):'—';
   const scannerBySymbol=new Map(ALL.map(row=>[row.symbol,row]));
-  const rows=[];
 
+  // 1. Gather Open Positions (live Holdings + Positions + net buys)
+  const openAll=[];
   Object.values(getCombinedOpenPositionMap()).forEach(pos=>{
     const qty=Number(pos?.qty)||0;
     if(!(qty>0)||!pos.symbol) return;
     const scannerRow=scannerBySymbol.get(pos.symbol)||null;
     const avg=Number(pos.avg)>0?Number(pos.avg):(HOLD_COST_MAP[pos.symbol]||null);
     const tapePolicy=getOpenPositionTapePolicy(pos.symbol,avg>0?Object.assign({},pos,{avg}):pos);
-    // Decisions use fresh prices and confirmed helper/broker protection.
     const ltp=Number(tapePolicy.price)>0?Number(tapePolicy.price)
       :Number(pos.ltp)>0?Number(pos.ltp):null;
-    const pnlPct=(avg&&ltp)?+((ltp-avg)/avg*100).toFixed(2):null;
-    const pnlRs=(avg&&ltp)?+(ltp*qty-(Number(pos.lotCost)>0?Number(pos.lotCost):avg*qty)).toFixed(2):null;
-    const daysHeld=getOpenPositionDaysHeld(pos.symbol,qty);
     const lotCost=Number(pos.lotCost)>0?Number(pos.lotCost):Array.isArray(pos.lots)&&pos.lots.length?pos.lots.reduce((t,l)=>t+l.qty*l.price,0):null;
     const capital=lotCost>0?+lotCost.toFixed(2):avg?+(avg*qty).toFixed(2):null;
-    const targetPrice=tapePolicy.targetPrice;
-    const tapeStopPrice=tapePolicy.stopPrice;
-    const afterCostFloor=getPositionAfterCostFloor(avg,qty);
-    // Show confirmed active profit protection; no configured loss stop.
-    const stopPrice=tapeStopPrice;
-    const targetPct=tapePolicy.targetPct;
-    const baseQty=qty;
-    // Holding age is informational and never forces an exit.
-    const combObj=PROFIT_LOCK_STATUS?.combinedScores?.[normSym(pos.symbol)]||null;
-    const radarScore=combObj&&combObj.combined!=null&&Number.isFinite(Number(combObj.combined))?Number(combObj.combined):null;
-    const radarRank=combObj?.rank??null;
-    const outlook=PROFIT_LOCK_STATUS?.positionOutlook?.[normSym(pos.symbol)]||null;
-    rows.push({
-      sym:pos.symbol,qty,avg,ltp,pnlPct,pnlRs,capital,daysHeld,targetPrice,stopPrice,tapeStopPrice,
-      afterCostFloor,targetPct,tapePolicy,
-      signal:tapePolicy.signal,signalSort:tapePolicy.signalSort,
-      flow:Number.isFinite(tapePolicy.flowPct)?+tapePolicy.flowPct.toFixed(2):null,
-      baseQty,
-      score:radarScore,rank:radarRank,combTriggered:combObj?.triggered??null,outlook,outlookPts:outlook?.pts??-99,
-      vwapGap:useVwapGap?avwapGapOf(pos.symbol):null,
-      setup:scannerRow?.setup||'',
-      dayPct:Number.isFinite(tapePolicy.price)&&tapePolicy.open>0
-        ?100*(tapePolicy.price/tapePolicy.open-1):null,risk:scannerRow?.risk||'',
-      pace:tapePolicy.pacePct,
-      lots:Array.isArray(pos.lots)&&pos.lots.length>1?pos.lots:null,
-      scannerRow
+    const pnlRs=(avg&&ltp)?+(ltp*qty-(capital||avg*qty)).toFixed(2):null;
+    const pnlPct=(avg&&ltp)?+((ltp-avg)/avg*100).toFixed(2):null;
+    const diffRs=(avg&&ltp)?+(ltp-avg).toFixed(2):null;
+    const daysHeld=getOpenPositionDaysHeld(pos.symbol,qty);
+    const gtts=kiteGttsFor(pos.symbol)||[];
+    openAll.push({
+      status:'open',sym:pos.symbol,qty,buyPrice:avg,capital,ltpOrSell:ltp,diffRs,daysHeld,
+      gtts,armPx:avg?+(avg*1.006).toFixed(2):null,
+      charges:null,feePct:null,netPnl:pnlRs,netPnlPct:pnlPct,scannerRow
     });
   });
+  openAll.sort((a,b)=>((b.capital||0)-(a.capital||0))||String(a.sym).localeCompare(String(b.sym)));
 
-  if(!rows.length){
+  // 2. Gather Today's / Latest Session Closed Trades (keeps PERF_LATEST_SUMMARY 100% in sync!)
+  const summary=getLatestBookedSummary();
+  PERF_LATEST_SUMMARY=summary;
+  const closedAll=[];
+  const sessionDate=summary?.date||getSessionDate()||'';
+  if(summary&&Array.isArray(summary.rows)&&summary.rows.length){
+    if(summary.date) recordLeftOnTableSession(summary.date,summarizeExitPnlRows(summary.rows));
+    summary.rows.forEach(r=>{
+      const qty=Number(r.qty)||0;
+      const buyPrice=r.buyPrice!=null?Number(r.buyPrice):null;
+      const sellPrice=r.sellPrice!=null?Number(r.sellPrice):null;
+      const capital=r.capital!=null?Number(r.capital):(buyPrice!=null?+(buyPrice*qty).toFixed(2):null);
+      const diffRs=r.priceDiff!=null?Number(r.priceDiff):(buyPrice!=null&&sellPrice!=null?+(sellPrice-buyPrice).toFixed(2):null);
+      const charges=r.charges!=null?Number(r.charges):null;
+      const feePct=(charges!=null&&capital>0)?+((Math.abs(charges)/capital)*100).toFixed(2):null;
+      const netPnl=r.netPnl!=null?Number(r.netPnl):null;
+      const netPnlPct=r.netPnlPct!=null?Number(r.netPnlPct):(netPnl!=null&&capital>0?+((netPnl/capital)*100).toFixed(2):null);
+      closedAll.push({
+        status:'closed',sym:r.sym,qty,buyPrice,capital,ltpOrSell:sellPrice,diffRs,daysHeld:null,
+        gtts:[],armPx:null,charges,feePct,netPnl,netPnlPct,
+        _brok:r._brok,_stt:r._stt,_txn:r._txn,_gst:r._gst,_sebi:r._sebi,_stamp:r._stamp,_dp:r._dp
+      });
+    });
+  }
+
+  if(!openAll.length&&!closedAll.length){
     return {html:'',table:null};
   }
 
-  const daysFmt=(v)=>{
-    if(v==null) return '<span style="color:var(--t3)">—</span>';
-    const color='var(--t1)';
-    return `<span title="Trading-day age of oldest remaining FIFO buy lot" style="color:${color};font-weight:500">${v}d</span>`;
+  // Portfolio-wide header metrics (unfiltered)
+  const totalOpenCap=openAll.reduce((s,r)=>s+(r.capital||0),0);
+  const totalOpenMtm=openAll.reduce((s,r)=>s+(r.netPnl||0),0);
+  const totalBookedNet=closedAll.reduce((s,r)=>s+(r.netPnl||0),0);
+
+  // Search filter
+  const openShown=filterPanelRows(openAll,query,r=>[r.sym,r.scannerRow?.name,r.scannerRow?.sector]);
+  const closedShown=filterPanelRows(closedAll,query,r=>[r.sym]);
+  const flt=_POS_TRADES_FILTER||'all';
+  const showOpen=(flt==='all'||flt==='open')?openShown:[];
+  const showClosed=(flt==='all'||flt==='closed')?closedShown:[];
+  const activeRows=[...showOpen,...showClosed];
+
+  const pillBtn=(key,lbl)=>{
+    const on=flt===key;
+    const style=on
+      ?'background:rgba(34,211,238,0.18);border:1px solid rgba(34,211,238,0.55);color:#a5f3fc;font-weight:700'
+      :'background:var(--bg);border:1px solid var(--border);color:var(--t3);font-weight:500';
+    return `<button type="button" onclick="setPosTradesFilter('${key}')" style="padding:3px 9px;border-radius:6px;font-size:11px;font-family:'DM Mono',monospace;cursor:pointer;${style}">${lbl}</button>`;
   };
-  const cols=[
-    {key:'sym',label:'Symbol',align:'left',bold:true,totFmt:()=>'<b>TOTAL</b>',
-      // The flow reading rides the SYMBOL cell rather than a column of its own: one more column
-      // pushed this panel into a horizontal scrollbar, which the owner has ruled out everywhere.
-      fmt:(v,row)=>{
-        const p=row.tapePolicy||getOpenPositionTapePolicy(v,row);
-        let stratBadge = '';
-        if (typeof RocketStrategy !== 'undefined' && RocketStrategy.evaluateExit) {
-          const exitCheck = p.exitVerdict;
 
-          if (exitCheck?.shouldExit) {
-            const bCol = exitCheck.exitType === 'TARGET' || exitCheck.exitType === 'PROFIT_LOCK' ? 'var(--green)' : 'var(--red)';
-            const icon = exitCheck.exitType === 'PROFIT_LOCK' ? '🛡️' : '🚨';
-            stratBadge = `<div style="font-size:11px;background:${bCol};color:#fff;padding:2px 6px;border-radius:4px;font-weight:800;display:inline-block;margin-top:2px;letter-spacing:0.5px" title="${escHtml(exitCheck.reason)}">${icon} EXIT: ${escHtml(exitCheck.exitType)}</div>`;
-          } else if (exitCheck?.runner) {
-            stratBadge = `<div style="font-size:11px;background:var(--green);color:#fff;padding:2px 6px;border-radius:4px;font-weight:700;display:inline-block;margin-top:2px" title="${escHtml(exitCheck.reason)}">🚀 RUNNER stop ₹${exitCheck.lockStopPrice}</div>`;
-          } else if (exitCheck?.lockArmed) {
-            stratBadge = `<div style="font-size:11px;background:var(--amber);color:#000;padding:2px 6px;border-radius:4px;font-weight:700;display:inline-block;margin-top:2px" title="${escHtml(exitCheck.reason)}">🛡️ LOCK +${exitCheck.lockStopPct}%</div>`;
-          } else {
-            stratBadge = `<div style="font-size:10px;color:var(--t3)">${row.daysHeld==null?'Holding age unknown':`Held ${row.daysHeld} sessions`}</div>`;
-          }
-        }
-        const ac=p.signal==='BUY'?'var(--green)':p.signal==='SELL'?'var(--red)'
-          :p.signal==='HOLD'?'var(--amber)':'var(--t3)';
-        const detail=(Number.isFinite(p.flowPct)?' Net flow '+(p.flowPct>=0?'+':'')+p.flowPct.toFixed(1)+'%.':'')
-          +(Number.isFinite(p.pressurePct)?' Unspent pressure '+(p.pressurePct>=0?'+':'')+p.pressurePct.toFixed(2)+'%.':'')
-          +(p.regime?' '+p.regime+'.':'');
-        const tapeTag=`<div style="font-size:11px;color:${ac};font-weight:800" title="${escHtml(p.why+detail)}">${escHtml(p.signal)}</div>`;
-        const alert=p.seriesAlert
-          ?`<div style="font-size:11px;color:var(--amber);font-weight:700" title="${escHtml(p.seriesAlert)}">\u26a0 ${escHtml(String(p.seriesAlert).split(',')[0])}</div>`:'';
-        const fr=p.exitFriction;
-        const frTag=(fr&&fr.ladder&&Number.isFinite(fr.exitPct))
-          ?`<div style="font-size:11px;color:${fr.covered?'var(--t3)':'var(--red)'}" title="${escHtml('Selling '+fr.shares+' shares into the live book costs '+Number(fr.exitPct).toFixed(2)+'% against the mid. '+fr.basis+'.')}">exit ${Number(fr.exitPct).toFixed(2)}%${fr.covered?'':' \u26a0'}</div>`:'';
-        return symbolChartButton(v)+stratBadge+tapeTag+alert+frTag;
-        /* c8 ignore start -- legacy renderer retained below only until the consolidated v1172 assertions are retired. */
-        const rd=getIntradayRead(v);
-        let tag='';
-        if(rd&&rd.traj){
-          // v1206: the tooltip reads the SAME trajectory the instruction was computed on, and says
-          // which session that is. It used to quote the whole-file read beside a verdict built on
-          // today, which is how a row could carry EXIT ALL over the word ACCUMULATING.
-          const {tt:_ft,span:_fs}=getPositionFlowRead(rd);
-          const _fr=_ft?_ft.regime:rd.regime;
-          const col=_fr==='accumulating'?'var(--green)':_fr==='selling'?'var(--red)':'var(--amber)';
-          // v1172: the ACTION, not the weather. The regime and the flow numbers move to the tooltip.
-          const a=getPositionAction(v,row);
-          const ac=a?(a.tone==='green'?'var(--green)':a.tone==='red'?'var(--red)':'var(--amber)'):col;
-          const _lvl=(a&&a.execution&&Number.isFinite(a.execution.level))
-            ? `<span style="color:var(--t3);font-weight:600"> @ ${escHtml(fmtINR(a.execution.level))}</span>`
-            : (a&&a.covered?'<span style="color:var(--t3);font-weight:600"> already worked</span>':'');
-          tag=`<div style="font-size:11px;color:${ac};font-weight:700" title="${escHtml(
-            (a?a.act+' — '+a.why+String.fromCharCode(10):'')
-            +(_ft?(_fr.toUpperCase()+' — net flow '+(_ft.cvdPct*100).toFixed(1)+'% of everything traded'
-              +(_ft.costRatio?'; 1% up costs '+Math.round(_ft.upCost).toLocaleString('en-IN')
-                +' shares against '+Math.round(_ft.dnCost).toLocaleString('en-IN')+' down':'')
-              +(Number.isFinite(_ft.pressurePct)?'; unspent pressure '
-                +(_ft.pressurePct>=0?'+':'')+_ft.pressurePct.toFixed(2)+'%':'')
-              +(_fs?_fs:' this session'))
-              :('last read was '+rd.on+', not this session')))}">${
-            a?escHtml(a.act)+_lvl:(_fr==='accumulating'?'HOLDING UP':_fr==='selling'?'BEING SOLD':escHtml(_fr))
-          }</div>`;
-        }else{
-          const a=getPositionAction(v,row);
-          if(a){
-            const ac=a.tone==='green'?'var(--green)':a.tone==='red'?'var(--red)':'var(--amber)';
-            const _lvl2=(a.execution&&Number.isFinite(a.execution.level))
-              ? `<span style="color:var(--t3);font-weight:600"> @ ${escHtml(fmtINR(a.execution.level))}</span>`
-              : (a.covered?'<span style="color:var(--t3);font-weight:600"> already worked</span>':'');
-            tag=`<div style="font-size:11px;color:${ac};font-weight:700" title="${escHtml(a.act+' — '+a.why)}">${escHtml(a.act)+_lvl2}</div>`;
-          }
-        }
-        return symbolChartButton(v)+tag;
-        /* c8 ignore stop */
-      }},
+  const renderGttCell=r=>{
+    if(r.status!=='open') return '<span style="color:var(--t3)">—</span>';
+    if(r.gtts&&r.gtts.length){
+      const g=r.gtts.slice().sort((a,b)=>b.qty-a.qty)[0];
+      const isGreen=!(g.loss||(r.buyPrice>0&&g.trigger<r.buyPrice));
+      const pctStr=r.buyPrice>0?` (${(g.trigger/r.buyPrice*100-100)>=0?'+':''}${(g.trigger/r.buyPrice*100-100).toFixed(2)}%)`:'';
+      return `<span style="color:${isGreen?'var(--green)':'var(--red)'};font-weight:700" title="${escHtml(`Active Kite Sell GTT: ${g.qty} sh @ ₹${g.trigger}${pctStr}`)}">GTT ₹${Number(g.trigger).toLocaleString('en-IN',INR_2)}</span>`;
+    }
+    if(r.armPx!=null){
+      return `<span style="color:var(--t3)" title="Auto-arms Kite Sell GTT at +0.60% above avg cost (trails −0.26%)">Arm ₹${Number(r.armPx).toLocaleString('en-IN',INR_2)}</span>`;
+    }
+    return '<span style="color:var(--t3)">—</span>';
+  };
 
-    {key:'qty',label:'Qty',align:'right',fmt:v=>v,clrFn:()=>'var(--t2)',totFmt:v=>v??'—'},
-    {key:'capital',label:'Invested ₹',align:'right',
-      fmt:(v,row)=>{
-        if(v==null)return '—';
-        const maxPos=Number(PROFIT_LOCK_STATUS?.executionControls?.maxPositionRs)||0;
-        const curVal=row.ltp!=null&&row.qty>0?row.ltp*row.qty:v;
-        const plk=PROFIT_LOCK_STATUS?.bySym?.get(normSym(row.sym))||null;
-        const unarmed=!(plk?.stopConfirmed||plk?.activated||plk?.stopGttId);
-        const room=maxPos>0?Math.max(0,maxPos-curVal):0;
-        const roomSub=(unarmed&&Number.isFinite(row.score)&&row.score>0&&room>=3186)
-          ?`<div style="font-size:10px;color:var(--t3);margin-top:2px" title="Idle-cash Conviction Waterfall headroom up to maxPositionRs (${fmtINR(maxPos)})">+${fmtINR(room)} room</div>`:'';
-        return fmtINR(v)+roomSub;
-      },clrFn:()=>'var(--t1)',totFmt:v=>v!=null?fmtINR(v):'—',totClrFn:()=>'var(--t1)'},
-    {key:'ltp',label:'Avg / LTP',align:'right',
-      fmt:(v,row)=>`${row.avg!=null?Number(row.avg).toLocaleString('en-IN',INR_2):'—'}<span style="color:var(--t3)"> / </span>${v!=null?Number(v).toLocaleString('en-IN',INR_2):'—'}`,
-      clrFn:()=>'var(--t1)'},
-    {key:'pnlRs',label:'P&L',align:'right',bold:true,
-      fmt:(v,row)=>`${v!=null?fmtSignedINR(v):'—'}<span style="font-size:11px;color:var(--t3)"> ${row.pnlPct!=null?(row.pnlPct>=0?'+':'')+row.pnlPct.toFixed(2)+'%':''}</span>`,
-      clrFn:v=>v==null?'var(--t3)':v>0?'var(--green)':v<0?'var(--red)':'var(--t2)',totFmt:v=>v!=null?fmtSignedINR(v):'—',totClrFn:v=>v>0?'var(--green)':v<0?'var(--red)':'var(--t3)'},
-    {key:'daysHeld',label:'Held',align:'right',fmt:daysFmt,clrFn:()=>'var(--t1)'},
-    {key:'targetPrice',label:'Target ₹',align:'right',
-      fmt:(v,row)=>{
-        const plk=PROFIT_LOCK_STATUS?.bySym?.get(normSym(row.sym))||null;
-        const gtts=kiteGttsFor(row.sym);
-        if(gtts&&gtts.length){
-          const covered=gtts.reduce((t,g)=>t+g.qty,0);
-          return gtts.slice().sort((a,b)=>b.qty-a.qty).map(g=>{
-            const isSl=Boolean(g.loss||(row.avg>0&&g.trigger<row.avg));
-            const clr=isSl?'var(--red)':'var(--green)';
-            const lbl=isSl?'SL ':'';
-            const pctStr=row.avg>0?` (${(g.trigger/row.avg*100-100)>=0?'+':''}${(g.trigger/row.avg*100-100).toFixed(2)}% vs avg)`:'';
-            return `<div style="color:${clr}" title="${escHtml((isSl?'Active Hard SL GTT: sell ':'Active Profit GTT: sell ')+g.qty+' at '+fmtINR(g.trigger)+pctStr)}">${lbl}${fmtINR(g.trigger)}<span style="font-size:11px;color:var(--t3)">×${g.qty}</span></div>`;
-          }).join('')
-            +(covered<row.qty?`<div style="font-size:11px;color:var(--amber)" title="Shares held with no active GTT">${row.qty-covered} without GTT</div>`:'');
-        }
-        if(plk?.bracket?.atr?.mode==='AWAIT_RECOVERY'){
-          return `<span style="font-size:11px;font-weight:700;color:var(--amber)" title="${escHtml(plk.protectionPending||'Wide Runner awaiting recovery above BE + Rs 75..300; no below-BE SL')}">AWAIT RECOVERY</span>`;
-        }
-        if(v==null) return '<span style="color:var(--t3)">—</span>';
-        return fmtINR(v)+`<span style="font-size:11px;color:var(--t3)">×${row.qty??''}</span>`
-          +`<span title="${escHtml('Profit target: '
-            +(row.targetPct!=null?('+'+Number(row.targetPct).toFixed(2)+'% from average buy. '):'')
-            +(row.tapePolicy?.targetWhy||'')
-            +' The 5-minute Buy/Sell/Hold instruction is separate; downside belongs only in SL.')}"></span>`;
-        /* c8 ignore start -- recommendation-target renderer retained below for old assertion source only. */
-        const legacy='';
-        // v1216: a target that names only a price throws away WHEN. Measured over the tape's own
-        // complete sessions, the high lands late on the sessions worth holding and in the first
-        // 45 minutes on the ones that fail, so the window belongs beside the level.
-        const w=getExpectedHighWindow();
-        const when=w?` Session highs land ${clockLabelOf(w.p25Minutes)}–${clockLabelOf(w.p75Minutes)} (median ${clockLabelOf(w.p50Minutes)}) across ${w.n} complete sessions on the tape, so a level reached well before that is early, not done.`:'';
-        const from=row.exitPolicy?.targetRefSource==='live price'
-          ? ` Measured as further travel from the live price (${fmtINR(row.exitPolicy.targetRefPrice)}), not from your average.`:'';
-        return fmtINR(v)+`<span style="font-size:11px;color:var(--t3)">×${row.qty??''}</span>`
-          +`<span title="${escHtml('The whole position exits here: '+(row.targetPct!=null?('+'+Number(row.targetPct).toFixed(2)+'%'):'')+' on its own exit policy.'+from+when+legacy)}"></span>`;
-        /* c8 ignore stop */
-      },
-      clrFn:()=>'var(--green)'},
-    {key:'outlookPts',label:'Outlook',align:'left',bold:true,
-      fmt:(v,row)=>{
-        const o=row.outlook;
-        if(!o)return '<span style="color:var(--t3);font-size:11px">—</span>';
-        const bg=o.tone==='green'?'rgba(16,185,129,.16)':o.tone==='red'?'rgba(239,68,68,.16)':'rgba(245,158,11,.16)';
-        const fg=o.tone==='green'?'var(--green)':o.tone==='red'?'var(--red)':'var(--amber)';
-        const tipLines=[
-          `${o.label} (score ${o.pts>=0?'+':''}${o.pts})`,
-          ...(Array.isArray(o.reasons)?o.reasons:[]),
-          o.ret5d!=null||o.ret20d!=null?`Trend: 5d ${o.ret5d!=null?(o.ret5d>=0?'+':'')+o.ret5d+'%':'—'} · 20d ${o.ret20d!=null?(o.ret20d>=0?'+':'')+o.ret20d+'%':'—'}`:null,
-          o.be!=null?`Breakeven: ₹${o.be.toFixed(2)} (${o.aboveBe?'cleared':('+'+o.toBePct+'% away')})`:null,
-          o.mrmrScore!=null?`mRMR: ${o.mrmrScore}${o.mrmrTier?' (Tier '+o.mrmrTier+')':''}`:null,
-          o.mtfPassed!=null?`MTF Screener: ${o.mtfPassed}/12 Buy`:null,
-          o.markovScore!=null?`Markov Ensemble: ${o.markovScore}`:null
-        ].filter(Boolean).join('\n');
-        const evs=PROFIT_LOCK_STATUS?.eventRisks?.[normSym(row.sym)]||[];
-        const evHtml=evs.length?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(239,68,68,.22);color:var(--red);border:1px solid rgba(239,68,68,.45);font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(evs.map(e=>`${e.dt} · ${e.label}: ${e.desc}${e.summary?' — '+e.summary:''}`).join('\n'))}">⚠ EVENT RISK · ${escHtml(evs[0].label)}</span></div>`:'';
-        const lu=(PROFIT_LOCK_STATUS?.legacyUnwind?.ranked||[]).find(x=>normSym(x.sym)===normSym(row.sym));
-        const luHtml=lu?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:${lu.status==='READY'?'rgba(16,185,129,.22)':'rgba(245,158,11,.18)'};color:${lu.status==='READY'?'var(--green)':'var(--amber)'};border:1px solid ${lu.status==='READY'?'rgba(16,185,129,.45)':'rgba(245,158,11,.4)'};font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(`EXP-028 Profit-Funded Legacy Unwind #${lu.rank} (CLE ₹${lu.cle}/₹1): ${lu.why}`)}">UNWIND #${lu.rank} · CLE ₹${Math.round(lu.cle)}/₹1</span></div>`:'';
-        const oc=PROFIT_LOCK_STATUS?.optionChain?.[normSym(row.sym)]||null;
-        const fcw=Boolean(oc?.callWall?.freshWriting);
-        const ocHtml=oc?`<div style="margin-top:3px"><span style="display:inline-block;padding:2px 5px;border-radius:4px;background:${fcw?'rgba(239,68,68,.18)':'rgba(59,130,246,.16)'};color:${fcw?'var(--red)':'var(--blue)'};border:1px solid ${fcw?'rgba(239,68,68,.4)':'rgba(59,130,246,.35)'};font-size:9px;font-weight:800;letter-spacing:.03em" title="${escHtml(oc.badge||'Live NSE Option Chain')}">OPT \u00b7 ${oc.callWall?`CW \u20b9${oc.callWall.strike} (+${oc.callWall.distPct}%)`:'F&O'}${oc.pcr!=null?` \u00b7 PCR ${oc.pcr}`:''}${fcw?' \u26a0':''}</span></div>`:'';
-        return `<div title="${escHtml(tipLines)}" style="white-space:nowrap"><span style="display:inline-block;padding:2px 6px;border-radius:4px;background:${bg};color:${fg};font-size:10px;font-weight:800;letter-spacing:.03em">${escHtml(o.label)}</span><div style="font-size:10px;color:var(--t3);font-weight:500;margin-top:2px">${escHtml(o.sub||'')}</div>${evHtml}${luHtml}${ocHtml}</div>`;
-      },
-      clrFn:()=>'var(--t1)'},
-    {key:'dayPct',label:'Day %',align:'right',fmt:fPerf,clrFn:()=>'var(--t2)'},
+  const renderFeeCell=r=>{
+    if(r.status!=='closed'||r.charges==null) return '<span style="color:var(--t3)">—</span>';
+    const parts=[['Brokerage',r._brok],['STT/CTT',r._stt],['Txn',r._txn],['GST',r._gst],
+                 ['SEBI',r._sebi],['Stamp',r._stamp],['DP',r._dp]]
+      .filter(([,x])=>Number(x))
+      .map(([k,x])=>`${k} ${fmtNegINR(x)}`).join(' · ');
+    const pctTag=r.feePct!=null?` <span style="color:var(--t3);font-weight:400">(${r.feePct.toFixed(2)}%)</span>`:'';
+    return `<span style="color:var(--red);font-weight:600" title="${escHtml(parts||'Total statutory & broker charges')}">${fmtNegINR(r.charges)}${pctTag}</span>`;
+  };
 
-  ];
-  // Header totals always describe the WHOLE portfolio; the table shows the search match.
-  const totalCapital=rows.reduce((sum,row)=>sum+(row.capital||0),0);
-  const totalPnl=rows.reduce((sum,row)=>sum+(row.pnlRs||0),0);
-  const pnlColor=totalPnl>0?'var(--green)':totalPnl<0?'var(--red)':'var(--t3)';
-  const shown=filterPanelRows(rows,query,row=>[row.sym,row.scannerRow?.name,row.scannerRow?.sector]);
-  const openTotals={sym:'TOTAL',qty:shown.reduce((sum,row)=>sum+(row.qty||0),0),capital:shown.reduce((sum,row)=>sum+(row.capital||0),0),pnlRs:shown.reduce((sum,row)=>sum+(row.pnlRs||0),0)};
-  // AVWAP positions use the ranking table distance groups and lower-price tie-break.
-  // Scored models retain score/rank ordering.
-  const table=makeSortableTable('rank-open-positions',cols,shown,useVwapGap?'vwapGap':'score',-1,null,openTotals,'sym',useVwapGap?'sym':'rank',1,useVwapGap?compareOpenPositionVwapDistance:null);
-  const radarNote=ALL.length
-    ?'Radar context is built from the live Kite tape. Click a symbol for its scoring breakdown.'
-    :'Start the helper and log in to Kite to add Radar score, rank, setup, day change.';
-  const eodThrRaw=PROFIT_LOCK_STATUS?.eodLossCut?.thresholdPct??PROFIT_LOCK_STATUS?.eodLossCut?.lossCutPct;
-  const eodThrAbs=Number.isFinite(Number(eodThrRaw))?Math.abs(Number(eodThrRaw)):3;
-  const eodThrLbl=Number.isInteger(eodThrAbs)?String(eodThrAbs):eodThrAbs.toFixed(1);
-  const luInfo=PROFIT_LOCK_STATUS?.legacyUnwind;
-  const luBanner=luInfo&&luInfo.eligibleCount>0?` · <span style="color:var(--amber);font-weight:700" title="B0_NoBudget_EOD_${eodThrLbl}pct (15:18–15:26 IST · 2% daily equity cap / max 2 cuts/day) governs carried <= -${eodThrLbl}% losers.">EOD -${eodThrLbl}% Cap Active (2% / Max 2/d)</span>`:'';
+  const renderRow=r=>{
+    const badge=r.status==='open'
+      ?`<span style="margin-left:6px;padding:1px 5px;border-radius:4px;font-size:9.5px;font-weight:700;background:rgba(245,158,11,0.16);color:var(--amber);border:1px solid rgba(245,158,11,0.38)">OPEN${r.daysHeld!=null?' · '+r.daysHeld+'d':''}</span>`
+      :`<span style="margin-left:6px;padding:1px 5px;border-radius:4px;font-size:9.5px;font-weight:700;background:rgba(148,163,184,0.14);color:var(--t3);border:1px solid rgba(148,163,184,0.3)">CLOSED</span>`;
+    const diffHtml=r.diffRs!=null?`<span style="color:${clr(r.diffRs)}">${fmtSignedINR(r.diffRs)}</span>`:'<span style="color:var(--t3)">—</span>';
+    const pnlHtml=r.netPnl!=null?`<span style="color:${clr(r.netPnl)};font-weight:700">${fmtSignedINR(r.netPnl)}</span>`:'<span style="color:var(--t3)">—</span>';
+    const pctHtml=r.netPnlPct!=null?`<span style="color:${clr(r.netPnlPct)};font-weight:700">${fmtPct(r.netPnlPct)}</span>`:'<span style="color:var(--t3)">—</span>';
+    return `<tr style="border-bottom:1px solid rgba(30,41,59,0.65)">
+      <td style="padding:7px 10px;text-align:left;white-space:nowrap">${symbolChartButton(r.sym)}${badge}</td>
+      <td style="padding:7px 10px;text-align:right;color:var(--t2);font-family:'DM Mono',monospace">${Number(r.qty).toLocaleString('en-IN')}</td>
+      <td style="padding:7px 10px;text-align:right;color:var(--t2);font-family:'DM Mono',monospace">${fmtPx(r.buyPrice)}</td>
+      <td style="padding:7px 10px;text-align:right;color:var(--t1);font-family:'DM Mono',monospace">${r.capital!=null?fmtINR(r.capital):'—'}</td>
+      <td style="padding:7px 10px;text-align:right;color:var(--t1);font-family:'DM Mono',monospace">${fmtPx(r.ltpOrSell)}</td>
+      <td style="padding:7px 10px;text-align:right;font-family:'DM Mono',monospace">${diffHtml}</td>
+      <td style="padding:7px 10px;text-align:right;font-family:'DM Mono',monospace">${renderGttCell(r)}</td>
+      <td style="padding:7px 10px;text-align:right;font-family:'DM Mono',monospace">${renderFeeCell(r)}</td>
+      <td style="padding:7px 10px;text-align:right;font-family:'DM Mono',monospace">${pnlHtml}</td>
+      <td style="padding:7px 10px;text-align:right;font-family:'DM Mono',monospace">${pctHtml}</td>
+    </tr>`;
+  };
+
+  // Totals row for active filter
+  const sumQty=activeRows.reduce((s,r)=>s+(r.qty||0),0);
+  const sumCap=activeRows.reduce((s,r)=>s+(r.capital||0),0);
+  const sumFees=showClosed.reduce((s,r)=>s+(r.charges||0),0);
+  const closedCap=showClosed.reduce((s,r)=>s+(r.capital||0),0);
+  const weightedFeePct=closedCap>0&&sumFees>0?+((Math.abs(sumFees)/closedCap)*100).toFixed(2):null;
+  const sumNet=activeRows.reduce((s,r)=>s+(r.netPnl||0),0);
+  const sumNetPct=sumCap>0?+((sumNet/sumCap)*100).toFixed(2):null;
+  const totLbl=flt==='open'?`TOTAL OPEN (${showOpen.length})`:flt==='closed'?`TOTAL CLOSED (${showClosed.length})`:`TOTAL (${showOpen.length} Open · ${showClosed.length} Closed)`;
+  const totFeeHtml=showClosed.length&&sumFees>0
+    ?`<span style="color:var(--red);font-weight:700">${fmtNegINR(sumFees)}${weightedFeePct!=null?` <span style="color:var(--t3);font-weight:400">(${weightedFeePct.toFixed(2)}%)</span>`:''}</span>`
+    :'<span style="color:var(--t3)">—</span>';
+
+  const dividerRow=(flt==='all'&&showOpen.length&&showClosed.length)
+    ?`<tr style="background:rgba(15,23,42,0.75);border-top:1px solid rgba(51,65,85,0.85);border-bottom:1px solid rgba(51,65,85,0.65)"><td colspan="10" style="padding:5px 10px;font-size:10px;font-family:'DM Mono',monospace;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.08em">Closed Trades${sessionDate?' — '+escHtml(sessionDate):''} (${showClosed.length})</td></tr>`
+    :'';
+
+  const tfootHtml=activeRows.length?`<tfoot><tr style="background:rgba(9,13,20,0.92);border-top:1px solid var(--border);font-weight:700">
+    <td style="padding:8px 10px;text-align:left;color:var(--t2);font-family:'DM Mono',monospace;font-size:11px">${totLbl}</td>
+    <td style="padding:8px 10px;text-align:right;color:var(--t2);font-family:'DM Mono',monospace">${sumQty.toLocaleString('en-IN')}</td>
+    <td style="padding:8px 10px;text-align:right;color:var(--t3)">—</td>
+    <td style="padding:8px 10px;text-align:right;color:var(--t1);font-family:'DM Mono',monospace">${fmtINR(sumCap)}</td>
+    <td style="padding:8px 10px;text-align:right;color:var(--t3)">—</td>
+    <td style="padding:8px 10px;text-align:right;color:var(--t3)">—</td>
+    <td style="padding:8px 10px;text-align:right;color:var(--t3)">—</td>
+    <td style="padding:8px 10px;text-align:right;font-family:'DM Mono',monospace">${totFeeHtml}</td>
+    <td style="padding:8px 10px;text-align:right;color:${clr(sumNet)};font-family:'DM Mono',monospace">${fmtSignedINR(sumNet)}</td>
+    <td style="padding:8px 10px;text-align:right;color:${clr(sumNetPct)};font-family:'DM Mono',monospace">${sumNetPct!=null?fmtPct(sumNetPct):'—'}</td>
+  </tr></tfoot>`:'';
+
+  const tableHtml=activeRows.length?`<div class="scroll-x" style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">
+    <thead><tr style="background:#090d14;border-bottom:1px solid var(--border);font-family:'DM Mono',monospace;font-size:10.5px;color:var(--t3);text-transform:uppercase;letter-spacing:.05em">
+      <th style="padding:7px 10px;text-align:left">Symbol</th>
+      <th style="padding:7px 10px;text-align:right">Qty</th>
+      <th style="padding:7px 10px;text-align:right">Buy ₹</th>
+      <th style="padding:7px 10px;text-align:right">Cost ₹</th>
+      <th style="padding:7px 10px;text-align:right">LTP / Sell ₹</th>
+      <th style="padding:7px 10px;text-align:right">Diff ₹</th>
+      <th style="padding:7px 10px;text-align:right">GTT (+0.6%)</th>
+      <th style="padding:7px 10px;text-align:right">Fees</th>
+      <th style="padding:7px 10px;text-align:right">Net P&amp;L</th>
+      <th style="padding:7px 10px;text-align:right">P&amp;L %</th>
+    </tr></thead>
+    <tbody>${showOpen.map(renderRow).join('')}${dividerRow}${showClosed.map(renderRow).join('')}</tbody>
+    ${tfootHtml}
+  </table></div>`:panelNoMatchHtml(query,flt==='open'?'open position':flt==='closed'?'closed trade':'position or trade');
+
+  const openSummaryHtml=`<span>Open MTM: <strong style="color:${clr(totalOpenMtm)}">${fmtSignedINR(totalOpenMtm)}</strong> <span style="color:var(--t3);font-weight:400">(${fmtINR(totalOpenCap)} deployed)</span></span>`;
+  const bookedSummaryHtml=closedAll.length
+    ?`<span> · Booked: <strong style="color:${clr(totalBookedNet)}">${fmtSignedINR(totalBookedNet)}</strong> <span style="color:var(--t3);font-weight:400">net</span></span>`
+    :'';
+
   const html=`<div id="rank-open-positions-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden">
-    <div style="padding:12px 16px;border-bottom:1px solid var(--border)">
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px">
-        <span style="font-size:13px;font-weight:800;color:var(--t1);text-transform:uppercase;letter-spacing:.08em">Open Positions${panelFilterTag(rows,shown,query)}</span>
-        <span style="font-size:14px;font-weight:700;color:${pnlColor}">${rows.length} live position${rows.length===1?'':'s'} · ${fmtINR(totalCapital)} deployed · ${fmtSignedINR(totalPnl)}${luBanner}</span>
+    <div style="padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#090d14">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span style="font-size:12px;font-weight:800;color:var(--t1);text-transform:uppercase;letter-spacing:.08em">Positions &amp; Today's Trades</span>
+        <div style="display:inline-flex;align-items:center;gap:4px">
+          ${pillBtn('all',`All (${openAll.length+closedAll.length})`)}
+          ${pillBtn('open',`Open (${openAll.length})`)}
+          ${pillBtn('closed',`Closed (${closedAll.length})`)}
+        </div>
       </div>
-      <div style="font-size:14px;color:var(--t2);line-height:1.5">Live merge of Holdings, Positions, and today's net buys. Green positions ratchet upward via Kite GTT; carried losers &le; &minus;${eodThrAbs.toFixed(1)}% are governed by <b>B0_NoBudget_EOD_${eodThrLbl}pct</b> (15:18–15:26 IST · 2% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails). Broker-confirmed stops show their covered quantity. During the session, the helper checks positions every 10 seconds and refreshes on order updates, even with this page closed. ${escHtml(bracketLearningStatusText())}.</div>
+      <div style="font-size:12.5px;font-family:'DM Mono',monospace;color:var(--t2)">${openSummaryHtml}${bookedSummaryHtml}</div>
     </div>
-    ${shown.length?`<div class="scroll-x">${table.getHtml()}</div>`:panelNoMatchHtml(query,'open position')}
+    ${tableHtml}
   </div>`;
-  return {html,table:shown.length?table:null};
+  return {html,table:null};
 }
 
 
@@ -15516,9 +15469,8 @@ function renderRankingsPanels(){
   if(remEl) remEl.innerHTML='';
   const latestEl=document.getElementById('rankLatestSession');
   if(latestEl){
-    const latest=buildLatestSessionPanel(q);
-    latestEl.innerHTML=latest.html+`<div id="mlot-history-wrap">${mlotHistoryHtml()}</div>`;
-    latest.render();
+    latestEl.innerHTML='';
+    latestEl.style.display='none';
   }
   const posEl=document.getElementById('rankOpenPositions');
   if(posEl){

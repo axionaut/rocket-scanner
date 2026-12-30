@@ -1,10 +1,11 @@
-# Active Task: Deployed v2173 / Operational
+# Active Task: Deployed v2174 / Operational
 
-Rocket Scanner v2173 deployed at 2026-12-30 16:34 IST. System operational and in sync with origin/master.
+Rocket Scanner v2174 deployed at 2026-12-30 16:43 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2174:** Merge Open Positions & Latest Session into unified Positions & Today's Trades table with Fees % and zero stale EOD/Outlook clutter
 - **v2173:** Remove Score / Model Score / Combined Score columns (and EOD -3% WATCH tag) from Open Positions and Latest Session tables
 - **v2172:** Swarm Viz: hover-spotlight sector dots from bottom sector legend (matches comet ribbon)
 - **v2171:** Sort Swarm bottom sector legend by Avg Day % desc (matches Sector Gravity), populate Booked P&L header pill, remove IBKR card from Performance
