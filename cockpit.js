@@ -680,11 +680,11 @@
               </ul>
             </div>
             <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
-              <div class="text-xs font-mono font-bold text-cyan-200 uppercase tracking-wide">Live Rockets (Rising) &amp; Comets (Falling) · Harmonic Drift</div>
+              <div class="text-xs font-mono font-bold text-cyan-200 uppercase tracking-wide">Atomic Filters, Auto-Muted Traps &amp; Peak Alerts</div>
               <ul class="space-y-1 list-disc list-inside text-[12px]">
-                <li><strong class="text-obs-t1">🚀 Live Rockets Ribbon (Rising):</strong> Strictly <span class="font-mono">Tradeable + ≥₹50L/5m + non-UC + Vel ≥ +0.25%</span>. Prioritizes <span class="font-mono text-emerald-300">▲HOD</span> breakouts (<span class="font-mono">&gt;VWAP, CIR ≥ 70%</span>), then <span class="font-mono text-amber-300">↺DIP</span> heavy-flow rebounds (<span class="font-mono">&lt;VWAP, Day% &gt; 0.5%, Vel ≥ 0.35%</span>).</li>
-                <li><strong class="text-obs-t1">☄️ Comets (Falling) &amp; Harmonic Drift (09:20 → Now):</strong> Filter rising drifters via <span class="font-mono">↗ Drifting</span> (<span class="font-mono">≥ +0.45</span>) or falling comets via <span class="font-mono">↙ Bleeding</span> (<span class="font-mono">≤ −0.45</span>), with tooltip inflection badges (<span class="font-mono text-amber-300">⚠ Fading</span> / <span class="font-mono text-cyan-200">↺ Turning</span>).</li>
-                <li><strong class="text-obs-t1">Hover / Pin Trail:</strong> Hovering or pinning any stock renders its full-day <span class="font-mono">09:20 → now</span> 5m breadcrumb path cleanly without ambient clutter.</li>
+                <li><strong class="text-obs-t1">Atomic Filter Pills (Zero Presets):</strong> Compose your own view with <span class="font-mono text-emerald-300">Hide UC</span>, <span class="font-mono text-emerald-300">≥₹2Cr/5m</span>, <span class="font-mono text-emerald-300">&gt; VWAP</span>, <span class="font-mono text-emerald-300">CIR ≥ 80%</span>, and <span class="font-mono text-emerald-300">Top-Right</span> — plus <span class="font-mono text-cyan-200">Sector Peers</span> &amp; <span class="font-mono text-cyan-200">5D / PrevCIR</span> inside each dot pop-up card.</li>
+                <li><strong class="text-obs-t1">Auto-Muted Trap Dots:</strong> <span class="font-mono text-amber-300">⚠ FADE</span> (Gap ≥ +3% fading below VWAP/CIR ≤ 35%) and <span class="font-mono text-amber-300">⚠ THIN</span> (Vel ≥ +2% on &lt;₹1Cr/5m) automatically dim to 28% opacity with a clear badge on hover.</li>
+                <li><strong class="text-obs-t1">Held Winner 🔥 PEAK Alert:</strong> Pulses amber/red on held green winners whenever parabolic vel, &gt;+5% VWAP stretch, climax wick, or 95%→&lt;85% CIR snap triggers.</li>
               </ul>
             </div>
             <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
@@ -703,28 +703,20 @@
             <div>
               <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2">
                 <span>🛡️</span>
-                <span>2. Execution &amp; Protection (D-048 — Pure Manual Entry + GTT Trail Only)</span>
+                <span>2. Execution &amp; Protection (D-051 — 100% Manual Execution + Swarm Viz Only)</span>
               </h2>
-              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">All automated entry models, IOC auto-sells, and loss trims are permanently retired</p>
+              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">100% manual buying, selling, and GTTs — Rocket Scanner is strictly your live Swarm Viz &amp; visual alert cockpit</p>
             </div>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">GTT Trail Active</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-obs-bg text-obs-t2 border border-obs-border">Manual GTT</span>
           </div>
           <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5 text-[12px] text-obs-t2 leading-relaxed">
             <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
-              <div class="text-xs font-mono font-bold text-red-300 uppercase tracking-wide">Permanently Disabled (Zero Auto-Interference)</div>
-              <ul class="space-y-1 list-disc list-inside">
-                <li><strong class="text-obs-t1">Zero Auto-Buy:</strong> No automated entry orders or T-1 scoring models ever run.</li>
-                <li><strong class="text-obs-t1">Zero Auto-Sell IOC / Loss Trim:</strong> No helper market/IOC dumps, no EOD loss cuts, no loss-budget trims, no opportunity swaps, and no automatic top-ups.</li>
-                <li><strong class="text-obs-t1">Manual Orders Only:</strong> All buys and manual exits are placed directly by you via Zerodha Kite or the Chrome Extension (<span class="font-mono">v1.8.0</span>).</li>
-              </ul>
+              <div class="text-xs font-mono font-bold text-obs-t1 uppercase tracking-wide">Zero Automated Orders</div>
+              <p>No automated buys, no automated sells, no automated GTT placement or ratcheting, and no background scoring models ever touch your Kite account.</p>
             </div>
             <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
-              <div class="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wide">Sole Automated Job — Server-Side Kite Sell GTT</div>
-              <ul class="space-y-1 list-disc list-inside">
-                <li><strong class="text-obs-t1">Immediate Arming:</strong> As soon as any live holding reaches <span class="font-mono text-emerald-300">LTP ≥ +0.60%</span> above avg cost, a server-side Zerodha Kite Sell GTT is placed automatically.</li>
-                <li><strong class="text-obs-t1">Trailing Protection:</strong> Trails at <span class="font-mono text-cyan-200">−0.26%</span> trigger distance using Zerodha's default trailing step, strictly <strong class="text-obs-t1">upward-only</strong> (monotonic ratchet, never lowered).</li>
-                <li><strong class="text-obs-t1">Toggle Control:</strong> Controlled by the single <span class="font-mono text-emerald-300">GTT Trail: ON/OFF</span> button in the top-right header.</li>
-              </ul>
+              <div class="text-xs font-mono font-bold text-cyan-200 uppercase tracking-wide">Manual Control + Live Visual Alerts</div>
+              <p>All entries, exits, and Kite GTTs are placed 100% manually by you via Zerodha Kite or the Chrome Extension, assisted by live Swarm Viz traps (<span class="font-mono text-amber-300">⚠ FADE / ⚠ THIN</span>) and held-winner <span class="font-mono text-amber-200">🔥 PEAK</span> visual alerts.</p>
             </div>
           </div>
         </section>

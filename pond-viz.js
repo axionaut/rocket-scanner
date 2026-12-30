@@ -75,12 +75,10 @@
     swarmScope: 'tradeable', // 'tradeable' (default) | 'all'
     swarmFilters: {
       hideUc: true,          // default ON: excludes ucRoom > -900 && ucRoom <= 0.3 (when bandPct > 0)
-      min50L: false,         // flow5mCr >= 0.50
-      aboveVwap: false,      // vwapPct >= 0
+      min2Cr: false,         // flow5mCr >= 2.0 (Vera +47% W/T jump)
+      aboveVwap: false,      // vwapPct >= 0 (#1 best pill)
       cir80: false,          // cir >= 0.80
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
-      drifting: false,       // Whole-day harmonic drift >= +0.45
-      bleeding: false,       // Whole-day harmonic drift <= -0.45
     },
     sectorSort: 'dayPct',    // 'dayPct' (default) | 'flow5m' | 'hodCnt'
     trailCache: new Map(),   // sym -> { ts, loading, pts: [[dayPct, cir, hhmm], ...] } (30s TTL)
@@ -240,12 +238,45 @@
     return Number.isFinite(v) ? v : 0;
   }
 
+  function getTrapInfo(d) {
+    if (!d) return null;
+    const gap = Number.isFinite(d.gapPct) ? d.gapPct : 0;
+    const cir = Number.isFinite(d.cir) ? d.cir : 0.5;
+    const vp = Number.isFinite(d.vwapPct) ? d.vwapPct : 0;
+    if (gap >= 3.0 && cir <= 0.35 && vp < 0) {
+      return { type: 'FADE', label: `⚠ FADE (Gap ${pctStr(gap)})` };
+    }
+    const vel = Number.isFinite(d.velPct) ? d.velPct : 0;
+    const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
+    if (vel >= 2.0 && f5 < 1.0) {
+      return { type: 'THIN', label: '⚠ THIN (Low Flow)' };
+    }
+    return null;
+  }
+
+  function getHeldPeakInfo(d) {
+    if (!d || !d.held) return null;
+    const pf = Number.isFinite(d.peakFlags) ? (d.peakFlags | 0) : 0;
+    if (pf <= 0) return null;
+    const r = st.bySym.get(d.sym);
+    const avg = r ? (r.avgCost || parseAvgCost(r)) : null;
+    const isGreen = (Number.isFinite(d.dayPct) && d.dayPct > 0) || (avg > 0 && Number.isFinite(d.ltp) && d.ltp > avg);
+    if (!isGreen) return null;
+    const parts = [];
+    if (pf & 1) parts.push(`Vel ${pctStr(d.velPct)}`);
+    if (pf & 2) parts.push(`VWAP ${pctStr(d.vwapPct)}`);
+    if (pf & 4) parts.push('Climax Wick+2xVol');
+    if (pf & 8) parts.push('CIR 95%→<85%');
+    return parts.length ? { flags: pf, reason: parts.join(' · ') } : null;
+  }
+
   function passesSwarmFilters(d) {
     if (!d) return false;
     const flt = st.swarmFilters;
     if (flt.hideUc && isDotUcLocked(d)) return false;
-    const has50L = (Number.isFinite(d.flow5mCr) && d.flow5mCr >= 0.50) || d.cometHot === 1;
-    if (flt.min50L && !has50L) return false;
+    const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
+    const has50L = f5 >= 0.50 || d.cometHot === 1;
+    if (flt.min2Cr && !(f5 >= 2.0)) return false;
     if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
     if (flt.cir80 && !(Number.isFinite(d.cir) && d.cir >= 0.80)) return false;
     if (flt.topRight) {
@@ -254,8 +285,6 @@
         : (Number.isFinite(d.dayPct) ? d.dayPct : 0);
       if (!(xVal > 0 && has50L && Number.isFinite(d.cir) && d.cir >= 0.75)) return false;
     }
-    if (flt.drifting && !(activeHDrift(d) >= 0.45)) return false;
-    if (flt.bleeding && !(activeHDrift(d) <= -0.45)) return false;
     return true;
   }
 
@@ -356,12 +385,10 @@
       }
       if (!passesSwarmFilters(d)) {
         if (st.swarmFilters.hideUc && isDotUcLocked(d)) st.swarmFilters.hideUc = false;
-        st.swarmFilters.min50L = false;
+        st.swarmFilters.min2Cr = false;
         st.swarmFilters.aboveVwap = false;
         st.swarmFilters.cir80 = false;
         st.swarmFilters.topRight = false;
-        st.swarmFilters.drifting = false;
-        st.swarmFilters.bleeding = false;
       }
       if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held) {
         st.swarmScope = 'all';
@@ -398,12 +425,10 @@
           <button type="button" data-swarm-scp="all" onclick="window.RSPond.setSwarmScope('all')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">All</button>
           <span class="text-obs-t3 ml-1">Filter:</span>
           <button type="button" data-swarm-flt="hideUc" onclick="window.RSPond.toggleSwarmFilter('hideUc')" title="Exclude stocks pinned near Upper Circuit (ucRoom ≤ 0.3%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Hide UC</button>
-          <button type="button" data-swarm-flt="min50L" onclick="window.RSPond.toggleSwarmFilter('min50L')" title="Keep only liquid ≥₹50L/5m institutional flow" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">≥₹50L/5m</button>
+          <button type="button" data-swarm-flt="min2Cr" onclick="window.RSPond.toggleSwarmFilter('min2Cr')" title="Institutional ≥₹2Cr/5m flow (+47% W/T jump)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">≥₹2Cr/5m</button>
           <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
           <button type="button" data-swarm-flt="cir80" onclick="window.RSPond.toggleSwarmFilter('cir80')" title="Keep only strong Close-In-Range ≥ 80%" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">CIR ≥ 80%</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
-          <button type="button" data-swarm-flt="drifting" onclick="window.RSPond.toggleSwarmFilter('drifting')" title="Whole-day harmonic rocket drift (hDrift ≥ +0.45)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">↗ Drifting</button>
-          <button type="button" data-swarm-flt="bleeding" onclick="window.RSPond.toggleSwarmFilter('bleeding')" title="Whole-day harmonic bleed drift (hDrift ≤ -0.45)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">↙ Bleeding</button>
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
         </div>
         <div class="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
@@ -1271,7 +1296,7 @@
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
       const flt = st.swarmFilters;
-      const nonDefault = !flt.hideUc || flt.min50L || flt.aboveVwap || flt.cir80 || flt.topRight || flt.drifting || flt.bleeding || !!st.sectorFilter || !!st.swarmLegendFilter;
+      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.cir80 || flt.topRight || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
     renderSwarmLegend();
@@ -1682,12 +1707,10 @@
     }
     if (!passesSwarmFilters(d)) {
       if (st.swarmFilters.hideUc && isDotUcLocked(d)) st.swarmFilters.hideUc = false;
-      st.swarmFilters.min50L = false;
+      st.swarmFilters.min2Cr = false;
       st.swarmFilters.aboveVwap = false;
       st.swarmFilters.cir80 = false;
       st.swarmFilters.topRight = false;
-      st.swarmFilters.drifting = false;
-      st.swarmFilters.bleeding = false;
     }
     if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held) {
       st.swarmScope = 'all';
@@ -1713,7 +1736,7 @@
     st.swarmByIdx = new Array(j.syms.length);
     for (let i = 0; i < j.rows.length; i++) {
       const row = j.rows[i];
-      // Locked SSE init schema [0..17]: [idx, secIdx, ltp, dayPct, cir, turnCr, emaVel, tradeable, bandPct, ucRoom, vwapPct, flowImp, cometHot, flow5mCr, relVol, hDriftDayAbs, hDriftDayRel, hDrift30]
+      // Locked SSE init schema [0..22]: [idx, secIdx, ltp, dayPct, cir, turnCr, emaVel, tradeable, bandPct, ucRoom, vwapPct, flowImp, cometHot, flow5mCr, relVol, hDriftDayAbs, hDriftDayRel, hDrift30, gapPct, sectorPeers, ret5d, prevCIR, peakFlags]
       const idx = row[0], secIdx = row[1], ltp = row[2], dayPct = row[3], cir = row[4], turnCr = row[5], vel = row[6], trd = row[7] ? 1 : 0;
       const bandPct = Number.isFinite(row[8]) ? row[8] : 0;
       const ucRoom = Number.isFinite(row[9]) ? row[9] : -999;
@@ -1725,6 +1748,11 @@
       const hDriftDayAbs = Number.isFinite(row[15]) ? row[15] : 0;
       const hDriftDayRel = Number.isFinite(row[16]) ? row[16] : 0;
       const hDrift30 = Number.isFinite(row[17]) ? row[17] : 0;
+      const gapPct = Number.isFinite(row[18]) ? row[18] : 0;
+      const sectorPeers = Number.isFinite(row[19]) ? row[19] : 0;
+      const ret5d = Number.isFinite(row[20]) ? row[20] : -999;
+      const prevCIR = Number.isFinite(row[21]) ? row[21] : -1;
+      const peakFlags = Number.isFinite(row[22]) ? row[22] : 0;
       const sym = j.syms[idx];
       if (!sym) continue;
       let d = st.swarmBySym.get(sym);
@@ -1736,6 +1764,7 @@
           idx, sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel, burstPct: 0, tradeable: !!trd,
           bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
           hDriftDayAbs, hDriftDayRel, hDrift30,
+          gapPct, sectorPeers, ret5d, prevCIR, peakFlags,
           relDayPct: dayPct, relVwapPct: vwapPct,
           r: rad, held: heldSet.has(sym),
           x: w * 0.5 + Math.cos(ha) * 140,
@@ -1756,6 +1785,7 @@
         d.bandPct = bandPct; d.ucRoom = ucRoom; d.vwapPct = vwapPct; d.flowImpY = flowImpY;
         d.cometHot = cometHot; d.flow5mCr = flow5mCr; d.relVol = relVol;
         d.hDriftDayAbs = hDriftDayAbs; d.hDriftDayRel = hDriftDayRel; d.hDrift30 = hDrift30;
+        d.gapPct = gapPct; d.sectorPeers = sectorPeers; d.ret5d = ret5d; d.prevCIR = prevCIR; d.peakFlags = peakFlags;
       }
       st.swarmByIdx[idx] = d;
       nextDots.push(d);
@@ -1811,6 +1841,16 @@
         if (Number.isFinite(row[12])) d.hDriftDayAbs = row[12];
         if (Number.isFinite(row[13])) d.hDriftDayRel = row[13];
         if (Number.isFinite(row[14])) d.hDrift30 = row[14];
+        if (row.length >= 20) {
+          if (Number.isFinite(row[15])) d.gapPct = row[15];
+          if (Number.isFinite(row[16])) d.sectorPeers = row[16];
+          if (Number.isFinite(row[17])) d.ret5d = row[17];
+          if (Number.isFinite(row[18])) d.prevCIR = row[18];
+          if (Number.isFinite(row[19])) d.peakFlags = row[19];
+        } else if (row.length >= 17) {
+          if (Number.isFinite(row[15])) d.sectorPeers = row[15];
+          if (Number.isFinite(row[16])) d.peakFlags = row[16];
+        }
         d.r = flowRadiusFor(d.flow5mCr);
         if (st.relTape.ready) {
           d.relDayPct = (Number.isFinite(d.dayPct) ? d.dayPct : 0) - (st.relTape.medianDayPct || 0);
@@ -1903,6 +1943,11 @@
         const hDriftDayAbs = Number.isFinite(row[15]) ? row[15] : 0;
         const hDriftDayRel = Number.isFinite(row[16]) ? row[16] : 0;
         const hDrift30 = Number.isFinite(row[17]) ? row[17] : 0;
+        const gapPct = Number.isFinite(row[18]) ? row[18] : 0;
+        const sectorPeers = Number.isFinite(row[19]) ? row[19] : 0;
+        const ret5d = Number.isFinite(row[20]) ? row[20] : -999;
+        const prevCIR = Number.isFinite(row[21]) ? row[21] : -1;
+        const peakFlags = Number.isFinite(row[22]) ? row[22] : 0;
         let d = st.swarmBySym.get(sym);
         const rad = flowRadiusFor(flow5mCr);
         if (!d) {
@@ -1912,6 +1957,7 @@
             sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel5, burstPct: 0, tradeable: !!trd,
             bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
             hDriftDayAbs, hDriftDayRel, hDrift30,
+            gapPct, sectorPeers, ret5d, prevCIR, peakFlags,
             relDayPct: dayPct, relVwapPct: vwapPct,
             r: rad, held: heldSet.has(sym),
             x: w * 0.5 + Math.cos(ha) * 140,
@@ -1951,6 +1997,11 @@
           d.hDriftDayAbs = hDriftDayAbs;
           d.hDriftDayRel = hDriftDayRel;
           d.hDrift30 = hDrift30;
+          d.gapPct = gapPct;
+          d.sectorPeers = sectorPeers;
+          d.ret5d = ret5d;
+          d.prevCIR = prevCIR;
+          d.peakFlags = peakFlags;
           d.r = rad;
           d.held = heldSet.has(sym);
         }
@@ -2297,15 +2348,30 @@
          <div class="text-obs-t3">Day Drift</div><div class="text-right font-semibold">${driftLbl}${inflectHtml}</div>`
       : `<div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${pctStr(d.vwapPct)} (${vwapSide})</div>
          <div class="text-obs-t3">Day Drift</div><div class="text-right font-semibold">${driftLbl}${inflectHtml}</div>`;
+    const trapInfo = getTrapInfo(d);
+    const peakInfo = getHeldPeakInfo(d);
+    const peersCnt = Number.isFinite(d.sectorPeers) ? Math.max(0, Math.round(d.sectorPeers)) : 0;
+    const peersHtml = peersCnt >= 2
+      ? `<span class="text-emerald-300 font-semibold">${peersCnt}▲ surging</span>`
+      : `<span class="text-obs-t3">${peersCnt === 1 ? '1 Solo' : '0 Solo'}</span>`;
+    const hasRet5d = Number.isFinite(d.ret5d) && d.ret5d > -900;
+    const hasPrevCir = Number.isFinite(d.prevCIR) && d.prevCIR >= 0;
+    const ctxParts = [];
+    if (hasRet5d) ctxParts.push(`<span class="${d.ret5d >= 0 ? 'text-emerald-300' : 'text-red-300'}">${pctStr(d.ret5d)}</span>`);
+    if (hasPrevCir) ctxParts.push(`<span class="text-obs-t1">${Math.round(d.prevCIR)}%</span>`);
+    const ctx5dRowHtml = ctxParts.length
+      ? `<div class="text-obs-t3">5D / PrevCIR</div><div class="text-right font-semibold">${ctxParts.join(' <span class="text-obs-t3">·</span> ')}</div>`
+      : '';
     tip.innerHTML = `
       <div class="flex items-start justify-between gap-2 mb-1">
         <div>
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-sm font-bold text-obs-t1">${esc(d.sym)}</span>
             ${d.held ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50">HELD</span>' : ''}
             ${st.cometAtBySym.has(d.sym) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">🚀 ROCKET</span>' : ''}
-            ${(d.dayPct >= 2.0 && d.cir < 0.45) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/40">FADING SPIKE</span>' : ''}
+            ${trapInfo ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50">${esc(trapInfo.label)}</span>` : ''}
           </div>
+          ${peakInfo ? `<div class="mt-0.5"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-red-500/25 text-amber-200 border border-red-400/60">🔥 PEAK: ${esc(peakInfo.reason)}</span></div>` : ''}
           <button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(sec)}',null)" title="Filter ${esc(sec)} in Universe Swarm" class="text-[10px] text-obs-t3 hover:text-cyan-300 hover:underline truncate max-w-[175px] block text-left cursor-pointer">${esc(sec)} ↗</button>
         </div>
         <div class="flex items-center gap-1">
@@ -2325,6 +2391,8 @@
         <div class="text-obs-t3">Velocity (5m)</div><div class="text-right font-semibold ${velCls}">${pctStr(d.velPct)}</div>
         <div class="text-obs-t3">Flow (5m)</div><div class="text-right font-semibold text-cyan-200">${flow5mStr}</div>
         <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
+        <div class="text-obs-t3">Sector Peers</div><div class="text-right">${peersHtml}</div>
+        ${ctx5dRowHtml}
         <div class="text-obs-t3">Turnover</div><div class="text-right text-obs-t1">₹${d.turnCr.toFixed(2)} Cr</div>
       </div>
       ${renderIocBlock(d.sym, d.held, isPinned)}
@@ -2506,6 +2574,9 @@
       const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
 
       // 1-Channel = 1-Variable (Nolan): Opacity + Radius strictly encode Live 5m ₹Flow!
+      // Auto-Mute Trap Dots (⚠ FADE / ⚠ THIN) to 0.28 opacity unless hovered/held/spotlit
+      const trap = getTrapInfo(d);
+      const heldPeak = getHeldPeakInfo(d);
       let alpha;
       if (dimmed) {
         alpha = 0.10;
@@ -2513,6 +2584,7 @@
         alpha = 1.0;
       } else {
         alpha = flowAlphaFor(f5);
+        if (trap) alpha = Math.min(alpha, 0.28);
       }
 
       // Expanding cyan sonar ring for live Breakaway Comets (< 120s)
@@ -2609,7 +2681,7 @@
 
       if (dimmed) return;
 
-      // Outer Gold Ring = Held Positions ONLY (plus crisp white/cyan ring for Spotlight or Hover)
+      // Outer Gold Ring = Held Positions ONLY (+ Pulsing Amber/Red 🔥 PEAK alert on held green winners!)
       if (isSpotlit) {
         ctx.beginPath();
         ctx.arc(sx, sy, drawR + 1.8, 0, Math.PI * 2);
@@ -2617,11 +2689,25 @@
         ctx.lineWidth = spot.type === 'sym' ? 2.4 : 1.8;
         ctx.stroke();
       } else if (d.held) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, drawR + 2.4, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(251,191,36,0.96)';
-        ctx.lineWidth = 2.0;
-        ctx.stroke();
+        if (heldPeak) {
+          const ph = ((ts * 0.0018) % 1);
+          ctx.beginPath();
+          ctx.arc(sx, sy, drawR + 4 + ph * 16, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239,68,68,${(1 - ph) * 0.92})`;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(sx, sy, drawR + 2.6, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(251,146,60,0.98)';
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(sx, sy, drawR + 2.4, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(251,191,36,0.96)';
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
       } else if (isHot) {
         ctx.beginPath();
         ctx.arc(sx, sy, drawR + 1.6, 0, Math.PI * 2);
@@ -2630,12 +2716,13 @@
         ctx.stroke();
       }
 
-      // Labels (normal mode: Held, Hover, Search, deep zoom)
+      // Labels (normal mode: Held + 🔥 PEAK, Hover, Search, deep zoom)
       if (!spot && !isFlashing && (isHot || q || d.held || (cam.z >= 3.0 && sr >= 5.0))) {
         ctx.font = (isHot || d.held) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : 'rgba(226,232,240,0.85)');
-        ctx.fillText(d.sym, sx, sy - drawR - (d.held ? 7 : 4));
+        ctx.fillStyle = heldPeak ? '#fb923c' : (isHot ? '#ffffff' : (d.held ? '#fde68a' : 'rgba(226,232,240,0.85)'));
+        const lblTxt = heldPeak ? `${d.sym} 🔥 PEAK` : d.sym;
+        ctx.fillText(lblTxt, sx, sy - drawR - (d.held ? 7 : 4));
       }
     };
 
@@ -2982,7 +3069,7 @@
   }
 
   function resetSwarmFilters() {
-    st.swarmFilters = { hideUc: true, min50L: false, aboveVwap: false, cir80: false, topRight: false, drifting: false, bleeding: false };
+    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, cir80: false, topRight: false };
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
     updateSectorFilterPill();

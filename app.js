@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 19:18 IST'; // release build date (IST)
-const APP_VERSION=2175;
+const BUILD_TS='2026-12-30 22:19 IST'; // release build date (IST)
+const APP_VERSION=2176;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -10429,10 +10429,7 @@ function buildOpenPositionsPanel(query=''){
       const pctStr=r.buyPrice>0?` (${(g.trigger/r.buyPrice*100-100)>=0?'+':''}${(g.trigger/r.buyPrice*100-100).toFixed(2)}%)`:'';
       return `<span style="color:${isGreen?'var(--green)':'var(--red)'};font-weight:700" title="${escHtml(`Active Kite Sell GTT: ${g.qty} sh @ ₹${g.trigger}${pctStr}`)}">GTT ₹${Number(g.trigger).toLocaleString('en-IN',INR_2)}</span>`;
     }
-    if(r.armPx!=null){
-      return `<span style="color:var(--t3)" title="Auto-arms Kite Sell GTT at +0.60% above avg cost (trails −0.26%)">Arm ₹${Number(r.armPx).toLocaleString('en-IN',INR_2)}</span>`;
-    }
-    return '<span style="color:var(--t3)">—</span>';
+    return '<span style="color:var(--t3)" title="Manual GTT (D-051)">—</span>';
   };
 
   const renderFeeCell=r=>{
@@ -10504,7 +10501,7 @@ function buildOpenPositionsPanel(query=''){
       <th style="padding:7px 10px;text-align:right">Cost ₹</th>
       <th style="padding:7px 10px;text-align:right">LTP / Sell ₹</th>
       <th style="padding:7px 10px;text-align:right">Diff ₹</th>
-      <th style="padding:7px 10px;text-align:right">GTT (+0.6%)</th>
+      <th style="padding:7px 10px;text-align:right">GTT</th>
       <th style="padding:7px 10px;text-align:right">Fees</th>
       <th style="padding:7px 10px;text-align:right">Net P&amp;L</th>
       <th style="padding:7px 10px;text-align:right">P&amp;L %</th>

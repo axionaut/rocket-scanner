@@ -264,14 +264,21 @@
 
         <button
           id="btnAutoSell"
+          style="display:none"
           onclick="toggleAutoSell()"
-          title="Server-side Kite Sell GTT only: arms at +0.60%, trails -0.26% w/ Zerodha default step · Zero Auto-Sell IOC / Zero Loss Trim"
-          class="px-2.5 py-1 rounded-lg border text-[11px] font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+          title="Disabled under D-051 (100% manual execution)"
+          class="px-2.5 py-1 rounded-lg border text-[11px] font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-obs-raised border-obs-borderHi text-obs-t2"
         >
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+          <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
           <span>GTT Trail:</span>
-          <span id="lblAutoSell">ON</span>
+          <span id="lblAutoSell">OFF</span>
         </button>
+
+        <span
+          id="lblManualGttBadge"
+          class="px-2 py-1 rounded-lg border text-[10.5px] font-mono font-semibold flex items-center gap-1 bg-obs-card border-obs-border text-obs-t2"
+          title="D-051: 100% manual buying, selling, and GTTs · Swarm Viz & live visual alerts only"
+        >Manual GTT</span>
       </div>
     </div>
   </header>

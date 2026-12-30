@@ -1,10 +1,11 @@
-# Active Task: Deployed v2175 / Operational
+# Active Task: Deployed v2176 / Operational
 
-Rocket Scanner v2175 deployed at 2026-12-30 19:18 IST. System operational and in sync with origin/master.
+Rocket Scanner v2176 deployed at 2026-12-30 22:19 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2176:** D-051 100% manual trading & manual GTTs + Swarm Viz upgrades (atomic pills, FADE/THIN trap dimming, held PEAK alert, Peers & 5D/PrevCIR hover card)
 - **v2175:** Naming convention: Rockets (🚀) for rising stocks, Comets (☄️) reserved for falling stocks
 - **v2174:** Merge Open Positions & Latest Session into unified Positions & Today's Trades table with Fees % and zero stale EOD/Outlook clutter
 - **v2173:** Remove Score / Model Score / Combined Score columns (and EOD -3% WATCH tag) from Open Positions and Latest Session tables
