@@ -26,7 +26,7 @@
     iocStatus: new Map(),   // sym -> { state: 'idle'|'placing'|'ok'|'err', msg }
     sellIocCache: new Map(),
     sellIocStatus: new Map(),
-    miniChartCache: new Map(), // sym -> { ts, loading, bars, err } (15s TTL for 1m intraday mini-chart)
+    miniChartCache: new Map(), // sym -> { ts, loading, bars, err } (15s TTL for 5m intraday mini-chart)
     miniChartTimer: null,      // 100ms hover debounce timer
     activeTab: 'grid',
     search: '',
@@ -2299,6 +2299,52 @@
     if (tip) tip.classList.add('hidden');
   }
 
+  function fmtFlowRs(rs) {
+    if (!fin(rs) || rs <= 0) return '—';
+    if (rs >= 1e7) return '₹' + (rs / 1e7).toFixed(2) + ' Cr';
+    if (rs >= 1e5) return '₹' + (rs / 1e5).toFixed(1) + 'L';
+    return '₹' + Math.round(rs / 1000) + 'K';
+  }
+
+  function normalizeBarsTo5m(rawBars, serverTf) {
+    const clean = (Array.isArray(rawBars) ? rawBars : []).map(b => [
+      String(b[0] || ''),
+      Number(b[1]), Number(b[2]), Number(b[3]), Number(b[4]),
+      Math.max(0, Number(b[5]) || 0),
+      b.length > 6 && Number.isFinite(Number(b[6])) && Number(b[6]) > 0 ? Number(b[6]) : null
+    ]).filter(b => Number.isFinite(b[1]) && Number.isFinite(b[2]) && Number.isFinite(b[3]) && Number.isFinite(b[4]) && b[2] >= b[3] && b[4] > 0);
+    if (!clean.length) return [];
+    // If server already returned 5m bars (tf=5m or >=5m spacing), return directly
+    let isAlready5m = serverTf === '5m';
+    if (!isAlready5m && clean.length >= 2) {
+      const m0 = Number((clean[0][0].split(' ')[1] || '').split(':')[1]);
+      const m1 = Number((clean[1][0].split(' ')[1] || '').split(':')[1]);
+      if (Number.isFinite(m0) && Number.isFinite(m1) && ((m1 - m0 + 60) % 60) >= 5) isAlready5m = true;
+    }
+    if (isAlready5m) return clean;
+    // Client-side fallback: aggregate finer bars into true 5-minute buckets
+    const buckets = new Map();
+    for (let i = 0; i < clean.length; i++) {
+      const [ts, o, h, l, c, v, vw] = clean[i];
+      const parts = ts.split(' ');
+      const hm = (parts[1] || '').split(':');
+      const hh = hm[0] || '09', mm = Number(hm[1] || 0);
+      const bMin = String(Math.floor((Number.isFinite(mm) ? mm : 0) / 5) * 5).padStart(2, '0');
+      const key = `${parts[0] || ''} ${hh}:${bMin}`;
+      const prev = buckets.get(key);
+      if (!prev) {
+        buckets.set(key, [key, o, h, l, c, v, vw]);
+      } else {
+        if (h > prev[2]) prev[2] = h;
+        if (l < prev[3]) prev[3] = l;
+        prev[4] = c;
+        prev[5] += v;
+        if (vw != null) prev[6] = vw;
+      }
+    }
+    return [...buckets.values()];
+  }
+
   function ensureMiniChart(sym, immediate) {
     if (!sym) return;
     const cached = st.miniChartCache.get(sym);
@@ -2308,10 +2354,11 @@
       const cur = st.miniChartCache.get(sym);
       if (cur && (cur.loading || (Date.now() - cur.ts) < 15000)) return;
       st.miniChartCache.set(sym, { ts: Date.now(), loading: true, bars: cur ? cur.bars : null, err: false });
-      fetch(HELPER + '/api/kite/minute?syms=' + encodeURIComponent(sym), { cache: 'no-store' })
+      fetch(HELPER + '/api/kite/minute?syms=' + encodeURIComponent(sym) + '&tf=5m', { cache: 'no-store' })
         .then(r => r.json())
         .then(j => {
-          const bars = (j && j.ok && j.data && Array.isArray(j.data[sym])) ? j.data[sym] : [];
+          const raw = (j && j.ok && j.data && Array.isArray(j.data[sym])) ? j.data[sym] : [];
+          const bars = normalizeBarsTo5m(raw, j && j.tf);
           st.miniChartCache.set(sym, { ts: Date.now(), loading: false, bars, err: false });
           if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
         })
@@ -2326,22 +2373,29 @@
   }
 
   function renderMiniChartHtml(d, isPinned) {
-    if (!d || !d.sym) return '';
+    if (!d || !d.sym) return { html: '', flow5mRs: null };
     ensureMiniChart(d.sym, isPinned);
     const cached = st.miniChartCache.get(d.sym);
     if (!cached || (cached.loading && !cached.bars)) {
-      return `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-3 text-center text-[10px] font-mono text-obs-t3">Loading 1m chart…</div>`;
+      return {
+        html: `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-3 text-center text-[10px] font-mono text-obs-t3">Loading 5m chart…</div>`,
+        flow5mRs: null,
+      };
     }
     const rawBars = Array.isArray(cached.bars) ? cached.bars : [];
     if (!rawBars.length) {
-      return `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-2.5 text-center text-[10px] font-mono text-obs-t3">No 1m bars yet for ${esc(d.sym)}</div>`;
+      return {
+        html: `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-2.5 text-center text-[10px] font-mono text-obs-t3">No 5m bars yet for ${esc(d.sym)}</div>`,
+        flow5mRs: null,
+      };
     }
-    const slice = rawBars.slice(-60).map(b => [
-      String(b[0] || ''),
-      Number(b[1]), Number(b[2]), Number(b[3]), Number(b[4]), Math.max(0, Number(b[5]) || 0)
-    ]).filter(b => Number.isFinite(b[1]) && Number.isFinite(b[2]) && Number.isFinite(b[3]) && Number.isFinite(b[4]) && b[2] >= b[3] && b[4] > 0);
+    // Full NSE session = 75 five-minute bars (09:15–15:30)
+    const slice = rawBars.slice(-78).map(b => [b[0], b[1], b[2], b[3], b[4], b[5], b[6]]);
     if (!slice.length) {
-      return `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-2.5 text-center text-[10px] font-mono text-obs-t3">Awaiting 1m bars…</div>`;
+      return {
+        html: `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-2.5 text-center text-[10px] font-mono text-obs-t3">Awaiting 5m bars…</div>`,
+        flow5mRs: null,
+      };
     }
     // Anchor rightmost bar to live LTP so chart right-edge matches tick truth
     if (fin(d.ltp) && d.ltp > 0) {
@@ -2358,7 +2412,7 @@
     let cumPV = 0, cumV = 0;
     const vwapSeries = new Array(n);
     for (let i = 0; i < n; i++) {
-      const [, o, h, l, c, v] = slice[i];
+      const [, o, h, l, c, v, srvVwap] = slice[i];
       if (h > barHigh) barHigh = h;
       if (l < barLow) barLow = l;
       if (v > maxVol) maxVol = v;
@@ -2366,8 +2420,13 @@
       const wv = v > 0 ? v : 1;
       cumPV += tp * wv;
       cumV += wv;
-      vwapSeries[i] = cumPV / cumV;
+      vwapSeries[i] = (fin(srvVwap) && srvVwap > 0) ? srvVwap : (cumPV / cumV);
     }
+
+    // Latest active 5m bar traded value (fallback to prior completed 5m bar if current bar has 0 vol at minute open)
+    const lastB = slice[n - 1];
+    const prevB = n >= 2 ? slice[n - 2] : null;
+    const flow5mRs = (lastB[5] > 0) ? (lastB[4] * lastB[5]) : ((prevB && prevB[5] > 0) ? (prevB[4] * prevB[5]) : null);
 
     const prevClose = (fin(d.ltp) && fin(d.dayPct) && Math.abs(1 + d.dayPct / 100) > 0.01)
       ? d.ltp / (1 + d.dayPct / 100)
@@ -2408,12 +2467,12 @@
       const cx = xAt(i);
       const up = c >= o;
       const clr = up ? '#34d399' : '#f87171';
-      // Volume bar
+      // 5m volume bar
       if (maxVol > 0 && v > 0) {
         const vh = Math.max(1, (v / maxVol) * (volBot - volTop));
         volSvg += `<rect x="${(cx - bodyW * 0.5).toFixed(1)}" y="${(volBot - vh).toFixed(1)}" width="${bodyW.toFixed(1)}" height="${vh.toFixed(1)}" fill="${up ? 'rgba(52,211,153,0.34)' : 'rgba(248,113,113,0.34)'}" />`;
       }
-      // Candlestick wick + body
+      // 5m candlestick wick + body
       const yh = yAt(h), yl = yAt(l), yo = yAt(o), yc = yAt(c);
       const bt = Math.min(yo, yc), bh = Math.max(1.2, Math.abs(yc - yo));
       candlesSvg += `<line x1="${cx.toFixed(1)}" y1="${yh.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${clr}" stroke-width="1" stroke-opacity="0.85" />`;
@@ -2427,26 +2486,29 @@
     const t1 = (slice[n - 1][0].split(' ')[1] || '').slice(0, 5);
     const fmtP = p => p >= 1000 ? p.toFixed(0) : p.toFixed(1);
 
-    return `
-      <div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 p-1.5">
-        <div class="flex items-center justify-between text-[9px] font-mono text-obs-t3 mb-1 leading-none">
-          <span>1m (${n}b${t0 && t1 ? ` · ${t0}–${t1}` : ''})</span>
-          <span class="text-obs-t2">O ${fmtP(barOpen)} · H <span class="text-emerald-300">${fmtP(barHigh)}</span> · L <span class="text-red-300">${fmtP(barLow)}</span></span>
+    return {
+      flow5mRs,
+      html: `
+        <div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 p-1.5">
+          <div class="flex items-center justify-between text-[9px] font-mono text-obs-t3 mb-1 leading-none">
+            <span>5m (${n}b${t0 && t1 ? ` · ${t0}–${t1}` : ''})</span>
+            <span class="text-obs-t2">O ${fmtP(barOpen)} · H <span class="text-emerald-300">${fmtP(barHigh)}</span> · L <span class="text-red-300">${fmtP(barLow)}</span></span>
+          </div>
+          <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="block w-full h-[84px] overflow-visible">
+            ${prevCloseLine}
+            <line x1="${padL}" y1="${volTop - 1}" x2="${W - padR}" y2="${volTop - 1}" stroke="#1e293b" stroke-width="0.8" />
+            ${volSvg}
+            ${candlesSvg}
+            <polyline points="${vwapPts.join(' ')}" fill="none" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3,2" stroke-opacity="0.92" />
+            <circle cx="${lastCx}" cy="${lastCy}" r="2.2" fill="#ffffff" />
+          </svg>
+          <div class="flex items-center justify-between text-[8.5px] font-mono text-obs-t3 mt-0.5 leading-none">
+            <span><span class="text-amber-300">---</span> VWAP</span>
+            <span>${showPrevClose ? '<span class="text-slate-400">···</span> Prev Close' : (prevClose != null ? `Prev ₹${fmtP(prevClose)}` : '')}</span>
+          </div>
         </div>
-        <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="block w-full h-[84px] overflow-visible">
-          ${prevCloseLine}
-          <line x1="${padL}" y1="${volTop - 1}" x2="${W - padR}" y2="${volTop - 1}" stroke="#1e293b" stroke-width="0.8" />
-          ${volSvg}
-          ${candlesSvg}
-          <polyline points="${vwapPts.join(' ')}" fill="none" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3,2" stroke-opacity="0.92" />
-          <circle cx="${lastCx}" cy="${lastCy}" r="2.2" fill="#ffffff" />
-        </svg>
-        <div class="flex items-center justify-between text-[8.5px] font-mono text-obs-t3 mt-0.5 leading-none">
-          <span><span class="text-amber-300">---</span> VWAP</span>
-          <span>${showPrevClose ? '<span class="text-slate-400">···</span> Prev Close' : (prevClose != null ? `Prev ₹${fmtP(prevClose)}` : '')}</span>
-        </div>
-      </div>
-    `;
+      `,
+    };
   }
 
   function renderSwarmTooltip(sym) {
@@ -2459,6 +2521,8 @@
     const dayCls = d.dayPct >= 0 ? 'text-emerald-400' : 'text-red-400';
     const velCls = d.velPct >= 0.3 ? 'text-cyan-300' : d.velPct <= -0.3 ? 'text-red-300' : 'text-obs-t2';
     const isPinned = st.swarmPinSym === d.sym;
+    const chartRes = renderMiniChartHtml(d, isPinned);
+    const flow5mStr = fmtFlowRs(chartRes.flow5mRs);
     tip.innerHTML = `
       <div class="flex items-start justify-between gap-2 mb-1">
         <div>
@@ -2480,18 +2544,19 @@
         ${st.bySym.has(d.sym) ? `<button type="button" onclick="window.RSPond.focusStock('${symSafe}','pond')" class="px-1.5 py-0.5 rounded border border-emerald-400/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[9.5px] text-emerald-200 cursor-pointer" title="Locate in Pond & Net">🕸️ Net</button>` : ''}
         ${d.held ? `<button type="button" onclick="window.RSPond.setSubView('runway')" class="px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-[9.5px] text-amber-200 cursor-pointer" title="Open in Holdings Runway">🛫 Runway</button>` : ''}
       </div>` : ''}
-      ${renderMiniChartHtml(d, isPinned)}
+      ${chartRes.html}
       <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <div class="text-obs-t3">LTP</div><div class="text-right font-semibold text-obs-t1">₹${d.ltp.toFixed(2)}</div>
         <div class="text-obs-t3">Day %</div><div class="text-right font-semibold ${dayCls}">${pctStr(d.dayPct)}</div>
         <div class="text-obs-t3">Velocity (5m)</div><div class="text-right font-semibold ${velCls}">${pctStr(d.velPct)}</div>
+        <div class="text-obs-t3">Flow (5m)</div><div class="text-right font-semibold text-cyan-200">${flow5mStr}</div>
         <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
         <div class="text-obs-t3">Turnover</div><div class="text-right text-obs-t1">₹${d.turnCr.toFixed(2)} Cr</div>
       </div>
       ${renderIocBlock(d.sym, d.held, isPinned)}
     `;
     tip.classList.remove('hidden');
-    const pad = 12, tw = 288, th = isPinned ? 380 : 284;
+    const pad = 12, tw = 288, th = isPinned ? 398 : 302;
     const sx = fin(d.sx) ? d.sx : d.x;
     const sy = fin(d.sy) ? d.sy : d.y;
     const sr = fin(d.sr) ? d.sr : d.r;
