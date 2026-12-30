@@ -136,28 +136,27 @@
 
   <!-- ==================== 100% FLUID TOP HEADER BAR ==================== -->
   <header class="sticky top-0 z-40 w-full border-b border-obs-border bg-[#07090e]/95 backdrop-blur-md">
-    <div class="w-full px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="w-full px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
       <!-- Left: Branding + 3 Main Tabs ONLY -->
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="flex items-center gap-2.5">
-          <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500/25 via-red-500/20 to-amber-500/15 border border-orange-500/40 flex items-center justify-center text-sm shadow-inner">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-orange-500/25 via-red-500/20 to-amber-500/15 border border-orange-500/40 flex items-center justify-center text-xs shadow-inner">
             🚀
           </div>
-          <div class="flex items-center gap-2">
-            <span class="font-extrabold tracking-tight text-sm sm:text-[15px] text-obs-t1">Rocket Scanner</span>
-            <span id="ckVer" class="font-mono text-[11px] font-medium px-2 py-0.5 rounded-md bg-orange-500/15 text-orange-300 border border-orange-500/35"></span>
-            <span class="hidden md:inline font-mono text-[10px] text-obs-t3 tracking-wide uppercase">Trading Engine</span>
+          <div class="flex items-center gap-1.5">
+            <span class="font-extrabold tracking-tight text-sm text-obs-t1">Rocket Scanner</span>
+            <span id="ckVer" class="font-mono text-[10.5px] font-medium px-1.5 py-0.5 rounded-md bg-orange-500/15 text-orange-300 border border-orange-500/35"></span>
           </div>
         </div>
 
-        <div class="hidden sm:block h-5 w-px bg-obs-border"></div>
+        <div class="hidden sm:block h-4 w-px bg-obs-border"></div>
 
         <!-- Tabs: Swarm | Methodology | Performance -->
-        <nav class="flex items-center bg-obs-card p-1 rounded-xl border border-obs-border" aria-label="Primary Tabs">
+        <nav class="flex items-center bg-obs-card p-0.5 rounded-lg border border-obs-border" aria-label="Primary Tabs">
           <button
             id="tabBtnGrid"
             onclick="switchTab('grid')"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer bg-obs-raised text-obs-t1 border border-obs-borderHi shadow-sm"
+            class="px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer bg-obs-raised text-obs-t1 border border-obs-borderHi shadow-sm"
           >
             <span>✨</span>
             <span>Swarm</span>
@@ -167,7 +166,7 @@
             id="tabBtnArena"
             style="display:none"
             onclick="switchTab('arena')"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
+            class="px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
           >
             <span>🏟️</span>
             <span>Arena</span>
@@ -176,7 +175,7 @@
           <button
             id="tabBtnMeth"
             onclick="switchTab('meth')"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
+            class="px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
           >
             <span>🔬</span>
             <span>Methodology</span>
@@ -185,7 +184,7 @@
           <button
             id="tabBtnPerf"
             onclick="switchTab('perf')"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
+            class="px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
           >
             <span>📈</span>
             <span>Performance</span>
@@ -194,26 +193,39 @@
             id="tabBtnTop10"
             style="display:none"
             onclick="switchTab('top10')"
-            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
+            class="px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
           >
             <span>🎯</span>
             <span>Top-10</span>
             <span id="navTop10Count" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/35">10</span>
           </button>
         </nav>
+
+        <!-- Inline Search (replaces separate 48px search strip so Swarm sits at top of viewport) -->
+        <div class="relative flex items-center">
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Search stock or sector..."
+            oninput="CK.search()"
+            onkeydown="if(event.key==='Enter')CK.search(true)"
+            class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg pl-2.5 pr-6 py-1 text-[11px] font-mono text-obs-t1 placeholder-obs-t3 outline-none w-44 sm:w-52 transition"
+          />
+          <button id="searchClear" type="button" onclick="CK.clearSearch()" title="Clear search" class="hidden absolute right-1 w-4 h-4 rounded text-obs-t3 hover:text-obs-t1 hover:bg-obs-raised font-mono text-xs items-center justify-center cursor-pointer">&times;</button>
+        </div>
       </div>
 
-      <!-- Right: Live SSE Feed Pill, Goal, Auto-Buy, Auto-Sell -->
-      <div class="flex items-center gap-2">
+      <!-- Right: Live SSE Feed Pill, Goal, GTT Trail -->
+      <div class="flex items-center gap-1.5">
         <span
           id="sseFeedPill"
-          class="px-2.5 py-1.5 rounded-xl border text-[11px] font-mono font-semibold flex items-center gap-1.5 bg-obs-card border-obs-border text-obs-t3"
+          class="px-2 py-1 rounded-lg border text-[10.5px] font-mono font-semibold flex items-center gap-1 bg-obs-card border-obs-border text-obs-t3"
           title="Real-time SSE tick stream (250–500ms coalesced deltas)"
         >○ LIVE</span>
         <button
           id="btnGoal"
           onclick="openGoalModal()"
-          class="px-3 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-orange-500/10 border-orange-500/35 text-orange-300 hover:bg-orange-500/20"
+          class="px-2.5 py-1 rounded-lg border text-[11px] font-mono font-medium transition-all flex items-center gap-1 cursor-pointer bg-orange-500/10 border-orange-500/35 text-orange-300 hover:bg-orange-500/20"
           title="Daily Income Goal"
         >
           <span>🎯</span>
@@ -224,7 +236,7 @@
           id="btnAutoBuy"
           style="display:none"
           onclick="toggleAutoBuy()"
-          class="px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+          class="px-3 py-1 rounded-lg border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
         >
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-soft"></span>
           <span>Auto-Buy:</span>
@@ -235,7 +247,7 @@
           id="btnAutoSell"
           onclick="toggleAutoSell()"
           title="Server-side Kite Sell GTT only: arms at +0.60%, trails -0.26% w/ Zerodha default step · Zero Auto-Sell IOC / Zero Loss Trim"
-          class="px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+          class="px-2.5 py-1 rounded-lg border text-[11px] font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
         >
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
           <span>GTT Trail:</span>
@@ -243,48 +255,25 @@
         </button>
       </div>
     </div>
-
-    <!-- 4-Dial Comb3 Market Physics is shown in the top Market Physics card -->
   </header>
 
-  <!-- Engine status (moved from the old Rankings tab): status bar, intraday bar, no-data banner, file loader -->
-  <div id="ckStatus" class="w-full px-3"></div>
+  <!-- Legacy 4-card KPI strip (Blend4 / B0 EOD / Loss-Trim) hidden so Swarm starts at y=50px above the fold; DOM IDs preserved -->
+  <div id="ckStatus" style="display:none" class="hidden w-full px-3"></div>
   <div id="ckLoader" class="w-full flex justify-center"></div>
 
   <!-- ==================== TAB 1: UNIVERSE SWARM ==================== -->
-  <main id="viewGrid" class="w-full px-3 py-1.5 space-y-2">
-    <!-- Minimal Telemetry & Search Strip -->
-    <div class="w-full flex flex-wrap items-center justify-between gap-2 bg-obs-card border border-obs-border rounded-xl px-3 py-1.5">
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="relative flex items-center">
-          <input
-            id="searchInput"
-            type="text"
-            placeholder="Search any NSE stock or sector..."
-            oninput="CK.search()"
-            onkeydown="if(event.key==='Enter')CK.search(true)"
-            class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg pl-3 pr-7 py-1 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-56 sm:w-64 transition"
-          />
-          <button id="searchClear" type="button" onclick="CK.clearSearch()" title="Clear search" class="hidden absolute right-1.5 w-5 h-5 rounded text-obs-t3 hover:text-obs-t1 hover:bg-obs-raised font-mono text-xs items-center justify-center cursor-pointer">&times;</button>
-        </div>
-        <span id="lblUniverseCount" class="px-2 py-0.5 rounded-lg bg-obs-bg border border-obs-border font-mono text-[11px] text-obs-t2"></span>
-        <!-- Table mode retired — Swarm-only default (DOM IDs preserved hidden) -->
-        <div id="gridViewToggle" style="display:none" class="hidden items-center p-0.5 rounded-lg bg-obs-bg border border-obs-border font-mono text-[11px]">
-          <button id="btnViewPond" type="button" onclick="window.RSPond&&window.RSPond.setMode('pond')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1"><span>✨</span><span>Universe Swarm</span></button>
-          <button id="btnViewTable" type="button" onclick="window.RSPond&&window.RSPond.setMode('table')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent">Table</button>
-        </div>
+  <main id="viewGrid" class="w-full px-2.5 py-1.5 space-y-2">
+    <!-- Hidden legacy telemetry DOM IDs (preserved for zero JS errors) -->
+    <div style="display:none" class="hidden">
+      <span id="lblUniverseCount"></span>
+      <div id="gridViewToggle">
+        <button id="btnViewPond" type="button" onclick="window.RSPond&&window.RSPond.setMode('pond')">Universe Swarm</button>
+        <button id="btnViewTable" type="button" onclick="window.RSPond&&window.RSPond.setMode('table')">Table</button>
       </div>
-
-      <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-        <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
-          Feed: <strong id="lblFeed" class="text-obs-t3">connecting…</strong>
-        </span>
-        <span class="hidden">
-          <strong id="lblActiveRegime">4-Dial Comb3</strong>
-          <strong id="lblActiveGrid">Swarm</strong>
-          <strong id="lblWeightSum">100.0%</strong>
-        </span>
-      </div>
+      <strong id="lblFeed">connecting…</strong>
+      <strong id="lblActiveRegime">4-Dial Comb3</strong>
+      <strong id="lblActiveGrid">Swarm</strong>
+      <strong id="lblWeightSum">100.0%</strong>
     </div>
 
     <!-- Full-Width Stocks Table (hidden by default — Universe Swarm is default view) -->

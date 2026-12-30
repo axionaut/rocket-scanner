@@ -1220,7 +1220,7 @@
     } else {
       const topOff = Math.max(0, Math.floor(canvas.getBoundingClientRect().top));
       const footerH = parent.lastElementChild ? Math.ceil(parent.lastElementChild.getBoundingClientRect().height) : 36;
-      h = Math.max(340, Math.min(680, Math.floor(window.innerHeight - topOff - footerH - 12)));
+      h = Math.max(320, Math.min(860, Math.floor(window.innerHeight - topOff - footerH - 12)));
     }
     st.dpr = Math.min(window.devicePixelRatio || 1, 2);
     st.swarmCanvasW = w;

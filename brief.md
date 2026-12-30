@@ -1,10 +1,11 @@
-# Active Task: Deployed v2167 / Operational
+# Active Task: Deployed v2168 / Operational
 
-Rocket Scanner v2167 deployed at 2026-12-30 16:19 IST. System operational and in sync with origin/master.
+Rocket Scanner v2168 deployed at 2026-12-30 16:22 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2168:** Ultra-slim 44px single header (inline search, remove 4 legacy Blend4/B0 KPI cards) so Universe Swarm fills 100% above the fold from y=50px
 - **v2167:** Swarm Viz: zero re-animation on Expand/Fullscreen resize + exact above-the-fold height calculation
 - **v2166:** UI polish: remove redundant Table toggle, keep Swarm above the fold, full page width on Methodology & all tabs
 - **v2165:** Swarm Viz: remove Absolute/Relative toggle (Absolute only) and default Chime ON
