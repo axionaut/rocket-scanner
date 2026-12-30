@@ -109,8 +109,7 @@
     @keyframes rsTickDn { 0% { background-color: rgba(239, 68, 68, 0.24); } 100% { background-color: transparent; } }
     .rs-tick-up { animation: rsTickUp 360ms ease-out; border-radius: 4px; }
     .rs-tick-dn { animation: rsTickDn 360ms ease-out; border-radius: 4px; }
-    /* Pond & Net live visualization */
-    #pondVizCanvas { display: block; width: 100%; height: 560px; cursor: crosshair; }
+    /* Universe Swarm live visualization */
     .pond-glass { background: rgba(11, 18, 32, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
     #pondVizHost.pond-expanded, #pondVizHost:fullscreen {
       position: fixed !important; inset: 0 !important; z-index: 9999 !important;
@@ -118,15 +117,12 @@
       border-radius: 0 !important; border: none !important; overflow: hidden !important;
       display: flex !important; flex-direction: column !important; background: #050911 !important;
     }
-    #pondVizHost.pond-expanded #pondSubPond, #pondVizHost:fullscreen #pondSubPond,
     #pondVizHost.pond-expanded #pondSubSwarm, #pondVizHost:fullscreen #pondSubSwarm {
       flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
     }
-    #pondVizHost.pond-expanded #pondVizCanvas, #pondVizHost:fullscreen #pondVizCanvas,
     #pondVizHost.pond-expanded #swarmVizCanvas, #pondVizHost:fullscreen #swarmVizCanvas {
       flex: 1 1 auto; min-height: 0;
     }
-    #pondVizHost.pond-expanded #pondSubPond.hidden, #pondVizHost:fullscreen #pondSubPond.hidden,
     #pondVizHost.pond-expanded #pondSubSwarm.hidden, #pondVizHost:fullscreen #pondSubSwarm.hidden {
       display: none !important;
     }
@@ -269,10 +265,10 @@
           <button id="searchClear" type="button" onclick="CK.clearSearch()" title="Clear search" class="hidden absolute right-1.5 w-5 h-5 rounded text-obs-t3 hover:text-obs-t1 hover:bg-obs-raised font-mono text-xs items-center justify-center cursor-pointer">&times;</button>
         </div>
         <span id="lblUniverseCount" class="px-2 py-1 rounded-lg bg-obs-bg border border-obs-border font-mono text-[11px] text-obs-t2"></span>
-        <!-- Segmented Table | Pond & Net Visual Toggle -->
+        <!-- Segmented Table | Universe Swarm Visual Toggle -->
         <div id="gridViewToggle" class="inline-flex items-center p-0.5 rounded-lg bg-obs-bg border border-obs-border font-mono text-[11px]">
           <button id="btnViewTable" type="button" onclick="window.RSPond&&window.RSPond.setMode('table')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Table</button>
-          <button id="btnViewPond" type="button" onclick="window.RSPond&&window.RSPond.setMode('pond')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent flex items-center gap-1"><span>🕸️</span><span>Pond &amp; Net</span></button>
+          <button id="btnViewPond" type="button" onclick="window.RSPond&&window.RSPond.setMode('pond')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent flex items-center gap-1"><span>✨</span><span>Universe Swarm</span></button>
         </div>
         <span class="hidden md:inline-flex items-center gap-1.5 font-mono text-[11px] text-obs-t3 pl-2">
           <span class="inline-block w-2 h-2 rounded-sm bg-emerald-400"></span>&ge;+60%
@@ -310,7 +306,7 @@
 
     <div id="gridPager" class="w-full"></div>
 
-    <!-- Live Pond & Net / Sector Gravity / Holdings Runway Visual Mode (hidden in default Table mode) -->
+    <!-- Live Universe Swarm / Sector Gravity / Holdings Runway Visual Mode (hidden in default Table mode) -->
     <div id="pondVizHost" class="hidden w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl"></div>
 
     <!-- Placeholder: Open Positions Table (wired by coding agent from #rankOpenPositions) -->
