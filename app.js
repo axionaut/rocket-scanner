@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 15:07 IST'; // release build date (IST)
-const APP_VERSION=2155;
+const BUILD_TS='2026-12-30 15:13 IST'; // release build date (IST)
+const APP_VERSION=2156;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17135,7 +17135,7 @@ async function syncNativeKiteEntries(){
       return;
     }
     _nativeEntryUnavailableAt=0;
-    if(!queue.enabled||!queue.queued)return;
+    if(!queue.queued)return;
     const r=await kiteBridgeRequest([],'EXECUTE',true);
     if(!r.ok)throw Error(r.why||'Kite submission unconfirmed');
     if(r.orderId){

@@ -1,10 +1,11 @@
-# Active Task: Deployed v2155 / Operational
+# Active Task: Deployed v2156 / Operational
 
-Rocket Scanner v2155 deployed at 2026-12-30 15:07 IST. System operational and in sync with origin/master.
+Rocket Scanner v2156 deployed at 2026-12-30 15:13 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2156:** Fix app.js:17138 queue.enabled gate blocking manual IOC and Auto-Sell bridge exits when Auto-Buy is OFF
 - **v2155:** Fix app.js bridge-entry poller blocked when Auto-Buy is OFF (unblocks manual IOC & Auto-Sell bridge exits)
 - **v2154:** Fix manualTrailingGtt deadlock in bracket-live so Auto-Sell re-arms Kite GTT when manual GTT clears
 - **v2153:** Swarm Viz: unified Day% x Range (CIR) + live 5m Flow size/VWAP-ring canvas, Relative Day% median & 2D tails, HOD/DIP institutional comets
