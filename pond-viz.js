@@ -844,6 +844,42 @@
     if (tip) tip.classList.add('hidden');
   }
 
+  function clearTerminalIocStatus(sym) {
+    if (!sym) return;
+    const b = st.iocStatus.get(sym);
+    if (b && b.state !== 'placing') st.iocStatus.delete(sym);
+    const s = st.sellIocStatus.get(sym);
+    if (s && s.state !== 'placing') st.sellIocStatus.delete(sym);
+  }
+
+  function scheduleClearIocStatus(map, sym, expectedMsg, delayMs = 12000) {
+    setTimeout(() => {
+      const cur = map.get(sym);
+      if (cur && cur.state !== 'placing' && cur.msg === expectedMsg) {
+        map.delete(sym);
+        if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+        if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+      }
+    }, delayMs);
+  }
+
+  function triggerPostFillRefresh(sym) {
+    if (sym) {
+      st.iocCache.delete(sym);
+      st.sellIocCache.delete(sym);
+    }
+    try { if (window.CK && typeof window.CK.refresh === 'function') window.CK.refresh(); } catch (_) {}
+    try { fetchPondData(true); } catch (_) {}
+  }
+
+  function fetchWithTimeout(url, opts, timeoutMs = 12000) {
+    if (typeof AbortController === 'undefined') return fetch(url, opts);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    return fetch(url, Object.assign({}, opts, { signal: ctrl.signal }))
+      .finally(() => clearTimeout(timer));
+  }
+
   function fetchIocQuote(sym) {
     if (!sym) return;
     const cached = st.iocCache.get(sym);
@@ -857,7 +893,9 @@
         if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
       })
       .catch(e => {
-        st.iocCache.set(sym, { ts: Date.now(), plan: { ok: false, reason: e.message } });
+        st.iocCache.set(sym, { ts: Date.now(), plan: { ok: false, reason: (e && e.message) || 'Quote fetch failed' } });
+        if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+        if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
       });
   }
 
@@ -870,39 +908,50 @@
       if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
       if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
     };
+    const finish = (state, msg, filled) => {
+      map.set(sym, { state, msg });
+      if (filled) triggerPostFillRefresh(sym);
+      scheduleClearIocStatus(map, sym, msg, 12000);
+      redraw();
+    };
     const tick = async () => {
       attempts++;
       try {
         const r = await fetch(HELPER + '/api/bridge-entry/status?id=' + encodeURIComponent(bridgeId), { cache: 'no-store' });
         const j = await r.json();
-        if (j && j.ok) {
-          const stLow = String(j.status || '').toLowerCase();
-          if (j.status) lastStatus = String(j.status).trim();
-          if (j.note) lastNote = String(j.note).trim();
-          if (stLow === 'done' || (j.filled > 0 && stLow === 'complete')) {
-            map.set(sym, { state: 'ok', msg: `Filled (${j.filled}/${j.qty})${isSell ? '' : ' · T18 Auto-Armed'}` });
-            redraw();
-            return;
-          }
-          if (['expired', 'failed', 'rejected', 'cancelled', 'skipped', 'blocked'].includes(stLow)) {
-            map.set(sym, { state: 'err', msg: `${String(j.status).toUpperCase()}: ${lastNote || 'Order not filled'}` });
-            redraw();
-            return;
-          }
-          if (lastNote) {
-            map.set(sym, { state: 'placing', msg: `${(lastStatus || 'QUEUED').toUpperCase()}: ${lastNote}` });
-            redraw();
-          }
+        if (!j || !j.ok) {
+          const stLbl = String((j && j.status) || 'ERROR').toUpperCase();
+          const detail = (j && (j.note || j.reason)) || 'Order status unavailable';
+          finish('err', `${stLbl}: ${detail}`, false);
+          return;
+        }
+        const stLow = String(j.status || '').toLowerCase();
+        if (j.status) lastStatus = String(j.status).trim();
+        if (j.note) lastNote = String(j.note).trim();
+        if (stLow === 'done' || (j.filled > 0 && stLow === 'complete')) {
+          finish('ok', `Filled (${j.filled}/${j.qty})${isSell ? '' : ' · T18 Auto-Armed'}`, true);
+          return;
+        }
+        if (stLow === 'partial') {
+          finish('ok', `Partial Fill (${j.filled}/${j.qty})${lastNote ? ' · ' + lastNote : ''}${isSell ? '' : ' · T18 Auto-Armed'}`, true);
+          return;
+        }
+        if (['expired', 'failed', 'rejected', 'cancelled', 'skipped', 'blocked', 'error'].includes(stLow)) {
+          finish('err', `${String(j.status).toUpperCase()}: ${lastNote || 'Order not filled'}`, false);
+          return;
+        }
+        if (lastNote) {
+          map.set(sym, { state: 'placing', msg: `${(lastStatus || 'QUEUED').toUpperCase()}: ${lastNote}` });
+          redraw();
         }
       } catch (_) {}
-      if (attempts < 10) {
+      if (attempts < 15) {
         setTimeout(tick, 1500);
       } else {
         const msg = lastNote
           ? `${(lastStatus || 'UNFILLED').toUpperCase()}: ${lastNote}`
-          : 'Still queued in Extension after 15s — check Kite tab';
-        map.set(sym, { state: 'err', msg });
-        redraw();
+          : 'Still queued in Extension after 22s — check Kite tab';
+        finish('err', msg, false);
       }
     };
     setTimeout(tick, 1500);
@@ -916,26 +965,35 @@
     if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
     if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
     try {
-      const r = await fetch(HELPER + '/api/manual-ioc-buy', {
+      const r = await fetchWithTimeout(HELPER + '/api/manual-ioc-buy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sym }),
-      });
+      }, 12000);
       const j = await r.json();
       if (j && j.ok) {
         st.iocCache.delete(sym);
         if (j.status === 'QUEUED_EXT') {
-          st.iocStatus.set(sym, { state: 'placing', msg: `Queued via Extension (${j.qty} sh @ ₹${j.limitPx})…` });
+          st.iocStatus.set(sym, { state: 'placing', msg: `Queued via Extension (${j.qty} sh · ≤ ₹${j.limitPx} cap)…` });
           if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries().catch(() => {});
           pollBridgeStatus(sym, j.orderId, false);
         } else {
-          st.iocStatus.set(sym, { state: 'ok', msg: `SUBMITTED #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
+          const okMsg = `SUBMITTED #${j.orderId} · ${j.qty} sh (≤ ₹${j.limitPx} cap) · T18 Auto-Armed`;
+          st.iocStatus.set(sym, { state: 'ok', msg: okMsg });
+          triggerPostFillRefresh(sym);
+          scheduleClearIocStatus(st.iocStatus, sym, okMsg, 12000);
         }
       } else {
-        st.iocStatus.set(sym, { state: 'err', msg: `REJECTED: ${(j && (j.reason || j.blocked)) || 'Order blocked'}` });
+        const errMsg = `REJECTED: ${(j && (j.reason || j.blocked)) || 'Order blocked'}`;
+        st.iocStatus.set(sym, { state: 'err', msg: errMsg });
+        scheduleClearIocStatus(st.iocStatus, sym, errMsg, 12000);
       }
     } catch (e) {
-      st.iocStatus.set(sym, { state: 'err', msg: `ERROR: ${e.message}` });
+      const errMsg = (e && e.name === 'AbortError')
+        ? 'ERROR: Request timed out (12s) — check helper'
+        : `ERROR: ${(e && e.message) || 'Network error'}`;
+      st.iocStatus.set(sym, { state: 'err', msg: errMsg });
+      scheduleClearIocStatus(st.iocStatus, sym, errMsg, 12000);
     }
     if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
     if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
@@ -954,7 +1012,9 @@
         if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
       })
       .catch(e => {
-        st.sellIocCache.set(sym, { ts: Date.now(), plan: { ok: false, reason: e.message } });
+        st.sellIocCache.set(sym, { ts: Date.now(), plan: { ok: false, reason: (e && e.message) || 'Quote fetch failed' } });
+        if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
+        if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
       });
   }
 
@@ -966,26 +1026,35 @@
     if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
     if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
     try {
-      const r = await fetch(HELPER + '/api/manual-ioc-sell', {
+      const r = await fetchWithTimeout(HELPER + '/api/manual-ioc-sell', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sym }),
-      });
+      }, 12000);
       const j = await r.json();
       if (j && j.ok) {
         st.sellIocCache.delete(sym);
         if (j.status === 'QUEUED_EXT') {
-          st.sellIocStatus.set(sym, { state: 'placing', msg: `Sell queued via Extension (${j.qty} sh @ ₹${j.limitPx})…` });
+          st.sellIocStatus.set(sym, { state: 'placing', msg: `Sell queued via Extension (${j.qty} sh · ≥ ₹${j.limitPx} floor)…` });
           if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries().catch(() => {});
           pollBridgeStatus(sym, j.orderId, true);
         } else {
-          st.sellIocStatus.set(sym, { state: 'ok', msg: `SOLD IOC #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
+          const okMsg = `SOLD IOC #${j.orderId} · ${j.qty} sh (≥ ₹${j.limitPx} floor)`;
+          st.sellIocStatus.set(sym, { state: 'ok', msg: okMsg });
+          triggerPostFillRefresh(sym);
+          scheduleClearIocStatus(st.sellIocStatus, sym, okMsg, 12000);
         }
       } else {
-        st.sellIocStatus.set(sym, { state: 'err', msg: `REJECTED: ${(j && (j.reason || j.blocked)) || 'Sell blocked'}` });
+        const errMsg = `REJECTED: ${(j && (j.reason || j.blocked)) || 'Sell blocked'}`;
+        st.sellIocStatus.set(sym, { state: 'err', msg: errMsg });
+        scheduleClearIocStatus(st.sellIocStatus, sym, errMsg, 12000);
       }
     } catch (e) {
-      st.sellIocStatus.set(sym, { state: 'err', msg: `ERROR: ${e.message}` });
+      const errMsg = (e && e.name === 'AbortError')
+        ? 'ERROR: Request timed out (12s) — check helper'
+        : `ERROR: ${(e && e.message) || 'Network error'}`;
+      st.sellIocStatus.set(sym, { state: 'err', msg: errMsg });
+      scheduleClearIocStatus(st.sellIocStatus, sym, errMsg, 12000);
     }
     if (st.pinnedSym === sym || st.hoveredSym === sym) renderTooltip(sym);
     if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
@@ -998,7 +1067,7 @@
     }
     if (held) {
       const cached = st.sellIocCache.get(sym);
-      if (!cached) fetchSellIocQuote(sym);
+      if (!cached || (!cached.plan?.loading && (Date.now() - cached.ts) > 5000)) fetchSellIocQuote(sym);
       const plan = cached && cached.plan;
       const sSt = st.sellIocStatus.get(sym);
       if (sSt && sSt.state === 'placing') {
@@ -1024,21 +1093,21 @@
           <button type="button" onclick="window.RSPond.executeSellIoc('${symSafe}')"
             class="w-full py-1.5 px-2.5 rounded-lg bg-red-500/25 hover:bg-red-500/35 border border-red-400/60 text-red-200 text-[11px] font-bold cursor-pointer transition-all flex items-center justify-between gap-1">
             <span>⚡ Sell IOC</span>
-            <span class="text-[10px] font-normal text-red-100">${plan.qty} sh @ ₹${plan.limitPx}</span>
+            <span class="text-[10px] font-normal text-red-100">${plan.qty} sh (≥ ₹${plan.limitPx} floor)</span>
           </button>
           ${errHtml}
         </div>
       `;
     }
     const cached = st.iocCache.get(sym);
-    if (!cached) fetchIocQuote(sym);
+    if (!cached || (!cached.plan?.loading && (Date.now() - cached.ts) > 5000)) fetchIocQuote(sym);
     const plan = cached && cached.plan;
     const iocSt = st.iocStatus.get(sym);
     if (iocSt && iocSt.state === 'placing') {
       return `<div class="mt-2 pt-2 border-t border-obs-border/60"><button type="button" disabled class="w-full py-1.5 px-2 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-bold leading-snug whitespace-normal break-words">⏳ ${esc(iocSt.msg)}</button></div>`;
     }
     if (iocSt && iocSt.state === 'ok') {
-      return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold leading-snug break-words">✅ ${esc(iocSt.msg)} (T18 Auto-Armed)</div>`;
+      return `<div class="mt-2 pt-2 border-t border-obs-border/60 px-2 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-semibold leading-snug break-words">✅ ${esc(iocSt.msg)}</div>`;
     }
     const errHtml = (iocSt && iocSt.state === 'err')
       ? `<div class="mt-1 text-[10px] text-red-300 leading-snug break-words">${esc(iocSt.msg)}</div>`
@@ -1049,6 +1118,8 @@
     if (!plan.ok) {
       return `<div class="mt-2 pt-2 border-t border-obs-border/60"><div class="px-2 py-1 rounded bg-slate-800/80 border border-obs-border text-[10px] text-amber-300 leading-snug">IOC Blocked: ${esc(plan.reason || plan.blocked || 'Guardrail')}</div>${errHtml}</div>`;
     }
+    const execMode = (window.COCKPIT_DATA && window.COCKPIT_DATA.executionMode) || 'blend4_m4_m6_m7_m9';
+    const rankModeLbl = execMode === 'blend4_m4_m6_m7_m9' ? 'Blend4 Rank' : (execMode === 'blend3_m4_m6_m7' ? 'Blend3 Rank' : (execMode === 'blend50_m4_m6' ? 'Blend50 Rank' : 'Model Rank'));
     const rankStr = plan.b3Rank ? `#${plan.b3Rank}${fin(plan.b3Delta) ? (plan.b3Delta > 0 ? ` ▲+${plan.b3Delta}` : ` ▼${plan.b3Delta}`) : ''}` : 'Outside Top';
     const bandStr = plan.bandPct === null ? 'No Band' : `${plan.bandPct}%${fin(plan.ucRoomPct) ? ` (+${plan.ucRoomPct}% UC)` : ''}`;
     const shieldWarn = plan.panicShieldWarning
@@ -1058,7 +1129,7 @@
       <div class="mt-2 pt-2 border-t border-obs-border/60 space-y-1.5">
         ${shieldWarn}
         <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
-          <div class="text-obs-t3">1. Blend3 Rank</div><div class="text-right text-cyan-200 font-semibold">${rankStr}</div>
+          <div class="text-obs-t3">1. ${rankModeLbl}</div><div class="text-right text-cyan-200 font-semibold">${rankStr}</div>
           <div class="text-obs-t3">2. L5 Spread/Depth</div><div class="text-right text-obs-t1">${plan.spreadPct.toFixed(2)}% · ${plan.depthMult}x</div>
           <div class="text-obs-t3">3. Band / UC Room</div><div class="text-right text-obs-t1">${bandStr}</div>
           <div class="text-obs-t3">4. Free for 15:20</div><div class="text-right text-emerald-300">₹${inr(plan.postBuyFreeCashRs)}</div>
@@ -1066,7 +1137,7 @@
         <button type="button" onclick="window.RSPond.executeIocBuy('${symSafe}')"
           class="w-full py-1.5 px-2.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/60 text-emerald-200 text-[11px] font-bold cursor-pointer transition-all flex items-center justify-between gap-1">
           <span>⚡ Buy IOC</span>
-          <span class="text-[10px] font-normal text-emerald-100">${plan.qty} sh @ ₹${plan.limitPx} (₹${inr(plan.ticketRs)})</span>
+          <span class="text-[10px] font-normal text-emerald-100">${plan.qty} sh (≤ ₹${plan.limitPx} cap · ₹${inr(plan.ticketRs)})</span>
         </button>
         ${errHtml}
       </div>
@@ -2807,8 +2878,14 @@
     toggleExpand,
     toggleFullscreen,
     resetZoom,
-    unpin: () => { st.pinnedSym = null; st.hoveredSym = null; hideTooltip(); },
+    unpin: () => {
+      clearTerminalIocStatus(st.pinnedSym);
+      st.pinnedSym = null;
+      st.hoveredSym = null;
+      hideTooltip();
+    },
     unpinSwarm: () => {
+      clearTerminalIocStatus(st.swarmPinSym);
       st.swarmPinSym = null;
       st.swarmHoverSym = null;
       if (st.swarmSpotlight && st.swarmSpotlight.type === 'sym') {
