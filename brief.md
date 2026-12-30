@@ -1,10 +1,11 @@
-# Active Task: Deployed v2135 / Operational
+# Active Task: Deployed v2136 / Operational
 
-Rocket Scanner v2135 deployed at 2026-12-30 09:20 IST. System operational and in sync with origin/master.
+Rocket Scanner v2136 deployed at 2026-12-30 09:26 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2136:** Vera Red-Team P0/P1 fix: releaseSell on claim() SELL expiry + gate T18 pos.triggered behind AUTO_SELL_STATE.enabled
 - **v2135:** P0 fix: hard marketability pre-check on SELL IOC, block T18->LOSS_BUDGET hijack, and Day-0 peak-carry hardening
 - **v2134:** Fix BracketLive T18 policy isolation so Blend3/Blend4/Blend50 positions never fall back to HardSL runner
 - **v2133:** Fix prevRk TDZ ReferenceError in dev/cockpit.cjs (restores /api/cockpit Blend4 rankings + transparent Status column)
