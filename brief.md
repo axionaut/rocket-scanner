@@ -1,10 +1,11 @@
-# Active Task: Deployed v2158 / Operational
+# Active Task: Deployed v2159 / Operational
 
-Rocket Scanner v2158 deployed at 2026-12-30 15:34 IST. System operational and in sync with origin/master.
+Rocket Scanner v2159 deployed at 2026-12-30 15:40 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2159:** Fix Harmonic Drift premature hydration latch + 18-col REST /api/universe-swarm parity
 - **v2158:** D-048 Swarm-only default view, strip Blend/models, +0.60%/-0.26% default-step GTT, seamless v1.8.0 extension, Whole-Day Harmonic Drift & Sector Gravity rebuild
 - **v2157:** Permanently disable automatic below-BE loss-cuts (B0 EOD & Bear TS90) so Auto-Sell protects green winners only
 - **v2156:** Fix app.js:17138 queue.enabled gate blocking manual IOC and Auto-Sell bridge exits when Auto-Buy is OFF
