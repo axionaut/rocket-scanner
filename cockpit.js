@@ -648,7 +648,7 @@
     const verTxt = typeof APP_VERSION !== 'undefined' ? `v${APP_VERSION}` : '';
 
     host.innerHTML = `
-      <div class="flex flex-col gap-4 max-w-6xl mx-auto">
+      <div class="flex flex-col gap-4 w-full">
         <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
           <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
             <div>

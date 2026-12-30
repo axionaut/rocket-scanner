@@ -428,7 +428,7 @@
             <button id="btnSwarmChime" type="button" onclick="window.RSPond.toggleChime()" title="Subtle audio ping on new Breakaway Comet" class="px-2 py-0.5 rounded border cursor-pointer transition-all bg-cyan-500/20 border-cyan-400/50 text-cyan-200">🔔 Chime: ON</button>
           </div>
         </div>
-        <canvas id="swarmVizCanvas" style="display:block;width:100%;height:580px;cursor:crosshair"></canvas>
+        <canvas id="swarmVizCanvas" style="display:block;width:100%;height:clamp(380px, calc(100vh - 235px), 640px);cursor:crosshair"></canvas>
         <div id="swarmTooltip" class="hidden pond-glass absolute z-20 w-72 rounded-xl border border-obs-borderHi shadow-2xl p-3 text-xs font-mono text-obs-t1 pointer-events-auto"></div>
         <div class="shrink-0 px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
           <div id="swarmLegendBar" class="flex flex-wrap items-center gap-3">
