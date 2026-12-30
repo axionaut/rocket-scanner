@@ -1,10 +1,11 @@
-# Active Task: Deployed v2153 / Operational
+# Active Task: Deployed v2154 / Operational
 
-Rocket Scanner v2153 deployed at 2026-12-30 14:55 IST. System operational and in sync with origin/master.
+Rocket Scanner v2154 deployed at 2026-12-30 15:00 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2154:** Fix manualTrailingGtt deadlock in bracket-live so Auto-Sell re-arms Kite GTT when manual GTT clears
 - **v2153:** Swarm Viz: unified Day% x Range (CIR) + live 5m Flow size/VWAP-ring canvas, Relative Day% median & 2D tails, HOD/DIP institutional comets
 - **v2152:** Swarm Viz: Top-Right institutional comets, Absolute/Relative toggle, overall filters, remove Pond & Net + default Universe Swarm Tradeable
 - **v2151:** Swarm 100% 5m consistency: full-session 5m hover chart, Flow (5m), Velocity (5m)
