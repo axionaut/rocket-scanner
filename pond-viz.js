@@ -417,12 +417,12 @@
       <div id="pondSubSwarm" class="relative w-full bg-[#050911]">
         <div id="swarmCometStrip" class="shrink-0 px-3.5 py-1.5 bg-[#070d18] border-b border-obs-border/80 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono">
           <div id="swarmCometChips" class="flex flex-wrap items-center gap-1.5 text-obs-t3">
-            <span class="text-cyan-300 font-semibold">☄️ Live Comets:</span>
+            <span class="text-cyan-300 font-semibold">🚀 Live Rockets:</span>
             <span>Listening on 350ms dirty-delta stream…</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <span id="swarmPhaseBadge" class="px-1.5 py-0.5 rounded border text-[9.5px] font-semibold"></span>
-            <button id="btnSwarmChime" type="button" onclick="window.RSPond.toggleChime()" title="Subtle audio ping on new Breakaway Comet" class="px-2 py-0.5 rounded border cursor-pointer transition-all bg-cyan-500/20 border-cyan-400/50 text-cyan-200">🔔 Chime: ON</button>
+            <button id="btnSwarmChime" type="button" onclick="window.RSPond.toggleChime()" title="Subtle audio ping on new Live Rocket" class="px-2 py-0.5 rounded border cursor-pointer transition-all bg-cyan-500/20 border-cyan-400/50 text-cyan-200">🔔 Chime: ON</button>
           </div>
         </div>
         <canvas id="swarmVizCanvas" style="display:block;width:100%;height:clamp(380px, calc(100vh - 235px), 640px);cursor:crosshair"></canvas>
@@ -1613,13 +1613,13 @@
         ? `<span class="text-sky-300">${pctStr(c.relDayPct)}</span> <span class="text-[9px] text-obs-t3">vs tape</span>`
         : `<span class="text-emerald-300">${pctStr(c.dayPct)}</span>`;
       const tipFlow = c.flow5mCr > 0 ? `₹${c.flow5mCr.toFixed(2)}Cr/5m` : flowTier;
-      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · ${isHod ? 'HOD Breakout (>VWAP)' : 'Heavy-Flow Dip Rebound (<VWAP)'} · 5m Flow ${tipFlow} · VWAP ${pctStr(c.vwapPct)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${isHod ? '☄️' : '⚡'} ${esc(c.sym)} ${metricHtml} ${tagHtml} <span class="text-[9px] text-cyan-300/90">${flowTier}</span></button>`;
+      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · ${isHod ? 'HOD Breakout (>VWAP)' : 'Heavy-Flow Dip Rebound (<VWAP)'} · 5m Flow ${tipFlow} · VWAP ${pctStr(c.vwapPct)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${isHod ? '🚀' : '⚡'} ${esc(c.sym)} ${metricHtml} ${tagHtml} <span class="text-[9px] text-cyan-300/90">${flowTier}</span></button>`;
     }).join('');
     const clearSpotHtml = spot
       ? `<button type="button" onclick="window.RSPond.clearSwarmSpotlight()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 text-[10px] cursor-pointer transition-all" title="Clear spotlight (Esc)">✕ Clear</button>`
       : '';
     box.onmouseleave = clearHoverSpotlight;
-    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">No ≥₹50L/5m HOD breakouts or dip rebounds firing right now</span>'} ${wfHtml} ${clearSpotHtml}`;
+    box.innerHTML = `<span class="text-cyan-300 font-semibold">🚀 Live Rockets:</span> ${cHtml || '<span class="text-obs-t3">No ≥₹50L/5m rising rockets firing right now</span>'} ${wfHtml} ${clearSpotHtml}`;
   }
 
   function hoverSpotlight(type, value) {
@@ -2303,7 +2303,7 @@
           <div class="flex items-center gap-1.5">
             <span class="text-sm font-bold text-obs-t1">${esc(d.sym)}</span>
             ${d.held ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50">HELD</span>' : ''}
-            ${st.cometAtBySym.has(d.sym) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">☄️ COMET</span>' : ''}
+            ${st.cometAtBySym.has(d.sym) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">🚀 ROCKET</span>' : ''}
             ${(d.dayPct >= 2.0 && d.cir < 0.45) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-400/40">FADING SPIKE</span>' : ''}
           </div>
           <button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(sec)}',null)" title="Filter ${esc(sec)} in Universe Swarm" class="text-[10px] text-obs-t3 hover:text-cyan-300 hover:underline truncate max-w-[175px] block text-left cursor-pointer">${esc(sec)} ↗</button>
@@ -2795,7 +2795,7 @@
         ctx.font = '700 11px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = `rgba(255,255,255,${Math.min(1, fade * 1.4)})`;
-        ctx.fillText(`☄️ ${d.sym} ${pctStr(d.dayPct)}`, sx, sy - sr - 12);
+        ctx.fillText(`🚀 ${d.sym} ${pctStr(d.dayPct)}`, sx, sy - sr - 12);
       }
     }
 

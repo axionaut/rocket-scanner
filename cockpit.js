@@ -680,10 +680,10 @@
               </ul>
             </div>
             <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
-              <div class="text-xs font-mono font-bold text-cyan-200 uppercase tracking-wide">Live Comets &amp; Whole-Day Harmonic Drift</div>
+              <div class="text-xs font-mono font-bold text-cyan-200 uppercase tracking-wide">Live Rockets (Rising) &amp; Comets (Falling) · Harmonic Drift</div>
               <ul class="space-y-1 list-disc list-inside text-[12px]">
-                <li><strong class="text-obs-t1">Live Comets Ribbon:</strong> Strictly <span class="font-mono">Tradeable + ≥₹50L/5m + non-UC + Vel ≥ +0.25%</span>. Prioritizes <span class="font-mono text-emerald-300">▲HOD</span> breakouts (<span class="font-mono">&gt;VWAP, CIR ≥ 70%</span>), then <span class="font-mono text-amber-300">↺DIP</span> heavy-flow rebounds (<span class="font-mono">&lt;VWAP, Day% &gt; 0.5%, Vel ≥ 0.35%</span>).</li>
-                <li><strong class="text-obs-t1">Harmonic Drift (09:20 → Now):</strong> Filter via <span class="font-mono">↗ Drifting</span> (<span class="font-mono">≥ +0.45</span>) or <span class="font-mono">↙ Bleeding</span> (<span class="font-mono">≤ −0.45</span>), with tooltip inflection badges (<span class="font-mono text-amber-300">⚠ Fading</span> / <span class="font-mono text-cyan-200">↺ Turning</span>).</li>
+                <li><strong class="text-obs-t1">🚀 Live Rockets Ribbon (Rising):</strong> Strictly <span class="font-mono">Tradeable + ≥₹50L/5m + non-UC + Vel ≥ +0.25%</span>. Prioritizes <span class="font-mono text-emerald-300">▲HOD</span> breakouts (<span class="font-mono">&gt;VWAP, CIR ≥ 70%</span>), then <span class="font-mono text-amber-300">↺DIP</span> heavy-flow rebounds (<span class="font-mono">&lt;VWAP, Day% &gt; 0.5%, Vel ≥ 0.35%</span>).</li>
+                <li><strong class="text-obs-t1">☄️ Comets (Falling) &amp; Harmonic Drift (09:20 → Now):</strong> Filter rising drifters via <span class="font-mono">↗ Drifting</span> (<span class="font-mono">≥ +0.45</span>) or falling comets via <span class="font-mono">↙ Bleeding</span> (<span class="font-mono">≤ −0.45</span>), with tooltip inflection badges (<span class="font-mono text-amber-300">⚠ Fading</span> / <span class="font-mono text-cyan-200">↺ Turning</span>).</li>
                 <li><strong class="text-obs-t1">Hover / Pin Trail:</strong> Hovering or pinning any stock renders its full-day <span class="font-mono">09:20 → now</span> 5m breadcrumb path cleanly without ambient clutter.</li>
               </ul>
             </div>
