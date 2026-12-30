@@ -1,10 +1,11 @@
-# Active Task: Deployed v2144 / Operational
+# Active Task: Deployed v2145 / Operational
 
-Rocket Scanner v2144 deployed at 2026-12-30 10:40 IST. System operational and in sync with origin/master.
+Rocket Scanner v2145 deployed at 2026-12-30 11:15 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2145:** UX: Velocity-based Swarm dimming + 6s Comet/Chime visual radar flash + hover-to-spotlight on Live Comets & Sector pills
 - **v2144:** Stop-the-Line Full-Stack Hardening (Vera + Devon + Maya + Sam + Aria): hard BUY+SELL whitelists, kill all zombie buyers/sellers/GTTs/US timers, B0 EOD ref clamp, 15:20 bestAsk anchor, manual-ioc instant expire + Auto-Buy OFF exemption, 0-fill ghost-ban cure, Swarm tradeable parity, zero morning 404s, Day-0 peak backfill guard, and 7 pond-viz UX fixes
 - **v2143:** P0 zombie-exit exorcism: kill EXP-028 legacy-unwind, Bear TS90, profit-shield, opportunity-swap, LOSS_BUDGET lossGttId/intraday trims + enforce hard 3-item SELL whitelist in bridge-entry & funded-sell
 - **v2142:** Fix manual IOC thin-l5-depth block (use Rs 3,186 DP floor instead of truncating qty to instantaneous L5 snapshot) + extension 1.7.1 __rsKiteImportVersion skew guard

@@ -65,7 +65,8 @@
     swarmGrid: new Map(),   // spatial hash cellKey -> [dot, ...]
     swarmHoverSym: null,
     swarmPinSym: null,
-    swarmSpotlight: null,   // null | { type: 'sym'|'sector', value: string } (highlight + dim others, zero zoom)
+    swarmSpotlight: null,      // null | { type: 'sym'|'sector', value: string } (locked click spotlight, zero zoom)
+    swarmHoverSpotlight: null, // null | { type: 'sym'|'sector', value: string } (instant hover spotlight on ribbon pills)
     _lastCometStripAt: 0,
     swarmEs: null,          // EventSource('/api/swarm-stream')
     swarmPollTimer: null,
@@ -75,6 +76,7 @@
     swarmCanvasH: 580,
     comets: [],             // recent Breakaway Comets from 0-token radar
     cometAtBySym: new Map(),// sym -> ts (for expanding sonar rings)
+    cometFlashBySym: new Map(), // sym -> ts (6s high-contrast radar flash + bold callout on every comet trigger / chime)
     b3Top20: new Map(),     // sym -> rank (1..20) for always-visible Blend3 diamond halo + PH-063 double-pulse
     wavefronts: [],         // top surging sectors
     chimeOn: false,
@@ -1880,7 +1882,7 @@
       const cls = isSpot
         ? 'px-1.5 py-0.5 rounded bg-emerald-500/35 border border-emerald-300 ring-1 ring-emerald-300/80 text-emerald-100 font-bold cursor-pointer transition-all'
         : 'px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-300 cursor-pointer transition-all';
-      return `<button type="button" onclick="window.RSPond.spotlightSector('${jsAttr(w.sector)}')" class="${cls}" title="Click to spotlight ${esc(w.sector)} without zooming (${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}) · Click again or Esc to clear">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</button>`;
+      return `<button type="button" onclick="window.RSPond.spotlightSector('${jsAttr(w.sector)}')" onmouseenter="window.RSPond.hoverSpotlight('sector','${jsAttr(w.sector)}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(w.sector)} without zooming (${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}) · Click again or Esc to clear">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</button>`;
     }).join('');
 
     // Build Top-5 LIVE movers: always read live dayPct/vel/cir from st.swarmBySym, dropping any stock that goes flat/cold
@@ -1931,16 +1933,27 @@
         : c.isBreakaway
           ? 'px-2 py-0.5 rounded bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300 text-cyan-100 font-bold shadow-sm shadow-cyan-500/30 cursor-pointer transition-all'
           : 'px-2 py-0.5 rounded bg-obs-bg hover:bg-obs-raised border border-obs-borderHi text-obs-t1 cursor-pointer transition-all';
-      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" class="${cls}" title="Click to spotlight ${esc(c.sym)} (zero zoom) · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${c.isBreakaway ? '☄️' : '⚡'} ${esc(c.sym)} <span class="text-emerald-300">${pctStr(c.dayPct)}</span></button>`;
+      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${c.isBreakaway ? '☄️' : '⚡'} ${esc(c.sym)} <span class="text-emerald-300">${pctStr(c.dayPct)}</span></button>`;
     }).join('');
     const clearSpotHtml = spot
       ? `<button type="button" onclick="window.RSPond.clearSwarmSpotlight()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 text-[10px] cursor-pointer transition-all" title="Clear spotlight (Esc)">✕ Clear</button>`
       : '';
+    box.onmouseleave = clearHoverSpotlight;
     box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">Scanning live movers…</span>'} ${wfHtml} ${clearSpotHtml}`;
+  }
+
+  function hoverSpotlight(type, value) {
+    if (!type || !value) { st.swarmHoverSpotlight = null; return; }
+    st.swarmHoverSpotlight = { type: type === 'sector' ? 'sector' : 'sym', value: String(value).trim() };
+  }
+
+  function clearHoverSpotlight() {
+    st.swarmHoverSpotlight = null;
   }
 
   function clearSwarmSpotlight() {
     st.swarmSpotlight = null;
+    st.swarmHoverSpotlight = null;
     st.swarmPinSym = null;
     st.swarmHoverSym = null;
     hideSwarmTooltip();
@@ -2053,7 +2066,13 @@
     st.swarmDots = nextDots;
     if (Array.isArray(j.comets)) {
       st.comets = j.comets;
-      for (const c of j.comets) st.cometAtBySym.set(c.sym, c.ts || Date.now());
+      const nowInit = Date.now();
+      for (const c of j.comets) {
+        if (!c || !c.sym) continue;
+        const cts = c.ts || nowInit;
+        st.cometAtBySym.set(c.sym, cts);
+        if ((nowInit - cts) < 6000) st.cometFlashBySym.set(c.sym, cts);
+      }
     }
     if (Array.isArray(j.wavefronts)) st.wavefronts = j.wavefronts;
     if (j.b3Top20 && typeof j.b3Top20 === 'object') {
@@ -2092,9 +2111,11 @@
     }
     let cometStripDirty = false;
     if (Array.isArray(j.comets) && j.comets.length) {
+      const flashTs = Date.now();
       for (const c of j.comets) {
         if (!c || !c.sym) continue;
-        st.cometAtBySym.set(c.sym, c.ts || Date.now());
+        st.cometAtBySym.set(c.sym, c.ts || flashTs);
+        st.cometFlashBySym.set(c.sym, flashTs);
         st.comets = st.comets.filter(x => x && x.sym !== c.sym);
         st.comets.unshift(c);
       }
@@ -2429,39 +2450,60 @@
     }
 
     // Rebuild O(1) spatial hash grid in screen-space & draw all ~2,500 dots
-    // When Swarm Spotlight is active (clicked Live Comet or Sector pill), dim all others & draw spotlit dots on top!
+    // When Swarm Spotlight is active (hovered or clicked Live Comet / Sector pill), dim all others & draw spotlit dots on top!
     st.swarmGrid.clear();
     const q = st.search;
     const hotSym = st.swarmPinSym || st.swarmHoverSym;
     const radScale = Math.min(2.2, Math.sqrt(cam.z));
     const damp = Math.exp(-2.6 * dt);
-    const spot = st.swarmSpotlight;
+    const spot = st.swarmHoverSpotlight || st.swarmSpotlight;
     const spotSecNorm = (spot && spot.type === 'sector') ? normSec(spot.value) : null;
     const spotlitList = spot ? [] : null;
     const nowMs = Date.now();
+    const COMET_FLASH_MS = 6000;
+    const flashingList = [];
+    if (st.cometFlashBySym.size) {
+      for (const [fsym, fts] of st.cometFlashBySym.entries()) {
+        if ((nowMs - fts) >= COMET_FLASH_MS) st.cometFlashBySym.delete(fsym);
+      }
+    }
 
     const drawDot = (d, dimmed, isSpotlit) => {
       const sx = d.sx, sy = d.sy, sr = d.sr;
-      const alpha = dimmed ? 0.11 : 1;
       const isHot = d.sym === hotSym;
-      const speed = Math.abs(d.velPct);
+      const speed = Math.abs(d.velPct || 0);
+      const dx = (d.x - d.px) * cam.z, dy = (d.y - d.py) * cam.z;
+      const stepDist = Math.hypot(dx, dy);
+      const b3Rank = st.b3Top20.get(d.sym);
+      const cometAt = st.cometAtBySym.get(d.sym);
+      const isFreshComet = Boolean(cometAt && (nowMs - cometAt) < 120000);
+      const flashAt = st.cometFlashBySym.get(d.sym);
+      const isFlashing = Boolean(flashAt && (nowMs - flashAt) < COMET_FLASH_MS);
+
+      // Velocity-based background dimming: calm ambient opacity (~0.18) for stationary non-movers, smooth ramp to 1.0 for active movers
+      let alpha;
+      if (dimmed) {
+        alpha = 0.11;
+      } else if (isSpotlit || isHot || d.held || b3Rank || d.cometHot === 1 || isFreshComet || isFlashing || q) {
+        alpha = 1;
+      } else {
+        const flow = Math.max(0, Number.isFinite(d.flowImpY) ? d.flowImpY : 0);
+        const motion = Math.max(0, Math.min(1, Math.max(speed / 0.75, flow / 0.45, stepDist / 1.4)));
+        const smooth = motion * motion * (3 - 2 * motion);
+        alpha = 0.18 + 0.82 * smooth;
+      }
 
       // Expanding cyan sonar ring for live Breakaway Comets (< 120s)
-      if (!dimmed) {
-        const cometAt = st.cometAtBySym.get(d.sym);
-        if (cometAt && (nowMs - cometAt) < 120000) {
-          const phase = ((ts * 0.0014) % 1);
-          ctx.beginPath();
-          ctx.arc(sx, sy, sr + 3 + phase * 22, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(34,211,238,${(1 - phase) * 0.85})`;
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-        }
+      if (!dimmed && isFreshComet) {
+        const phase = ((ts * 0.0014) % 1);
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr + 3 + phase * 22, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(34,211,238,${(1 - phase) * 0.85})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
       }
 
       // Smooth velocity comet tail ONLY on genuine liquid surges in Institutional Flow mode
-      const dx = (d.x - d.px) * cam.z, dy = (d.y - d.py) * cam.z;
-      const stepDist = Math.hypot(dx, dy);
       const showTail = !dimmed && (st.swarmAxisMode === 'flow'
         ? Boolean(d.cometHot === 1)
         : Boolean(d.turnCr >= 2.0 && (speed >= 0.7 || stepDist >= 0.6)));
@@ -2494,10 +2536,10 @@
         }
       }
 
-      // Color by Day % OR Sector
+      // Color by Day % OR Sector (smoothly scaled by velocity-based alpha)
       let fill;
       if (st.swarmColorBy === 'sector') {
-        ctx.globalAlpha = dimmed ? 0.11 : 0.86;
+        ctx.globalAlpha = dimmed ? 0.11 : (0.86 * alpha);
         fill = sectorColorFor(d.secIdx);
       } else {
         ctx.globalAlpha = 1;
@@ -2523,13 +2565,12 @@
       if (st.swarmAxisMode === 'flow' && d.cir >= 0.80 && d.dayPct > 0 && d.flowImpY >= 0.20) {
         ctx.beginPath();
         ctx.arc(sx, sy, drawR + 2.2, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(52,211,153,0.45)';
+        ctx.strokeStyle = `rgba(52,211,153,${0.45 * alpha})`;
         ctx.lineWidth = 1.1;
         ctx.stroke();
       }
 
-      // Blend3 Top-20 always-visible emerald/cyan diamond halo + PH-063 Holy-Grail double-pulse ring
-      const b3Rank = st.b3Top20.get(d.sym);
+      // Blend4/Blend3 Top-20 always-visible emerald/cyan diamond halo + PH-063 Holy-Grail double-pulse ring
       if (b3Rank) {
         const dr = drawR + 5.5;
         ctx.beginPath();
@@ -2573,8 +2614,8 @@
         ctx.stroke();
       }
 
-      // Labels (normal mode: Blend3 Top-20, Held, Search, Hover, deep zoom; spotlight mode handled cleanly below)
-      if (!spot && (isHot || b3Rank || q || d.held || (cam.z >= 3.5 && sr >= 3.2))) {
+      // Labels (normal mode: Blend4 Top-20, Held, Search, Hover, deep zoom; spotlight & flash labels drawn in foreground)
+      if (!spot && !isFlashing && (isHot || b3Rank || q || d.held || (cam.z >= 3.5 && sr >= 3.2))) {
         ctx.font = (isHot || d.held || (b3Rank && b3Rank <= 4)) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : (b3Rank ? (b3Rank <= 4 ? '#6ee7b7' : '#a5f3fc') : 'rgba(226,232,240,0.82)'));
@@ -2615,6 +2656,10 @@
       if (!bucket) { bucket = []; st.swarmGrid.set(key, bucket); }
       bucket.push(d);
 
+      const fTs = st.cometFlashBySym.get(d.sym);
+      if (fTs && (nowMs - fTs) < COMET_FLASH_MS) {
+        flashingList.push({ d, elapsed: nowMs - fTs });
+      }
       if (spot) {
         const isSpotlit = spot.type === 'sym'
           ? d.sym === spot.value
@@ -2626,6 +2671,44 @@
         }
       } else {
         drawDot(d, false, false);
+      }
+    }
+
+    // Foreground pass for 6-second Live Comet / Chime Visual Radar Flash (double pulse + bold callout label)
+    if (flashingList.length) {
+      for (let i = 0; i < flashingList.length; i++) {
+        const { d, elapsed } = flashingList[i];
+        const fade = Math.max(0, 1 - (elapsed / COMET_FLASH_MS));
+        const sx = d.sx, sy = d.sy, sr = d.sr;
+        const p1 = (elapsed / 950) % 1;
+        const p2 = ((elapsed + 475) / 950) % 1;
+        // Soft bright halo behind triggering comet
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr + 12, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(34,211,238,${0.32 * fade})`;
+        ctx.fill();
+        // Outer electric cyan radar pulse
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr + 5 + p1 * 34, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(34,211,238,${(1 - p1) * fade * 0.95})`;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        // Inner white/gold secondary shockwave
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr + 4 + p2 * 26, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(253,224,71,${(1 - p2) * fade * 0.85})`;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        // Crisp white ring + bold callout label
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr + 2.5, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255,255,255,${0.95 * fade})`;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.font = '700 11px "DM Mono", ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(1, fade * 1.4)})`;
+        ctx.fillText(`☄️ ${d.sym} ${pctStr(d.dayPct)}`, sx, sy - sr - 12);
       }
     }
 
@@ -2747,6 +2830,7 @@
       st.swarmPinSym = null;
       st.swarmHoverSym = null;
       st.swarmSpotlight = null;
+      st.swarmHoverSpotlight = null;
       syncAnimationLoop();
     }
   }
@@ -2873,6 +2957,8 @@
     executeSellIoc,
     focusComet,
     spotlightSector,
+    hoverSpotlight,
+    clearHoverSpotlight,
     clearSwarmSpotlight,
     toggleChime,
     toggleExpand,
