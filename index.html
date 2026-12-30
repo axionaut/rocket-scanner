@@ -265,37 +265,27 @@
           <button id="searchClear" type="button" onclick="CK.clearSearch()" title="Clear search" class="hidden absolute right-1.5 w-5 h-5 rounded text-obs-t3 hover:text-obs-t1 hover:bg-obs-raised font-mono text-xs items-center justify-center cursor-pointer">&times;</button>
         </div>
         <span id="lblUniverseCount" class="px-2 py-1 rounded-lg bg-obs-bg border border-obs-border font-mono text-[11px] text-obs-t2"></span>
-        <!-- Segmented Table | Universe Swarm Visual Toggle -->
+        <!-- Segmented Universe Swarm (Default) | Table Visual Toggle -->
         <div id="gridViewToggle" class="inline-flex items-center p-0.5 rounded-lg bg-obs-bg border border-obs-border font-mono text-[11px]">
-          <button id="btnViewTable" type="button" onclick="window.RSPond&&window.RSPond.setMode('table')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Table</button>
-          <button id="btnViewPond" type="button" onclick="window.RSPond&&window.RSPond.setMode('pond')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent flex items-center gap-1"><span>✨</span><span>Universe Swarm</span></button>
+          <button id="btnViewPond" type="button" onclick="window.RSPond&&window.RSPond.setMode('pond')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1"><span>✨</span><span>Universe Swarm</span></button>
+          <button id="btnViewTable" type="button" onclick="window.RSPond&&window.RSPond.setMode('table')" class="px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent">Table</button>
         </div>
-        <span class="hidden md:inline-flex items-center gap-1.5 font-mono text-[11px] text-obs-t3 pl-2">
-          <span class="inline-block w-2 h-2 rounded-sm bg-emerald-400"></span>&ge;+60%
-          <span class="inline-block w-2 h-2 rounded-sm bg-amber-400 ml-1.5"></span>+35–59%
-          <span class="inline-block w-2 h-2 rounded-sm bg-slate-600 ml-1.5"></span>0–34%
-          <span class="inline-block w-2 h-2 rounded-sm bg-red-500 ml-1.5"></span>&lt;0%
-        </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
         <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
-          Physics: <strong id="lblActiveRegime" class="text-obs-t1">4-Dial Comb3</strong>
-        </span>
-        <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
-          Active Grid: <strong id="lblActiveGrid" class="text-obs-t1">8 Models</strong>
-        </span>
-        <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
           Feed: <strong id="lblFeed" class="text-obs-t3">connecting…</strong>
         </span>
-        <span class="px-2.5 py-1 rounded-lg bg-obs-bg border border-obs-border text-obs-t2">
-          Weight Sum: <strong id="lblWeightSum" class="text-orange-300">100.0%</strong>
+        <span class="hidden">
+          <strong id="lblActiveRegime">4-Dial Comb3</strong>
+          <strong id="lblActiveGrid">Swarm</strong>
+          <strong id="lblWeightSum">100.0%</strong>
         </span>
       </div>
     </div>
 
-    <!-- Full-Width Stocks × 8 Winning Models Matrix (NO Status Column) -->
-    <div id="rankTableWrap" class="w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl">
+    <!-- Full-Width Stocks Table (hidden by default — Universe Swarm is default view) -->
+    <div id="rankTableWrap" class="hidden w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl">
       <div class="w-full overflow-x-auto">
         <table id="rankTable" class="w-full border-collapse text-left">
           <thead id="gridThead" class="bg-[#090d14] border-b border-obs-border text-[11px] text-obs-t2 select-none"></thead>
@@ -304,10 +294,10 @@
       </div>
     </div>
 
-    <div id="gridPager" class="w-full"></div>
+    <div id="gridPager" class="hidden w-full"></div>
 
-    <!-- Live Universe Swarm / Sector Gravity / Holdings Runway Visual Mode (hidden in default Table mode) -->
-    <div id="pondVizHost" class="hidden w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl"></div>
+    <!-- Live Universe Swarm / Sector Gravity / Holdings Runway Visual Mode (DEFAULT VIEW) -->
+    <div id="pondVizHost" class="w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl"></div>
 
     <!-- Placeholder: Open Positions Table (wired by coding agent from #rankOpenPositions) -->
     <section id="rankOpenPositions" class="w-full bg-obs-card border border-obs-border rounded-xl overflow-hidden shadow-xl">

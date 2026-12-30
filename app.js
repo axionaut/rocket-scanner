@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 15:22 IST'; // release build date (IST)
-const APP_VERSION=2157;
+const BUILD_TS='2026-12-30 15:34 IST'; // release build date (IST)
+const APP_VERSION=2158;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17139,13 +17139,14 @@ async function syncNativeKiteEntries(){
     const r=await kiteBridgeRequest([],'EXECUTE',true);
     if(!r.ok)throw Error(r.why||'Kite submission unconfirmed');
     if(r.orderId){
-      showToast('Submitted '+escHtml(r.symbol)+' to Kite. Waiting for confirmed fill and target GTT.',5000);
+      showToast('Submitted '+escHtml(r.symbol)+' to Kite (Order #'+escHtml(r.orderId)+'). Waiting for fill; D-048 GTT arms at +0.60%.',6000);
       loadAutoBuyStatus();followUp=true;
     }
   }catch(e){
     const msg=String(e?.message||e||'');
     if(!/A Kite basket transfer is already running|Cash left is below the minimum all-in allocation|Entry no longer fits available cash|Cash unavailable|Completed 5-minute ATR history is loading/i.test(msg)){
-      reportKiteBasketOutcome(false,'Immediate Auto-Buy: '+msg,'BUY','native-entry');
+      showToast('Kite Order Error: '+escHtml(msg),7000);
+      reportKiteBasketOutcome(false,'Kite Bridge Order: '+msg,'BUY','native-entry');
     }
   }finally{
     _nativeEntryBusy=false;
@@ -17153,6 +17154,7 @@ async function syncNativeKiteEntries(){
     if(followUp)setTimeout(()=>syncNativeKiteEntries().catch(()=>{}),250);
   }
 }
+window.triggerNativeKiteEntries=function(){return syncNativeKiteEntries().catch(()=>{});};
 // Manual Scanner_Sell basket export retired: all sells/swaps execute directly via GTT/bridge path.
 let _kiteSellSent=null,_kiteSellBusy=false;
 async function syncSellBasketToKite(){

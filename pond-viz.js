@@ -32,7 +32,7 @@
   }
 
   const st = {
-    mode: 'table',          // 'table' | 'pond' (Visual mode: Universe Swarm default)
+    mode: 'pond',           // 'pond' (Universe Swarm DEFAULT ON LOAD) | 'table'
     subView: 'swarm',       // 'swarm' | 'sectors' | 'runway'
     sectorFilter: null,     // canonical sector name shared across ALL visual tabs
     swarmLegendFilter: null,// null | 'up' | 'down' | 'fast' | 'held' | 'b3top20' | 'sec:<idx>'
@@ -79,8 +79,11 @@
       aboveVwap: false,      // vwapPct >= 0
       cir80: false,          // cir >= 0.80
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
+      drifting: false,       // Whole-day harmonic drift >= +0.45
+      bleeding: false,       // Whole-day harmonic drift <= -0.45
     },
-    showBlend4Overlay: false, // default OFF per Maya+Nolan
+    sectorSort: 'dayPct',    // 'dayPct' (default) | 'flow5m' | 'hodCnt'
+    trailCache: new Map(),   // sym -> { ts, loading, pts: [[dayPct, cir, hhmm], ...] } (30s TTL)
     relTape: { medianDayPct: 0, medianCir: 0.5, medianVwapPct: 0, ready: false, lastAt: 0 },
     swarmDots: [],          // array of dot objects
     swarmBySym: new Map(),  // sym -> dot
@@ -101,7 +104,6 @@
     comets: [],             // recent Breakaway Comets from 0-token radar
     cometAtBySym: new Map(),// sym -> ts (for expanding sonar rings)
     cometFlashBySym: new Map(), // sym -> ts (6s high-contrast radar flash + bold callout on every comet trigger / chime)
-    b3Top20: new Map(),     // sym -> rank (1..20) for optional Blend4 diamond halo
     wavefronts: [],         // top surging sectors
     chimeOn: false,
   };
@@ -232,6 +234,12 @@
     return Boolean(d && d.bandPct > 0 && Number.isFinite(d.ucRoom) && d.ucRoom > -900 && d.ucRoom <= 0.3);
   }
 
+  function activeHDrift(d) {
+    if (!d) return 0;
+    const v = st.swarmScaleMode === 'rel' ? d.hDriftDayRel : d.hDriftDayAbs;
+    return Number.isFinite(v) ? v : 0;
+  }
+
   function passesSwarmFilters(d) {
     if (!d) return false;
     const flt = st.swarmFilters;
@@ -246,6 +254,8 @@
         : (Number.isFinite(d.dayPct) ? d.dayPct : 0);
       if (!(xVal > 0 && has50L && Number.isFinite(d.cir) && d.cir >= 0.75)) return false;
     }
+    if (flt.drifting && !(activeHDrift(d) >= 0.45)) return false;
+    if (flt.bleeding && !(activeHDrift(d) <= -0.45)) return false;
     return true;
   }
 
@@ -260,7 +270,6 @@
     if (f === 'down') return d.dayPct < -0.15;
     if (f === 'fast') return d.cometHot === 1 || ((Number.isFinite(d.flow5mCr) && d.flow5mCr >= 0.50) && d.velPct >= 0.5);
     if (f === 'held') return !!d.held;
-    if (f === 'b3top20') return st.b3Top20.has(d.sym);
     if (f.startsWith('sec:')) return d.secIdx === Number(f.slice(4));
     return true;
   }
@@ -351,6 +360,8 @@
         st.swarmFilters.aboveVwap = false;
         st.swarmFilters.cir80 = false;
         st.swarmFilters.topRight = false;
+        st.swarmFilters.drifting = false;
+        st.swarmFilters.bleeding = false;
       }
       if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held) {
         st.swarmScope = 'all';
@@ -397,7 +408,8 @@
           <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
           <button type="button" data-swarm-flt="cir80" onclick="window.RSPond.toggleSwarmFilter('cir80')" title="Keep only strong Close-In-Range ≥ 80%" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">CIR ≥ 80%</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
-          <button type="button" id="btnBlend4Overlay" onclick="window.RSPond.toggleBlend4Overlay()" title="Overlay T-1 Blend4 #1–20 diamond halos (off by default)" class="px-2 py-0.5 rounded-md border cursor-pointer">◈ Blend4 #1-20</button>
+          <button type="button" data-swarm-flt="drifting" onclick="window.RSPond.toggleSwarmFilter('drifting')" title="Whole-day harmonic rocket drift (hDrift ≥ +0.45)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">↗ Drifting</button>
+          <button type="button" data-swarm-flt="bleeding" onclick="window.RSPond.toggleSwarmFilter('bleeding')" title="Whole-day harmonic bleed drift (hDrift ≤ -0.45)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">↙ Bleeding</button>
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
         </div>
         <div class="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
@@ -970,63 +982,104 @@
   function renderSectorsView() {
     const el = $('pondSubSectors');
     if (!el) return;
-    const bySec = new Map();
-    for (const r of st.rows.slice(0, 120)) {
-      const sec = r.sector || 'Other';
-      if (!bySec.has(sec)) bySec.set(sec, []);
-      bySec.get(sec).push(r);
-    }
-    const groups = [...bySec.entries()].map(([sector, list]) => {
-      const validDay = list.filter(x => fin(x.dayPct));
-      const avgDay = validDay.length ? validDay.reduce((a, b) => a + b.dayPct, 0) / validDay.length : 0;
-      const validSc = list.filter(x => fin(x.combined));
-      const avgScore = validSc.length ? validSc.reduce((a, b) => a + b.combined, 0) / validSc.length : 0;
-      const inNet = list.filter(x => x.rank <= 15).length;
-      return { sector, list, count: list.length, avgDay, avgScore, inNet };
-    }).sort((a, b) => b.count - a.count || b.avgDay - a.avgDay);
-
-    if (!groups.length) {
-      el.innerHTML = '<div class="py-10 text-center text-xs font-mono text-obs-t3">Loading Top-120 Blend3 sector clusters…</div>';
+    if (!st.swarmDots.length) {
+      el.innerHTML = '<div class="py-10 text-center text-xs font-mono text-obs-t3">Loading full live Tradeable universe sectors…</div>';
+      startSwarmStream();
+      fetchSwarmData();
       return;
     }
 
-    const maxCnt = Math.max(1, groups[0].count);
+    // Feed Sector Gravity strictly from the full live Tradeable universe (st.swarmDots)
+    const bySec = new Map();
+    let tradeableTotal = 0;
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const d = st.swarmDots[i];
+      if (!d || !d.tradeable) continue;
+      tradeableTotal++;
+      const sec = (st.swarmSectors[d.secIdx] || 'Other').trim() || 'Other';
+      let list = bySec.get(sec);
+      if (!list) { list = []; bySec.set(sec, list); }
+      list.push(d);
+    }
+
+    const groups = [...bySec.entries()].map(([sector, list]) => {
+      let sumDay = 0, validDay = 0, totalFlow5mCr = 0, greenCnt = 0, hodCnt = 0;
+      for (let i = 0; i < list.length; i++) {
+        const x = list[i];
+        if (fin(x.dayPct)) { sumDay += x.dayPct; validDay++; if (x.dayPct > 0.15) greenCnt++; }
+        const f5 = fin(x.flow5mCr) ? Math.max(0, x.flow5mCr) : 0;
+        totalFlow5mCr += f5;
+        if (x.dayPct > 0.5 && x.cir >= 0.75 && f5 >= 0.50) hodCnt++;
+      }
+      const avgDay = validDay ? sumDay / validDay : 0;
+      // Top 3 strongest liquid leaders: ≥₹50L/5m first, sorted by Day % descending
+      const sortedLeaders = [...list].sort((a, b) => {
+        const aLiq = (fin(a.flow5mCr) && a.flow5mCr >= 0.50) ? 1 : 0;
+        const bLiq = (fin(b.flow5mCr) && b.flow5mCr >= 0.50) ? 1 : 0;
+        if (bLiq !== aLiq) return bLiq - aLiq;
+        return (b.dayPct || 0) - (a.dayPct || 0);
+      });
+      return { sector, list, count: list.length, avgDay, totalFlow5mCr, greenCnt, hodCnt, top3: sortedLeaders.slice(0, 3) };
+    });
+
+    const sortMode = st.sectorSort || 'dayPct';
+    if (sortMode === 'flow5m') {
+      groups.sort((a, b) => (b.totalFlow5mCr - a.totalFlow5mCr) || (b.avgDay - a.avgDay));
+    } else if (sortMode === 'hodCnt') {
+      groups.sort((a, b) => (b.hodCnt - a.hodCnt) || (b.avgDay - a.avgDay));
+    } else {
+      groups.sort((a, b) => (b.avgDay - a.avgDay) || (b.totalFlow5mCr - a.totalFlow5mCr));
+    }
+
+    if (!groups.length) {
+      el.innerHTML = '<div class="py-10 text-center text-xs font-mono text-obs-t3">No live Tradeable sectors available right now.</div>';
+      return;
+    }
+
+    const maxFlow = Math.max(1, ...groups.map(g => g.totalFlow5mCr));
     const activeSecNorm = st.sectorFilter ? normSec(st.sectorFilter) : null;
+    const sortBtnCls = on => 'px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
+      (on ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200 font-semibold' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
+
     el.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-[11px] font-mono text-obs-t3">
-        <div><strong class="text-obs-t1">Sector Gravity Map</strong> — Top-120 Blend3 candidates · Click any bubble to filter <strong class="text-cyan-200">Universe Swarm</strong> · Click a stock chip to zoom</div>
-        <div class="flex items-center gap-2">
-          ${activeSecNorm ? `<button type="button" onclick="window.RSPond.clearSectorFilter()" class="px-2 py-0.5 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer">Clear: ${esc(st.sectorFilter)} &times;</button>` : ''}
-          <span>${groups.length} active sectors</span>
+        <div><strong class="text-obs-t1">Sector Gravity</strong> — Full Live Tradeable Universe (<strong class="text-obs-t1">${tradeableTotal.toLocaleString('en-IN')}</strong> stocks · ${groups.length} sectors)</div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span>Sort:</span>
+          <button type="button" onclick="window.RSPond.setSectorSort('dayPct')" class="${sortBtnCls(sortMode === 'dayPct')}">Avg Day %</button>
+          <button type="button" onclick="window.RSPond.setSectorSort('flow5m')" class="${sortBtnCls(sortMode === 'flow5m')}">5m ₹Flow</button>
+          <button type="button" onclick="window.RSPond.setSectorSort('hodCnt')" class="${sortBtnCls(sortMode === 'hodCnt')}">HOD Count</button>
+          ${activeSecNorm ? `<button type="button" onclick="window.RSPond.clearSectorFilter()" class="ml-1 px-2 py-0.5 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer">Clear: ${esc(st.sectorFilter)} &times;</button>` : ''}
         </div>
       </div>
       <div class="flex flex-wrap items-center justify-center gap-3.5 py-2">
         ${groups.map(g => {
-          const size = Math.round(156 + (g.count / maxCnt) * 96);
+          const flowNorm = Math.log1p(g.totalFlow5mCr) / Math.log1p(maxFlow);
+          const size = Math.round(168 + flowNorm * 82);
           const pos = g.avgDay >= 0;
-          const intensity = Math.min(0.32, 0.08 + Math.abs(g.avgDay) * 0.05);
+          const intensity = Math.min(0.34, 0.09 + Math.abs(g.avgDay) * 0.055);
           const isActive = activeSecNorm && normSec(g.sector) === activeSecNorm;
           const bg = pos ? `rgba(16,185,129,${intensity.toFixed(2)})` : `rgba(239,68,68,${intensity.toFixed(2)})`;
-          const brd = isActive ? 'rgba(34,211,238,0.95)' : (pos ? 'rgba(52,211,153,0.45)' : 'rgba(248,113,113,0.45)');
+          const brd = isActive ? 'rgba(34,211,238,0.95)' : (pos ? 'rgba(52,211,153,0.48)' : 'rgba(248,113,113,0.45)');
           const secJs = jsAttr(g.sector);
-          const top3 = g.list.slice(0, 3);
+          const flowLbl = g.totalFlow5mCr >= 1 ? `₹${g.totalFlow5mCr.toFixed(1)}Cr` : `₹${Math.round(g.totalFlow5mCr * 100)}L`;
           return `
-            <div onclick="window.RSPond.setSectorFilter('${secJs}','swarm')" role="button" tabindex="0"
-                 title="Click to filter ${esc(g.sector)} in Universe Swarm (${g.count} Blend3 stocks)"
+            <div onclick="window.RSPond.spotlightSectorAndSwarm('${secJs}')" role="button" tabindex="0"
+                 title="Click to spotlight ${esc(g.sector)} in Universe Swarm (${g.greenCnt}/${g.count} green · 5m Flow ${flowLbl} · ${g.hodCnt} HOD)"
                  class="rounded-full flex flex-col items-center justify-center text-center p-3 transition-all hover:scale-[1.04] cursor-pointer ${isActive ? 'ring-2 ring-cyan-400/80 shadow-lg shadow-cyan-500/30' : 'shadow-lg'}"
                  style="width:${size}px;height:${size}px;background:radial-gradient(circle at 35% 30%, ${bg}, rgba(9,13,20,0.94));border:1.5px solid ${brd};">
-              <div class="text-[11px] font-bold text-obs-t1 leading-tight px-2 truncate max-w-[90%]" title="${esc(g.sector)}">${esc(g.sector)}</div>
+              <div class="text-[11px] font-bold text-obs-t1 leading-tight px-2 truncate max-w-[92%]" title="${esc(g.sector)}">${esc(g.sector)}</div>
               <div class="font-mono text-xs font-bold mt-0.5 ${pos ? 'text-emerald-300' : 'text-red-300'}">${pctStr(g.avgDay)}</div>
-              <div class="font-mono text-[10px] text-obs-t3">${g.count} stocks${g.inNet ? ` · <span class="text-cyan-300">${g.inNet} in rim</span>` : ''}</div>
+              <div class="font-mono text-[9.5px] text-obs-t2">${flowLbl}/5m · <span class="text-emerald-300">${g.greenCnt}</span>/${g.count} green${g.hodCnt ? ` · <span class="text-cyan-300">${g.hodCnt} HOD</span>` : ''}</div>
               <div class="mt-1.5 flex flex-wrap items-center justify-center gap-1 px-1">
-                ${top3.map(s => `<button type="button" onclick="event.stopPropagation();window.RSPond.focusStock('${jsAttr(s.symbol)}','swarm')"
+                ${g.top3.map(s => `<button type="button" onclick="event.stopPropagation();window.RSPond.focusStock('${jsAttr(s.sym)}')"
                     class="px-1.5 py-0.5 rounded bg-obs-bg/85 border border-obs-border text-[9.5px] font-mono text-obs-t1 hover:border-cyan-400 hover:text-cyan-200 cursor-pointer"
-                    title="Zoom to #${s.rank} ${esc(s.symbol)} (${pctStr(s.dayPct)}) in Universe Swarm">${esc(s.symbol)}</button>`).join('')}
+                    title="Locate ${esc(s.sym)} (${pctStr(s.dayPct)} · ₹${(s.flow5mCr || 0).toFixed(2)}Cr/5m) in Universe Swarm">${esc(s.sym)}</button>`).join('')}
               </div>
               <div class="mt-1.5 flex items-center justify-center gap-1">
-                <button type="button" onclick="event.stopPropagation();window.RSPond.setSectorFilter('${secJs}','swarm')"
+                <button type="button" onclick="event.stopPropagation();window.RSPond.spotlightSectorAndSwarm('${secJs}')"
                     class="px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-400/40 text-[9px] font-mono text-cyan-200 cursor-pointer"
-                    title="View ${esc(g.sector)} in Universe Swarm">✨ Swarm</button>
+                    title="Spotlight ${esc(g.sector)} in Universe Swarm">✨ Swarm</button>
               </div>
             </div>
           `;
@@ -1207,15 +1260,10 @@
       btn.className = 'swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
         (on ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 font-semibold' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
     });
-    const b4Btn = $('btnBlend4Overlay');
-    if (b4Btn) {
-      b4Btn.className = 'px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
-        (st.showBlend4Overlay ? 'bg-cyan-500/25 border-cyan-400/60 text-cyan-100 font-semibold' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
-    }
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
       const flt = st.swarmFilters;
-      const nonDefault = !flt.hideUc || flt.min50L || flt.aboveVwap || flt.cir80 || flt.topRight || st.showBlend4Overlay || !!st.sectorFilter || !!st.swarmLegendFilter;
+      const nonDefault = !flt.hideUc || flt.min50L || flt.aboveVwap || flt.cir80 || flt.topRight || flt.drifting || flt.bleeding || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
     renderSwarmLegend();
@@ -1618,6 +1666,8 @@
       st.swarmFilters.aboveVwap = false;
       st.swarmFilters.cir80 = false;
       st.swarmFilters.topRight = false;
+      st.swarmFilters.drifting = false;
+      st.swarmFilters.bleeding = false;
     }
     if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held) {
       st.swarmScope = 'all';
@@ -1643,7 +1693,7 @@
     st.swarmByIdx = new Array(j.syms.length);
     for (let i = 0; i < j.rows.length; i++) {
       const row = j.rows[i];
-      // Locked SSE init schema [0..14]: [idx, secIdx, ltp, dayPct, cir, turnCr, emaVel, tradeable, bandPct, ucRoom, vwapPct, flowImp, cometHot, flow5mCr, relVol]
+      // Locked SSE init schema [0..17]: [idx, secIdx, ltp, dayPct, cir, turnCr, emaVel, tradeable, bandPct, ucRoom, vwapPct, flowImp, cometHot, flow5mCr, relVol, hDriftDayAbs, hDriftDayRel, hDrift30]
       const idx = row[0], secIdx = row[1], ltp = row[2], dayPct = row[3], cir = row[4], turnCr = row[5], vel = row[6], trd = row[7] ? 1 : 0;
       const bandPct = Number.isFinite(row[8]) ? row[8] : 0;
       const ucRoom = Number.isFinite(row[9]) ? row[9] : -999;
@@ -1652,6 +1702,9 @@
       const cometHot = row[12] ? 1 : 0;
       const flow5mCr = Number.isFinite(row[13]) ? row[13] : 0;
       const relVol = Number.isFinite(row[14]) ? row[14] : 1;
+      const hDriftDayAbs = Number.isFinite(row[15]) ? row[15] : 0;
+      const hDriftDayRel = Number.isFinite(row[16]) ? row[16] : 0;
+      const hDrift30 = Number.isFinite(row[17]) ? row[17] : 0;
       const sym = j.syms[idx];
       if (!sym) continue;
       let d = st.swarmBySym.get(sym);
@@ -1662,6 +1715,7 @@
         d = {
           idx, sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel, burstPct: 0, tradeable: !!trd,
           bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
+          hDriftDayAbs, hDriftDayRel, hDrift30,
           relDayPct: dayPct, relVwapPct: vwapPct,
           r: rad, held: heldSet.has(sym),
           x: w * 0.5 + Math.cos(ha) * 140,
@@ -1681,6 +1735,7 @@
         d.turnCr = turnCr; d.velPct = vel; d.tradeable = !!trd; d.r = rad; d.held = heldSet.has(sym);
         d.bandPct = bandPct; d.ucRoom = ucRoom; d.vwapPct = vwapPct; d.flowImpY = flowImpY;
         d.cometHot = cometHot; d.flow5mCr = flow5mCr; d.relVol = relVol;
+        d.hDriftDayAbs = hDriftDayAbs; d.hDriftDayRel = hDriftDayRel; d.hDrift30 = hDrift30;
       }
       st.swarmByIdx[idx] = d;
       nextDots.push(d);
@@ -1697,15 +1752,12 @@
       }
     }
     if (Array.isArray(j.wavefronts)) st.wavefronts = j.wavefronts;
-    if (j.b3Top20 && typeof j.b3Top20 === 'object') {
-      st.b3Top20.clear();
-      for (const [k, v] of Object.entries(j.b3Top20)) st.b3Top20.set(k, Number(v));
-    }
     computeRelativeTapeBaselines();
     recomputeSwarmTargets();
     updateSwarmCountLabel();
     renderCometStrip();
     renderSwarmLegend();
+    if (st.subView === 'sectors') renderSectorsView();
     if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
   }
 
@@ -1716,7 +1768,7 @@
     const innerW = w - padX * 2, innerH = h - padY * 2;
     if (Array.isArray(j.d)) {
       for (let i = 0; i < j.d.length; i++) {
-        // Locked SSE delta schema [0..11]: [idx, ltp, dayPct, cir, turnCr, emaVel, vwapPct, flowImp, cometHot, flow5mCr, relVol, ucRoom]
+        // Locked SSE delta schema [0..14]: [idx, ltp, dayPct, cir, turnCr, emaVel, vwapPct, flowImp, cometHot, flow5mCr, relVol, ucRoom, hDriftDayAbs, hDriftDayRel, hDrift30]
         const row = j.d[i];
         const d = st.swarmByIdx[row[0]];
         if (!d) continue;
@@ -1736,6 +1788,9 @@
         if (Number.isFinite(row[9])) d.flow5mCr = row[9];
         if (Number.isFinite(row[10])) d.relVol = row[10];
         if (Number.isFinite(row[11])) d.ucRoom = row[11];
+        if (Number.isFinite(row[12])) d.hDriftDayAbs = row[12];
+        if (Number.isFinite(row[13])) d.hDriftDayRel = row[13];
+        if (Number.isFinite(row[14])) d.hDrift30 = row[14];
         d.r = flowRadiusFor(d.flow5mCr);
         if (st.relTape.ready) {
           d.relDayPct = (Number.isFinite(d.dayPct) ? d.dayPct : 0) - (st.relTape.medianDayPct || 0);
@@ -1747,6 +1802,7 @@
         computeRelativeTapeBaselines();
         if (st.swarmScaleMode === 'rel') recomputeSwarmTargets();
         updateSwarmCountLabel();
+        if (st.subView === 'sectors') renderSectorsView();
       }
     }
     let cometStripDirty = false;
@@ -1769,10 +1825,6 @@
     }
     if (cometStripDirty || (Date.now() - (st._lastCometStripAt || 0) > 750)) {
       renderCometStrip();
-    }
-    if (j.b3Top20 && typeof j.b3Top20 === 'object') {
-      st.b3Top20.clear();
-      for (const [k, v] of Object.entries(j.b3Top20)) st.b3Top20.set(k, Number(v));
     }
     if (st.swarmPinSym || st.swarmHoverSym) {
       const active = st.swarmPinSym || st.swarmHoverSym;
@@ -1804,7 +1856,7 @@
   }
 
   async function fetchSwarmData() {
-    if (st.mode !== 'pond' || st.subView !== 'swarm' || st.swarmFetching) return;
+    if (st.mode !== 'pond' || (st.subView !== 'swarm' && st.subView !== 'sectors') || st.swarmFetching) return;
     st.swarmFetching = true;
     try {
       const r = await fetch(HELPER + '/api/universe-swarm', { cache: 'no-store' });
@@ -1813,10 +1865,6 @@
       if (!j || !Array.isArray(j.rows)) return;
       st.swarmSectors = Array.isArray(j.sectors) ? j.sectors : [];
       st.swarmCount = j.rows.length;
-      if (j.b3Top20 && typeof j.b3Top20 === 'object') {
-        st.b3Top20.clear();
-        for (const [k, v] of Object.entries(j.b3Top20)) st.b3Top20.set(k, Number(v));
-      }
 
       const heldSet = new Set(st.heldRows.map(x => x.symbol));
       const w = st.swarmCanvasW || 960;
@@ -1832,6 +1880,9 @@
         const relVol = Number.isFinite(row[12]) ? row[12] : 1;
         const bandPct = Number.isFinite(row[13]) ? row[13] : 0;
         const ucRoom = Number.isFinite(row[14]) ? row[14] : -999;
+        const hDriftDayAbs = Number.isFinite(row[15]) ? row[15] : 0;
+        const hDriftDayRel = Number.isFinite(row[16]) ? row[16] : 0;
+        const hDrift30 = Number.isFinite(row[17]) ? row[17] : 0;
         let d = st.swarmBySym.get(sym);
         const rad = flowRadiusFor(flow5mCr);
         if (!d) {
@@ -1840,6 +1891,7 @@
           d = {
             sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel5, burstPct: 0, tradeable: !!trd,
             bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
+            hDriftDayAbs, hDriftDayRel, hDrift30,
             relDayPct: dayPct, relVwapPct: vwapPct,
             r: rad, held: heldSet.has(sym),
             x: w * 0.5 + Math.cos(ha) * 140,
@@ -1876,6 +1928,9 @@
           d.cometHot = cometHot;
           d.flow5mCr = flow5mCr;
           d.relVol = relVol;
+          d.hDriftDayAbs = hDriftDayAbs;
+          d.hDriftDayRel = hDriftDayRel;
+          d.hDrift30 = hDrift30;
           d.r = rad;
           d.held = heldSet.has(sym);
         }
@@ -1887,9 +1942,29 @@
       updateSwarmCountLabel();
       renderCometStrip();
       if (st.swarmColorBy === 'sector') renderSwarmLegend();
+      if (st.subView === 'sectors') renderSectorsView();
       if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
     } catch (_) { /* ignore transient poll errors */ }
     finally { st.swarmFetching = false; }
+  }
+
+  // On-demand full-day harmonic breadcrumb trail fetcher (09:20 -> now, 30s client cache, zero ambient spiderweb!)
+  function ensureSwarmTrail(sym) {
+    if (!sym) return null;
+    const now = Date.now();
+    const cur = st.trailCache.get(sym);
+    if (cur && (cur.loading || (now - cur.ts) < 30000)) return cur;
+    const entry = { ts: now, loading: true, pts: cur && Array.isArray(cur.pts) ? cur.pts : [] };
+    st.trailCache.set(sym, entry);
+    fetch(HELPER + '/api/swarm/trail?sym=' + encodeURIComponent(sym), { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => {
+        entry.loading = false;
+        entry.ts = Date.now();
+        if (j && j.ok && Array.isArray(j.pts)) entry.pts = j.pts;
+      })
+      .catch(() => { entry.loading = false; });
+    return entry;
   }
 
   function hitTestSwarm(clientX, clientY) {
@@ -2178,14 +2253,30 @@
     const dayCls = d.dayPct >= 0 ? 'text-emerald-400' : 'text-red-400';
     const velCls = d.velPct >= 0.3 ? 'text-cyan-300' : d.velPct <= -0.3 ? 'text-red-300' : 'text-obs-t2';
     const isPinned = st.swarmPinSym === d.sym;
+    ensureSwarmTrail(d.sym);
     const chartRes = renderMiniChartHtml(d, isPinned);
     const flow5mStr = (fin(d.flow5mCr) && d.flow5mCr > 0) ? fmtFlowRs(d.flow5mCr * 1e7) : fmtFlowRs(chartRes.flow5mRs);
     const isRel = st.swarmScaleMode === 'rel';
     const vwapSide = (d.vwapPct >= 0) ? 'Above' : 'Below';
+    const hDrift = activeHDrift(d);
+    const h30 = Number.isFinite(d.hDrift30) ? d.hDrift30 : 0;
+    const driftSigned = (hDrift >= 0 ? '+' : '') + hDrift.toFixed(2);
+    const driftLbl = hDrift >= 0.45
+      ? `<span class="text-emerald-300">↗ Rocket (${driftSigned})</span>`
+      : hDrift <= -0.45
+        ? `<span class="text-red-300">↙ Bleed (${driftSigned})</span>`
+        : `<span class="text-obs-t2">↔ Chop (${driftSigned})</span>`;
+    const inflectHtml = (hDrift >= 0.45 && h30 <= -0.35)
+      ? ' <span class="px-1 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-300 border border-amber-400/40">⚠ Fading</span>'
+      : (hDrift <= -0.45 && h30 >= 0.35)
+        ? ' <span class="px-1 py-0.5 rounded text-[9px] bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">↺ Turning</span>'
+        : '';
     const relRowHtml = isRel
       ? `<div class="text-obs-t3">vs Tape Median</div><div class="text-right font-semibold text-sky-300">${pctStr(d.relDayPct)}</div>
-         <div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${pctStr(d.vwapPct)} (${vwapSide})</div>`
-      : `<div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${pctStr(d.vwapPct)} (${vwapSide})</div>`;
+         <div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${pctStr(d.vwapPct)} (${vwapSide})</div>
+         <div class="text-obs-t3">Day Drift</div><div class="text-right font-semibold">${driftLbl}${inflectHtml}</div>`
+      : `<div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${pctStr(d.vwapPct)} (${vwapSide})</div>
+         <div class="text-obs-t3">Day Drift</div><div class="text-right font-semibold">${driftLbl}${inflectHtml}</div>`;
     tip.innerHTML = `
       <div class="flex items-start justify-between gap-2 mb-1">
         <div>
@@ -2371,8 +2462,6 @@
       const speed = Math.abs(d.velPct || 0);
       const dx = (d.x - d.px) * cam.z, dy = (d.y - d.py) * cam.z;
       const stepDist = Math.hypot(dx, dy);
-      const showB4 = st.showBlend4Overlay || st.swarmLegendFilter === 'b3top20';
-      const b3Rank = showB4 ? st.b3Top20.get(d.sym) : null;
       const cometAt = st.cometAtBySym.get(d.sym);
       const isFreshComet = Boolean(cometAt && (nowMs - cometAt) < 120000);
       const flashAt = st.cometFlashBySym.get(d.sym);
@@ -2383,7 +2472,7 @@
       let alpha;
       if (dimmed) {
         alpha = 0.10;
-      } else if (isSpotlit || isHot || d.held || b3Rank || isFreshComet || isFlashing || q) {
+      } else if (isSpotlit || isHot || d.held || isFreshComet || isFlashing || q) {
         alpha = 1.0;
       } else {
         alpha = flowAlphaFor(f5);
@@ -2483,20 +2572,6 @@
 
       if (dimmed) return;
 
-      // Optional Blend4 #1-20 diamond halo (OFF by default)
-      if (b3Rank) {
-        const dr = drawR + 5.5;
-        ctx.beginPath();
-        ctx.moveTo(sx, sy - dr);
-        ctx.lineTo(sx + dr, sy);
-        ctx.lineTo(sx, sy + dr);
-        ctx.lineTo(sx - dr, sy);
-        ctx.closePath();
-        ctx.strokeStyle = b3Rank <= 4 ? 'rgba(52,211,153,0.98)' : 'rgba(34,211,238,0.88)';
-        ctx.lineWidth = b3Rank <= 4 ? 2.1 : 1.5;
-        ctx.stroke();
-      }
-
       // Outer Gold Ring = Held Positions ONLY (plus crisp white/cyan ring for Spotlight or Hover)
       if (isSpotlit) {
         ctx.beginPath();
@@ -2518,12 +2593,12 @@
         ctx.stroke();
       }
 
-      // Labels (normal mode: Held, Hover, Search, Blend4 when toggled, deep zoom)
-      if (!spot && !isFlashing && (isHot || b3Rank || q || d.held || (cam.z >= 3.0 && sr >= 5.0))) {
-        ctx.font = (isHot || d.held || (b3Rank && b3Rank <= 4)) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
+      // Labels (normal mode: Held, Hover, Search, deep zoom)
+      if (!spot && !isFlashing && (isHot || q || d.held || (cam.z >= 3.0 && sr >= 5.0))) {
+        ctx.font = (isHot || d.held) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : (b3Rank ? (b3Rank <= 4 ? '#6ee7b7' : '#a5f3fc') : 'rgba(226,232,240,0.85)'));
-        ctx.fillText(b3Rank ? `#${b3Rank} ${d.sym}` : d.sym, sx, sy - drawR - (d.held || b3Rank ? 7 : 4));
+        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : 'rgba(226,232,240,0.85)');
+        ctx.fillText(d.sym, sx, sy - drawR - (d.held ? 7 : 4));
       }
     };
 
@@ -2592,6 +2667,61 @@
       for (let i = 0; i < instMidList.length; i++) drawDot(instMidList[i], false, false);
       for (let i = 0; i < instTopList.length; i++) drawDot(instTopList[i], false, false);
       for (let i = 0; i < heldTopList.length; i++) drawDot(heldTopList[i], false, false);
+    }
+
+    // Zero-Spaghetti Full-Day Harmonic Breadcrumb Trail (09:20 -> now) ONLY for Hovered or Pinned dot!
+    if (hotSym) {
+      const tr = st.trailCache.get(hotSym);
+      const hotDot = st.swarmBySym.get(hotSym);
+      if (tr && Array.isArray(tr.pts) && tr.pts.length >= 2 && hotDot) {
+        const padX = 44, padY = 38;
+        const innerW = w - padX * 2, innerH = h - padY * 2;
+        const isRelT = st.swarmScaleMode === 'rel';
+        const medDayT = isRelT ? (st.relTape.medianDayPct || 0) : 0;
+        const toScreen = (dp, cir) => {
+          const xDay = Math.max(-10, Math.min(10, dp - medDayT));
+          const wx = padX + ((xDay + 10) / 20) * innerW;
+          const wy = padY + (1 - Math.max(0, Math.min(1, cir))) * innerH;
+          return [(wx - cam.ox) * cam.z, (wy - cam.oy) * cam.z];
+        };
+        const hd = activeHDrift(hotDot);
+        const rgb = hd >= 0.45 ? '52,211,153' : hd <= -0.45 ? '248,113,113' : '56,189,248';
+        const pts = tr.pts;
+        const nP = pts.length;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 1; i < nP; i++) {
+          const [x0, y0] = toScreen(pts[i - 1][0], pts[i - 1][1]);
+          const [x1, y1] = toScreen(pts[i][0], pts[i][1]);
+          const frac = i / nP;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.strokeStyle = `rgba(${rgb},${(0.14 + 0.78 * frac).toFixed(2)})`;
+          ctx.lineWidth = 1.1 + 1.9 * frac;
+          ctx.stroke();
+        }
+        // Connect final breadcrumb smoothly to live dot position
+        const [lx, ly] = toScreen(pts[nP - 1][0], pts[nP - 1][1]);
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(hotDot.sx, hotDot.sy);
+        ctx.strokeStyle = `rgba(${rgb},0.92)`;
+        ctx.lineWidth = 2.8;
+        ctx.stroke();
+        // Crisp start anchor dot + timestamp micro-label (e.g. 09:20)
+        const [sx0, sy0] = toScreen(pts[0][0], pts[0][1]);
+        ctx.beginPath();
+        ctx.arc(sx0, sy0, 3.0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${rgb},0.65)`;
+        ctx.fill();
+        ctx.font = '600 9px "DM Mono", ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(${rgb},0.80)`;
+        ctx.fillText(pts[0][2] || '09:20', sx0, sy0 - 6);
+        ctx.restore();
+      }
     }
 
     // Foreground pass for 6-second Live Comet / Chime Visual Radar Flash (double pulse + bold callout label)
@@ -2683,8 +2813,8 @@
       resizeSwarmCanvas();
       st.rafId = requestAnimationFrame(drawSwarmFrame);
     }
-    // Manage sub-second 350ms Swarm SSE stream strictly when Swarm is active & visible (zero leaks!)
-    const shouldStreamSwarm = st.mode === 'pond' && st.subView === 'swarm' && st.activeTab === 'grid' && !document.hidden;
+    // Manage sub-second 350ms Swarm SSE stream when Swarm or Sector Gravity is active & visible (zero leaks!)
+    const shouldStreamSwarm = st.mode === 'pond' && (st.subView === 'swarm' || st.subView === 'sectors') && st.activeTab === 'grid' && !document.hidden;
     if (shouldStreamSwarm) {
       updatePhaseBadge();
       startSwarmStream();
@@ -2798,14 +2928,24 @@
     updateSwarmCountLabel();
   }
 
-  function toggleBlend4Overlay() {
-    st.showBlend4Overlay = !st.showBlend4Overlay;
-    updateSwarmColorButtons();
+  function setSectorSort(mode) {
+    if (!['dayPct', 'flow5m', 'hodCnt'].includes(mode)) return;
+    st.sectorSort = mode;
+    if (st.subView === 'sectors') renderSectorsView();
+  }
+
+  function spotlightSectorAndSwarm(sectorName) {
+    const clean = sectorName ? String(sectorName).trim() : '';
+    if (!clean) return;
+    st.sectorFilter = null;
+    if (st.swarmLegendFilter && st.swarmLegendFilter.startsWith('sec:')) st.swarmLegendFilter = null;
+    updateSectorFilterPill();
+    setSubView('swarm');
+    spotlightSector(clean);
   }
 
   function resetSwarmFilters() {
-    st.swarmFilters = { hideUc: true, min50L: false, aboveVwap: false, cir80: false, topRight: false };
-    st.showBlend4Overlay = false;
+    st.swarmFilters = { hideUc: true, min50L: false, aboveVwap: false, cir80: false, topRight: false, drifting: false, bleeding: false };
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
     updateSectorFilterPill();
@@ -2882,8 +3022,9 @@
     setSwarmScope,
     setSwarmColor,
     toggleSwarmFilter,
-    toggleBlend4Overlay,
     resetSwarmFilters,
+    setSectorSort,
+    spotlightSectorAndSwarm,
     setSectorFilter,
     clearSectorFilter,
     focusStock,
@@ -2915,4 +3056,14 @@
     onSearch,
     _state: st,
   };
+
+  // Auto-open Universe Swarm as the DEFAULT view on page load (Tradeable + Hide UC ON, zero extra click!)
+  const bootDefaultSwarm = () => {
+    if ($('pondVizHost') && st.mode === 'pond') setMode('pond');
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootDefaultSwarm, { once: true });
+  } else {
+    requestAnimationFrame(bootDefaultSwarm);
+  }
 })();
