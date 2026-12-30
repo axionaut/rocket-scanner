@@ -14,8 +14,22 @@
   const normSec = s => String(s || 'Other').trim().toLowerCase() || 'other';
   const inr = v => (fin(v) ? Math.round(v).toLocaleString('en-IN') : '—');
   const pctStr = v => (fin(v) ? (v >= 0 ? '+' : '') + v.toFixed(2) + '%' : '—');
-  // Exact shared Y-axis mapping (matches backend dev/swarm-stream.cjs & dev/server.js 100%)
+  // Exact shared Y-axis mapping & 1-Channel = 1-Variable 5m ₹Flow radius/opacity helpers
   const flowCrToY = cr => Math.max(0, Math.min(1, Math.log1p(Math.max(0, cr) * 10) / Math.log1p(100)));
+  function flowRadiusFor(flow5mCr) {
+    const f = Number.isFinite(flow5mCr) ? Math.max(0, flow5mCr) : 0;
+    if (f < 0.10) return 2.4;
+    if (f < 0.50) return 3.5 + ((f - 0.10) / 0.40) * 1.5;
+    if (f < 2.00) return 6.0 + ((f - 0.50) / 1.50) * 2.5;
+    return 9.0 + Math.min(3.0, Math.log1p(f - 2.00) * 1.4);
+  }
+  function flowAlphaFor(flow5mCr) {
+    const f = Number.isFinite(flow5mCr) ? Math.max(0, flow5mCr) : 0;
+    if (f < 0.10) return 0.24;
+    if (f < 0.50) return 0.55;
+    if (f < 2.00) return 0.95;
+    return 1.0;
+  }
 
   const st = {
     mode: 'table',          // 'table' | 'pond' (Visual mode: Universe Swarm default)
@@ -54,19 +68,20 @@
     swarmCam: { z: 1, tz: 1, ox: 0, oy: 0, tox: 0, toy: 0 },
     drag: null,             // { view: 'swarm', x0, y0, x1, y1, moved: false }
     suppressClickUntil: 0,
-    // Full-universe model-free Swarm state (~2,500 stocks, zero artificial gravity)
-    swarmAxisMode: 'flow',   // 'flow' (Institutional Flow: vs VWAP% x 5m ₹Flow) | 'daycir' (Day% x CIR)
-    swarmScaleMode: 'abs',   // 'abs' (Absolute) | 'rel' (Relative vs unfiltered Tradeable tape)
+    // Full-universe unified Swarm state (~2,500 stocks: Day% x Day Range CIR, Size/Glow = 5m ₹Flow, Solid/Hollow = VWAP side)
+    swarmAxisMode: 'unified',
+    swarmScaleMode: 'abs',   // 'abs' (Absolute Day%) | 'rel' (Day% - Median Tradeable Day%)
     swarmColorBy: 'day',     // 'day' | 'sector'
     swarmScope: 'tradeable', // 'tradeable' (default) | 'all'
     swarmFilters: {
       hideUc: true,          // default ON: excludes ucRoom > -900 && ucRoom <= 0.3 (when bandPct > 0)
       min50L: false,         // flow5mCr >= 0.50
+      aboveVwap: false,      // vwapPct >= 0
       cir80: false,          // cir >= 0.80
-      topRight: false,       // (isRel ? relVwapPct > 0 : vwapPct > 0) && flow5mCr >= 0.50 && cir >= 0.75
+      topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
     },
-    showBlend4Overlay: false, // default OFF per Maya+Nolan so bottom-floor T-1 diamonds never contradict Top-Right
-    relTape: { medianVwapPct: 0, medianFlowY: 0, ready: false, lastAt: 0 },
+    showBlend4Overlay: false, // default OFF per Maya+Nolan
+    relTape: { medianDayPct: 0, medianCir: 0.5, medianVwapPct: 0, ready: false, lastAt: 0 },
     swarmDots: [],          // array of dot objects
     swarmBySym: new Map(),  // sym -> dot
     swarmByIdx: [],         // integer idx -> dot (for 350ms dirty-delta SSE)
@@ -223,11 +238,12 @@
     if (flt.hideUc && isDotUcLocked(d)) return false;
     const has50L = (Number.isFinite(d.flow5mCr) && d.flow5mCr >= 0.50) || d.cometHot === 1;
     if (flt.min50L && !has50L) return false;
+    if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
     if (flt.cir80 && !(Number.isFinite(d.cir) && d.cir >= 0.80)) return false;
     if (flt.topRight) {
       const xVal = st.swarmScaleMode === 'rel'
-        ? (Number.isFinite(d.relVwapPct) ? d.relVwapPct : ((d.vwapPct || 0) - (st.relTape.medianVwapPct || 0)))
-        : (Number.isFinite(d.vwapPct) ? d.vwapPct : 0);
+        ? (Number.isFinite(d.relDayPct) ? d.relDayPct : ((d.dayPct || 0) - (st.relTape.medianDayPct || 0)))
+        : (Number.isFinite(d.dayPct) ? d.dayPct : 0);
       if (!(xVal > 0 && has50L && Number.isFinite(d.cir) && d.cir >= 0.75)) return false;
     }
     return true;
@@ -332,6 +348,7 @@
       if (!passesSwarmFilters(d)) {
         if (st.swarmFilters.hideUc && isDotUcLocked(d)) st.swarmFilters.hideUc = false;
         st.swarmFilters.min50L = false;
+        st.swarmFilters.aboveVwap = false;
         st.swarmFilters.cir80 = false;
         st.swarmFilters.topRight = false;
       }
@@ -366,11 +383,8 @@
         <div id="swarmControlBar" class="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
           <span class="text-obs-t3 mr-1"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> stocks</span>
           <span class="text-obs-t3">Scale:</span>
-          <button type="button" data-swarm-scl="abs" onclick="window.RSPond.setSwarmScale('abs')" title="Raw VWAP% × Live 5m ₹Flow" class="swarm-scl-btn px-2 py-0.5 rounded-md border cursor-pointer">Absolute</button>
-          <button type="button" data-swarm-scl="rel" onclick="window.RSPond.setSwarmScale('rel')" title="Relative vs unfiltered Tradeable tape median & surge percentile" class="swarm-scl-btn px-2 py-0.5 rounded-md border cursor-pointer">Relative</button>
-          <span class="text-obs-t3 ml-1">Axes:</span>
-          <button type="button" data-swarm-ax="flow" onclick="window.RSPond.setSwarmAxis('flow')" class="swarm-ax-btn px-2 py-0.5 rounded-md border cursor-pointer">Institutional Flow</button>
-          <button type="button" data-swarm-ax="daycir" onclick="window.RSPond.setSwarmAxis('daycir')" class="swarm-ax-btn px-2 py-0.5 rounded-md border cursor-pointer">Day% × Range</button>
+          <button type="button" data-swarm-scl="abs" onclick="window.RSPond.setSwarmScale('abs')" title="Raw Day % × Day Range (CIR)" class="swarm-scl-btn px-2 py-0.5 rounded-md border cursor-pointer">Absolute</button>
+          <button type="button" data-swarm-scl="rel" onclick="window.RSPond.setSwarmScale('rel')" title="Day % vs unfiltered Tradeable tape median × Day Range (CIR)" class="swarm-scl-btn px-2 py-0.5 rounded-md border cursor-pointer">Relative</button>
           <span class="text-obs-t3 ml-1">Scope:</span>
           <button type="button" data-swarm-scp="tradeable" onclick="window.RSPond.setSwarmScope('tradeable')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">Tradeable</button>
           <button type="button" data-swarm-scp="all" onclick="window.RSPond.setSwarmScope('all')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">All</button>
@@ -379,9 +393,10 @@
           <button type="button" data-swarm-clr="sector" onclick="window.RSPond.setSwarmColor('sector')" class="swarm-clr-btn px-2 py-0.5 rounded-md border cursor-pointer">Sector</button>
           <span class="text-obs-t3 ml-1">Filter:</span>
           <button type="button" data-swarm-flt="hideUc" onclick="window.RSPond.toggleSwarmFilter('hideUc')" title="Exclude stocks pinned near Upper Circuit (ucRoom ≤ 0.3%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Hide UC</button>
-          <button type="button" data-swarm-flt="min50L" onclick="window.RSPond.toggleSwarmFilter('min50L')" title="Keep only liquid ≥₹50L/5m flow" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">≥₹50L/5m</button>
+          <button type="button" data-swarm-flt="min50L" onclick="window.RSPond.toggleSwarmFilter('min50L')" title="Keep only liquid ≥₹50L/5m institutional flow" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">≥₹50L/5m</button>
+          <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
           <button type="button" data-swarm-flt="cir80" onclick="window.RSPond.toggleSwarmFilter('cir80')" title="Keep only strong Close-In-Range ≥ 80%" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">CIR ≥ 80%</button>
-          <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Institutional Breakout quadrant (>VWAP/Median · ≥₹50L/5m · CIR≥75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
+          <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
           <button type="button" id="btnBlend4Overlay" onclick="window.RSPond.toggleBlend4Overlay()" title="Overlay T-1 Blend4 #1–20 diamond halos (off by default)" class="px-2 py-0.5 rounded-md border cursor-pointer">◈ Blend4 #1-20</button>
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
         </div>
@@ -413,7 +428,7 @@
             <span class="inline-flex items-center gap-1.5"><span class="text-cyan-300">━━●</span>Fast Velocity</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</span>
           </div>
-          <div id="swarmAxisCaption">X = Price vs VWAP % · Y = Live 5m ₹Flow Impulse · Bright ring = CIR ≥ 80% · Tails = Liquid ≥₹50L/5m Surge</div>
+          <div id="swarmAxisCaption">X = Day % (or vs Tape) · Y = Day Range (CIR) · Size &amp; Glow = Live 5m ₹Flow · Solid = &gt;VWAP · Hollow = &lt;VWAP Pullback</div>
         </div>
       </div>
 
@@ -1170,11 +1185,6 @@
       btn.className = 'swarm-clr-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
         (on ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
     });
-    document.querySelectorAll('.swarm-ax-btn').forEach(btn => {
-      const on = btn.getAttribute('data-swarm-ax') === st.swarmAxisMode;
-      btn.className = 'swarm-ax-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
-        (on ? 'bg-violet-500/20 border-violet-400/60 text-violet-200 font-semibold' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
-    });
     document.querySelectorAll('.swarm-scl-btn').forEach(btn => {
       const on = btn.getAttribute('data-swarm-scl') === st.swarmScaleMode;
       btn.className = 'swarm-scl-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
@@ -1182,15 +1192,9 @@
     });
     const cap = $('swarmAxisCaption');
     if (cap) {
-      if (st.swarmAxisMode === 'flow') {
-        cap.textContent = st.swarmScaleMode === 'rel'
-          ? 'X = vs Tape Median % · Y = Capacity-Damped RelVol Surge Percentile (P25–P95) · Unfiltered Tradeable Baseline'
-          : 'X = Price vs VWAP % · Y = Live 5m ₹Flow (₹10L–₹5Cr+) · Bright ring = CIR ≥ 80% · Tails = Liquid ≥₹50L/5m Surge';
-      } else {
-        cap.textContent = st.swarmScaleMode === 'rel'
-          ? 'X = Day % vs Tape Median · Y = Day Range (CIR) · Dot size = log(Turnover ₹Cr)'
-          : 'X = Live Day % · Y = Day Range (CIR) · Dot size = log(Turnover ₹Cr) · Zero Artificial Gravity';
-      }
+      cap.textContent = st.swarmScaleMode === 'rel'
+        ? 'X = Day % vs Tape Median · Y = Day Range (CIR) · Size & Glow = Live 5m ₹Flow · Solid = >VWAP · Hollow = <VWAP Pullback'
+        : 'X = Day % · Y = Day Range (CIR) · Size & Glow = Live 5m ₹Flow · Solid = >VWAP · Hollow = <VWAP Pullback';
     }
     document.querySelectorAll('.swarm-scp-btn').forEach(btn => {
       const on = btn.getAttribute('data-swarm-scp') === st.swarmScope;
@@ -1211,7 +1215,7 @@
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
       const flt = st.swarmFilters;
-      const nonDefault = !flt.hideUc || flt.min50L || flt.cir80 || flt.topRight || st.showBlend4Overlay || !!st.sectorFilter || !!st.swarmLegendFilter;
+      const nonDefault = !flt.hideUc || flt.min50L || flt.aboveVwap || flt.cir80 || flt.topRight || st.showBlend4Overlay || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
     renderSwarmLegend();
@@ -1242,9 +1246,10 @@
     if (st.swarmColorBy === 'day') {
       const f = st.swarmLegendFilter;
       leg.innerHTML = `
-        <button type="button" onclick="window.RSPond.toggleSwarmLegend('up')" class="${btnCls(f === 'up')}"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</button>
-        <button type="button" onclick="window.RSPond.toggleSwarmLegend('down')" class="${btnCls(f === 'down')}"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</button>
-        <button type="button" onclick="window.RSPond.toggleSwarmLegend('fast')" class="${btnCls(f === 'fast')}" title="Upward institutional comets (≥₹50L/5m & vel ≥ +0.5%)"><span class="text-cyan-300">━━●</span>Fast Velocity</button>
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('up')" class="${btnCls(f === 'up')}"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up (&gt;VWAP Solid)</button>
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('down')" class="${btnCls(f === 'down')}"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down</button>
+        <span class="inline-flex items-center gap-1.5 text-obs-t3" title="Hollow bright ring = trading below intraday VWAP"><span class="w-2.5 h-2.5 rounded-full border-2 border-emerald-400 bg-[#050911]"></span>&lt;VWAP Ring</span>
+        <button type="button" onclick="window.RSPond.toggleSwarmLegend('fast')" class="${btnCls(f === 'fast')}" title="Liquid institutional movers (≥₹50L/5m & vel ≥ +0.5%)"><span class="text-cyan-300">━━●</span>Fast Velocity</button>
         <button type="button" onclick="window.RSPond.toggleSwarmLegend('held')" class="${btnCls(f === 'held')}"><span class="w-2.5 h-2.5 rounded-full border-2 border-amber-400"></span>Held</button>
       `;
       if (isImmersive()) requestAnimationFrame(resizeSwarmCanvas);
@@ -1280,80 +1285,48 @@
     }
     if (pool.length < 10) pool = dots; // safe fallback after-hours
 
+    const dayArr = [];
+    const cirArr = [];
     const vwArr = [];
-    const flowYArr = [];
-    const surgeArr = [];
-    const calcSurge = d => {
-      const rv = Number.isFinite(d.relVol) ? Math.max(0, d.relVol) : 1;
-      const f5 = Number.isFinite(d.flow5mCr) ? Math.max(0, d.flow5mCr) : 0;
-      return Math.log1p(rv) * Math.min(1, Math.sqrt(f5 / 0.50));
-    };
-
     for (let i = 0; i < pool.length; i++) {
       const d = pool[i];
-      const vp = Number.isFinite(d.vwapPct) ? d.vwapPct : (Number.isFinite(d.dayPct) ? d.dayPct : 0);
-      vwArr.push(vp);
-      const fy = Number.isFinite(d.flowImpY) ? Math.max(0, Math.min(1, d.flowImpY)) : flowCrToY(d.flow5mCr || 0);
-      flowYArr.push(fy);
-      surgeArr.push(calcSurge(d));
+      dayArr.push(Number.isFinite(d.dayPct) ? d.dayPct : 0);
+      cirArr.push(Number.isFinite(d.cir) ? Math.max(0, Math.min(1, d.cir)) : 0.5);
+      vwArr.push(Number.isFinite(d.vwapPct) ? d.vwapPct : (Number.isFinite(d.dayPct) ? d.dayPct : 0));
     }
+    dayArr.sort((a, b) => a - b);
+    cirArr.sort((a, b) => a - b);
     vwArr.sort((a, b) => a - b);
-    flowYArr.sort((a, b) => a - b);
-    surgeArr.sort((a, b) => a - b);
 
     const med = arr => {
       if (!arr.length) return 0;
       const m = arr.length >> 1;
       return (arr.length & 1) ? arr[m] : (arr[m - 1] + arr[m]) * 0.5;
     };
+    const medDay = med(dayArr);
+    const medCir = med(cirArr);
     const medVwap = med(vwArr);
-    const medFlowY = med(flowYArr);
-    st.relTape = { medianVwapPct: medVwap, medianFlowY: medFlowY, ready: true, lastAt: Date.now() };
-
-    const nS = surgeArr.length;
-    const pctRank = v => {
-      if (!nS) return 0.5;
-      let lo = 0, hi = nS;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (surgeArr[mid] <= v) lo = mid + 1;
-        else hi = mid;
-      }
-      return Math.max(0, Math.min(1, lo / nS));
-    };
+    st.relTape = { medianDayPct: medDay, medianCir: medCir, medianVwapPct: medVwap, ready: true, lastAt: Date.now() };
 
     for (let i = 0; i < dots.length; i++) {
       const d = dots[i];
-      const vp = Number.isFinite(d.vwapPct) ? d.vwapPct : (Number.isFinite(d.dayPct) ? d.dayPct : 0);
+      const dp = Number.isFinite(d.dayPct) ? d.dayPct : 0;
+      const vp = Number.isFinite(d.vwapPct) ? d.vwapPct : dp;
+      d.relDayPct = dp - medDay;
       d.relVwapPct = vp - medVwap;
-      d.relSurgeRaw = calcSurge(d);
-      d.relSurgePct = pctRank(d.relSurgeRaw);
     }
   }
 
   function computeSwarmDotTarget(d, padX, padY, innerW, innerH) {
+    // Unified Canvas: X = Day % (or Day % - Median Tradeable Day % in Relative), Y = Raw Day Range (CIR 0%..100%) ALWAYS
     const isRel = st.swarmScaleMode === 'rel';
-    if (st.swarmAxisMode === 'flow') {
-      const rawX = isRel
-        ? (Number.isFinite(d.relVwapPct) ? d.relVwapPct : ((d.vwapPct || 0) - (st.relTape.medianVwapPct || 0)))
-        : (Number.isFinite(d.vwapPct) ? d.vwapPct : (Number.isFinite(d.dayPct) ? d.dayPct : 0));
-      const clampedX = Math.max(-6, Math.min(6, rawX));
-      const nx = (clampedX + 6) / 12;
-      const fy = isRel
-        ? (Number.isFinite(d.relSurgePct) ? Math.max(0, Math.min(1, d.relSurgePct)) : 0.5)
-        : (Number.isFinite(d.flowImpY) ? Math.max(0, Math.min(1, d.flowImpY)) : flowCrToY(d.flow5mCr || 0));
-      const ny = 1 - fy;
-      d.tx = padX + nx * innerW + d.jx * 4;
-      d.ty = padY + ny * innerH + d.jy * 4;
-    } else {
-      const rawDay = Number.isFinite(d.dayPct) ? d.dayPct : 0;
-      const xDay = isRel ? (rawDay - (st.relTape.medianVwapPct || 0)) : rawDay;
-      const clampedDay = Math.max(-10, Math.min(10, xDay));
-      const nx = (clampedDay + 10) / 20;
-      const ny = 1 - Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
-      d.tx = padX + nx * innerW + d.jx * 6;
-      d.ty = padY + ny * innerH + d.jy * 6;
-    }
+    const rawDay = Number.isFinite(d.dayPct) ? d.dayPct : 0;
+    const xDay = isRel ? (rawDay - (st.relTape.medianDayPct || 0)) : rawDay;
+    const clampedDay = Math.max(-10, Math.min(10, xDay));
+    const nx = (clampedDay + 10) / 20;
+    const ny = 1 - Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
+    d.tx = padX + nx * innerW + d.jx * 4;
+    d.ty = padY + ny * innerH + d.jy * 4;
   }
 
   function recomputeSwarmTargets() {
@@ -1419,32 +1392,37 @@
   }
 
   const COMET_LIVE_TTL_MS = 30000; // 30s strict freshness; ZERO sticky latch for already-fired comets
-  const COMET_FIRING_VEL_PCT = 0.35; // Must be actively accelerating right now
+  const COMET_FIRING_VEL_PCT = 0.25; // Must be actively accelerating right now
+
+  // Classify institutional live comet: 'hod' (▲ HOD Breakout) | 'dip' (↺ Heavy-Flow Dip Rebound) | null
+  function classifyLiveComet(d) {
+    if (!d || !d.tradeable) return null;
+    if (isDotUcLocked(d)) return null;
+    const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
+    if (f5 < 0.50) return null; // ZERO thin-floor < ₹50L/5m names ever!
+    const vel = Number.isFinite(d.velPct) ? d.velPct : 0;
+    if (vel < COMET_FIRING_VEL_PCT) return null;
+    const vp = Number.isFinite(d.vwapPct) ? d.vwapPct : 0;
+    const cir = Number.isFinite(d.cir) ? d.cir : 0;
+    const dp = Number.isFinite(d.dayPct) ? d.dayPct : 0;
+    const relX = Number.isFinite(d.relDayPct) ? d.relDayPct : (dp - (st.relTape.medianDayPct || 0));
+    if (vp >= 0 && cir >= 0.70 && (st.swarmScaleMode === 'rel' ? relX > 0.2 : dp > 0.5)) return 'hod';
+    if (vp < 0 && dp > 0.5 && vel >= 0.35) return 'dip';
+    return null;
+  }
 
   function liveCometScore(d) {
-    if (!d) return -Infinity;
+    const kind = classifyLiveComet(d);
+    if (!kind) return -Infinity;
+    const f5 = Math.max(0, Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0);
     const vel = Math.max(0, Number.isFinite(d.velPct) ? d.velPct : 0);
-    const flow = Math.max(0, Math.min(1, Number.isFinite(d.flowImpY) ? d.flowImpY : flowCrToY(d.flow5mCr || 0)));
     const cir = Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
-    const relBoost = st.swarmScaleMode === 'rel'
-      ? (Math.max(0, Number.isFinite(d.relSurgePct) ? d.relSurgePct : 0) * 6.0)
-      : 0;
-    return (d.cometHot ? 4.0 : 0) + flow * 10.0 + Math.min(2.5, vel) * 2.5 + cir * 1.5 + relBoost;
+    // Prioritize ▲ HOD breakouts first, then ↺ DIP institutional rebounds, ranked by live 5m ₹Flow + velocity
+    return (kind === 'hod' ? 100 : 0) + Math.log1p(f5 * 10) * 6.0 + Math.min(2.5, vel) * 3.0 + cir * 1.5;
   }
 
   function isActivelyFiringComet(d) {
-    if (!d || !d.tradeable) return false;
-    if (isDotUcLocked(d)) return false;
-    const hasFlow = (Number.isFinite(d.flow5mCr) && d.flow5mCr >= 0.50) || d.cometHot === 1;
-    if (!hasFlow) return false;
-    if (!Number.isFinite(d.cir) || d.cir < 0.65) return false;
-    const minVel = d.cometHot === 1 ? 0.25 : COMET_FIRING_VEL_PCT;
-    if (!Number.isFinite(d.velPct) || d.velPct < minVel) return false;
-    if (st.swarmScaleMode === 'rel') {
-      const relX = Number.isFinite(d.relVwapPct) ? d.relVwapPct : ((d.vwapPct || 0) - (st.relTape.medianVwapPct || 0));
-      return relX > 0.2;
-    }
-    return Number.isFinite(d.vwapPct) && d.vwapPct > 0 && Number.isFinite(d.dayPct) && d.dayPct > 0.5;
+    return classifyLiveComet(d) !== null;
   }
 
   function computeLiveWavefronts() {
@@ -1512,19 +1490,20 @@
       return `<button type="button" onclick="window.RSPond.spotlightSector('${jsAttr(w.sector)}')" onmouseenter="window.RSPond.hoverSpotlight('sector','${jsAttr(w.sector)}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(w.sector)} without zooming (${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}) · Click again or Esc to clear">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</button>`;
     }).join('');
 
-    // STRICTLY TOP-RIGHT INSTITUTIONAL BREAKOUT COMETS ONLY (ZERO thin bottom-right noise!)
+    // STRICTLY INSTITUTIONAL COMETS ONLY: ▲ HOD Breakouts first, then ↺ Heavy-Flow Dip Rebounds (ZERO <₹50L/5m noise!)
     const picked = [];
     const seen = new Set();
     const firingBreakaways = [];
     for (const c of (st.comets || [])) {
       if (!c || !c.sym || seen.has(c.sym)) continue;
       const d = st.swarmBySym.get(c.sym);
-      if (!d || !isActivelyFiringComet(d)) continue;
+      const kind = classifyLiveComet(d);
+      if (!d || !kind) continue;
       seen.add(c.sym);
       firingBreakaways.push({
         sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir,
-        vwapPct: d.vwapPct, relVwapPct: d.relVwapPct, flow5mCr: d.flow5mCr || 0,
-        score: liveCometScore(d), isBreakaway: true,
+        vwapPct: d.vwapPct, relDayPct: d.relDayPct, flow5mCr: d.flow5mCr || 0,
+        kind, score: liveCometScore(d), isBreakaway: true,
       });
     }
     firingBreakaways.sort((a, b) => b.score - a.score);
@@ -1541,8 +1520,8 @@
         seen.add(d.sym);
         picked.push({
           sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir,
-          vwapPct: d.vwapPct, relVwapPct: d.relVwapPct, flow5mCr: d.flow5mCr || 0,
-          isBreakaway: Boolean(d.cometHot === 1),
+          vwapPct: d.vwapPct, relDayPct: d.relDayPct, flow5mCr: d.flow5mCr || 0,
+          kind: classifyLiveComet(d), isBreakaway: Boolean(d.cometHot === 1),
         });
         if (picked.length >= 5) break;
       }
@@ -1552,23 +1531,27 @@
     const cHtml = picked.map(c => {
       const symSafe = String(c.sym || '').replace(/[^A-Z0-9._&-]/gi, '');
       const isSpot = spot && spot.type === 'sym' && spot.value === c.sym;
+      const isHod = c.kind === 'hod';
       const cls = isSpot
         ? 'px-2 py-0.5 rounded bg-cyan-500/40 border border-cyan-200 ring-1 ring-cyan-200/90 text-white font-bold shadow-sm shadow-cyan-400/50 cursor-pointer transition-all'
-        : c.isBreakaway
+        : isHod
           ? 'px-2 py-0.5 rounded bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300 text-cyan-100 font-bold shadow-sm shadow-cyan-500/30 cursor-pointer transition-all'
-          : 'px-2 py-0.5 rounded bg-obs-bg hover:bg-obs-raised border border-obs-borderHi text-obs-t1 cursor-pointer transition-all';
+          : 'px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 cursor-pointer transition-all';
       const flowTier = c.flow5mCr >= 5.0 ? '₹5Cr+' : c.flow5mCr >= 2.0 ? '₹2Cr+' : '₹50L+';
+      const tagHtml = isHod
+        ? '<span class="text-[9px] text-emerald-300 font-bold">▲HOD</span>'
+        : '<span class="text-[9px] text-amber-300 font-bold">↺DIP</span>';
       const metricHtml = isRel
-        ? `<span class="text-sky-300">${pctStr(c.relVwapPct)}</span> <span class="text-[9px] text-obs-t3">vs tape</span>`
+        ? `<span class="text-sky-300">${pctStr(c.relDayPct)}</span> <span class="text-[9px] text-obs-t3">vs tape</span>`
         : `<span class="text-emerald-300">${pctStr(c.dayPct)}</span>`;
       const tipFlow = c.flow5mCr > 0 ? `₹${c.flow5mCr.toFixed(2)}Cr/5m` : flowTier;
-      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · 5m Flow ${tipFlow} · VWAP ${pctStr(c.vwapPct)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${c.isBreakaway ? '☄️' : '⚡'} ${esc(c.sym)} ${metricHtml} <span class="text-[9px] text-cyan-300/90">${flowTier}</span></button>`;
+      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · ${isHod ? 'HOD Breakout (>VWAP)' : 'Heavy-Flow Dip Rebound (<VWAP)'} · 5m Flow ${tipFlow} · VWAP ${pctStr(c.vwapPct)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${isHod ? '☄️' : '⚡'} ${esc(c.sym)} ${metricHtml} ${tagHtml} <span class="text-[9px] text-cyan-300/90">${flowTier}</span></button>`;
     }).join('');
     const clearSpotHtml = spot
       ? `<button type="button" onclick="window.RSPond.clearSwarmSpotlight()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 text-[10px] cursor-pointer transition-all" title="Clear spotlight (Esc)">✕ Clear</button>`
       : '';
     box.onmouseleave = clearHoverSpotlight;
-    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">No Top-Right breakouts firing right now</span>'} ${wfHtml} ${clearSpotHtml}`;
+    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">No ≥₹50L/5m HOD breakouts or dip rebounds firing right now</span>'} ${wfHtml} ${clearSpotHtml}`;
   }
 
   function hoverSpotlight(type, value) {
@@ -1632,6 +1615,7 @@
     if (!passesSwarmFilters(d)) {
       if (st.swarmFilters.hideUc && isDotUcLocked(d)) st.swarmFilters.hideUc = false;
       st.swarmFilters.min50L = false;
+      st.swarmFilters.aboveVwap = false;
       st.swarmFilters.cir80 = false;
       st.swarmFilters.topRight = false;
     }
@@ -1671,14 +1655,14 @@
       const sym = j.syms[idx];
       if (!sym) continue;
       let d = st.swarmBySym.get(sym);
-      const rad = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, turnCr)) * 2.1);
+      const rad = flowRadiusFor(flow5mCr);
       if (!d) {
         const ha = hashAngle(sym);
         const hb = hashAngle(sym + '_j');
         d = {
-          idx, sym, secIdx, ltp, prevLtp: ltp, dayPct, cir, turnCr, velPct: vel, burstPct: 0, tradeable: !!trd,
+          idx, sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel, burstPct: 0, tradeable: !!trd,
           bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
-          relVwapPct: vwapPct, relSurgeRaw: 0, relSurgePct: 0.5,
+          relDayPct: dayPct, relVwapPct: vwapPct,
           r: rad, held: heldSet.has(sym),
           x: w * 0.5 + Math.cos(ha) * 140,
           y: h * 0.5 + Math.sin(ha) * 140,
@@ -1693,7 +1677,7 @@
         };
         st.swarmBySym.set(sym, d);
       } else {
-        d.idx = idx; d.secIdx = secIdx; d.ltp = ltp; d.dayPct = dayPct; d.cir = cir;
+        d.idx = idx; d.secIdx = secIdx; d.ltp = ltp; d.prevDayPct = d.dayPct; d.dayPct = dayPct; d.prevCir = d.cir; d.cir = cir;
         d.turnCr = turnCr; d.velPct = vel; d.tradeable = !!trd; d.r = rad; d.held = heldSet.has(sym);
         d.bandPct = bandPct; d.ucRoom = ucRoom; d.vwapPct = vwapPct; d.flowImpY = flowImpY;
         d.cometHot = cometHot; d.flow5mCr = flow5mCr; d.relVol = relVol;
@@ -1737,6 +1721,10 @@
         const d = st.swarmByIdx[row[0]];
         if (!d) continue;
         d.prevLtp = d.ltp;
+        if (Math.abs(row[2] - d.dayPct) > 0.02 || Math.abs(row[3] - d.cir) > 0.005) {
+          d.prevDayPct = d.dayPct;
+          d.prevCir = d.cir;
+        }
         d.ltp = row[1];
         d.dayPct = row[2];
         d.cir = row[3];
@@ -1748,9 +1736,10 @@
         if (Number.isFinite(row[9])) d.flow5mCr = row[9];
         if (Number.isFinite(row[10])) d.relVol = row[10];
         if (Number.isFinite(row[11])) d.ucRoom = row[11];
-        d.r = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, d.turnCr)) * 2.1);
+        d.r = flowRadiusFor(d.flow5mCr);
         if (st.relTape.ready) {
-          d.relVwapPct = (Number.isFinite(d.vwapPct) ? d.vwapPct : d.dayPct) - st.relTape.medianVwapPct;
+          d.relDayPct = (Number.isFinite(d.dayPct) ? d.dayPct : 0) - (st.relTape.medianDayPct || 0);
+          d.relVwapPct = (Number.isFinite(d.vwapPct) ? d.vwapPct : d.dayPct) - (st.relTape.medianVwapPct || 0);
         }
         computeSwarmDotTarget(d, padX, padY, innerW, innerH);
       }
@@ -1844,14 +1833,14 @@
         const bandPct = Number.isFinite(row[13]) ? row[13] : 0;
         const ucRoom = Number.isFinite(row[14]) ? row[14] : -999;
         let d = st.swarmBySym.get(sym);
-        const rad = 2.2 + Math.min(5.5, Math.log10(1 + Math.max(0, turnCr)) * 2.1);
+        const rad = flowRadiusFor(flow5mCr);
         if (!d) {
           const ha = hashAngle(sym);
           const hb = hashAngle(sym + '_j');
           d = {
-            sym, secIdx, ltp, prevLtp: ltp, dayPct, cir, turnCr, velPct: vel5, burstPct: 0, tradeable: !!trd,
+            sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel5, burstPct: 0, tradeable: !!trd,
             bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
-            relVwapPct: vwapPct, relSurgeRaw: 0, relSurgePct: 0.5,
+            relDayPct: dayPct, relVwapPct: vwapPct,
             r: rad, held: heldSet.has(sym),
             x: w * 0.5 + Math.cos(ha) * 140,
             y: h * 0.5 + Math.sin(ha) * 140,
@@ -1868,6 +1857,10 @@
         } else {
           const burst = (d.ltp > 0 && ltp > 0) ? ((ltp - d.ltp) / d.ltp) * 100 : 0;
           d.prevLtp = d.ltp;
+          if (Math.abs(dayPct - d.dayPct) > 0.02 || Math.abs(cir - d.cir) > 0.005) {
+            d.prevDayPct = d.dayPct;
+            d.prevCir = d.cir;
+          }
           d.ltp = ltp;
           d.secIdx = secIdx;
           d.dayPct = dayPct;
@@ -2188,9 +2181,11 @@
     const chartRes = renderMiniChartHtml(d, isPinned);
     const flow5mStr = (fin(d.flow5mCr) && d.flow5mCr > 0) ? fmtFlowRs(d.flow5mCr * 1e7) : fmtFlowRs(chartRes.flow5mRs);
     const isRel = st.swarmScaleMode === 'rel';
+    const vwapSide = (d.vwapPct >= 0) ? 'Above' : 'Below';
     const relRowHtml = isRel
-      ? `<div class="text-obs-t3">vs Tape · Surge</div><div class="text-right font-semibold text-sky-300">${pctStr(d.relVwapPct)} · P${Math.round((d.relSurgePct || 0) * 100)}</div>`
-      : `<div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-red-300'}">${pctStr(d.vwapPct)}</div>`;
+      ? `<div class="text-obs-t3">vs Tape Median</div><div class="text-right font-semibold text-sky-300">${pctStr(d.relDayPct)}</div>
+         <div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${pctStr(d.vwapPct)} (${vwapSide})</div>`
+      : `<div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${pctStr(d.vwapPct)} (${vwapSide})</div>`;
     tip.innerHTML = `
       <div class="flex items-start justify-between gap-2 mb-1">
         <div>
@@ -2257,13 +2252,13 @@
     ctx.fillStyle = '#050911';
     ctx.fillRect(0, 0, w, h);
 
-    // Dynamic Flow Field axes & quadrant labels (auto-update accurately when zoomed!)
+    // Unified Day % × Day Range (CIR) axes, Tape Reference Crosshairs & Faint 4-Quadrant Watermarks
     {
       const padX = 44, padY = 38;
       const innerW = w - padX * 2, innerH = h - padY * 2;
       const worldXToScreen = wx => (wx - cam.ox) * cam.z;
       const worldYToScreen = wy => (wy - cam.oy) * cam.z;
-      const xMaxAbs = st.swarmAxisMode === 'flow' ? 6 : 10;
+      const xMaxAbs = 10;
       const pctToScreenX = pct => worldXToScreen(padX + ((pct + xMaxAbs) / (xMaxAbs * 2)) * innerW);
       const yNormToScreenY = yn => worldYToScreen(padY + (1 - yn) * innerH);
 
@@ -2287,94 +2282,76 @@
         ctx.beginPath(); ctx.moveTo(sx, 22); ctx.lineTo(sx, h - 22); ctx.stroke();
         ctx.fillStyle = Math.abs(pct) < 0.01 ? (isRel ? 'rgba(125,211,252,0.85)' : 'rgba(203,213,225,0.68)') : 'rgba(148,163,184,0.48)';
         const lbl = Math.abs(pct) < 0.01
-          ? (isRel ? 'TAPE MEDIAN' : (st.swarmAxisMode === 'flow' ? 'VWAP' : '0%'))
+          ? (isRel ? 'TAPE MEDIAN' : '0%')
           : (pct > 0 ? '+' : '') + (tickStep < 1 ? pct.toFixed(1) : Math.round(pct)) + '%';
         ctx.fillText(lbl, sx, h - 7);
       }
-      // Horizontal Y lines (EXACT shared flowCrToY formula in Absolute mode; P25/P50/P80/P95 in Relative mode)
+      // Horizontal Y lines: Raw Day Range (CIR 0%..100%) ALWAYS
       ctx.textAlign = 'left';
-      const yGuides = st.swarmAxisMode === 'flow'
-        ? (isRel
-          ? [[0.25, 'P25'], [0.50, 'P50'], [0.80, 'P80'], [0.95, 'P95']]
-          : [[flowCrToY(0.10), '₹10L'], [flowCrToY(0.50), '₹50L'], [flowCrToY(2.0), '₹2Cr'], [flowCrToY(5.0), '₹5Cr+']])
-        : [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']];
+      const yGuides = [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']];
       for (const [yn, ylbl] of yGuides) {
         const sy = yNormToScreenY(yn);
         if (sy < 22 || sy > h - 22) continue;
-        const isRef = isRel ? Math.abs(yn - 0.50) < 0.01 : (ylbl === '₹50L' || Math.abs(yn - 0.50) < 0.01);
-        ctx.strokeStyle = isRef ? (isRel ? 'rgba(56,189,248,0.34)' : 'rgba(148,163,184,0.24)') : 'rgba(100,116,139,0.12)';
+        ctx.strokeStyle = Math.abs(yn - 0.50) < 0.01 ? 'rgba(148,163,184,0.24)' : 'rgba(100,116,139,0.12)';
         ctx.beginPath(); ctx.moveTo(28, sy); ctx.lineTo(w - 12, sy); ctx.stroke();
-        ctx.fillStyle = isRef && isRel ? 'rgba(125,211,252,0.75)' : 'rgba(148,163,184,0.44)';
+        ctx.fillStyle = 'rgba(148,163,184,0.44)';
         ctx.fillText(ylbl, 6, sy + 3);
       }
       ctx.setLineDash([]);
 
-      // Tape Center-of-Mass Frame Lock (Nolan): faint dashed crosshair at (medianVwapPct, medianFlowY) in Absolute Flow mode
-      if (!isRel && st.swarmAxisMode === 'flow' && st.relTape && st.relTape.ready) {
-        const mx = pctToScreenX(Math.max(-6, Math.min(6, st.relTape.medianVwapPct || 0)));
-        const my = yNormToScreenY(Math.max(0, Math.min(1, st.relTape.medianFlowY || 0)));
-        if (mx >= 28 && mx <= w - 16 && my >= 22 && my <= h - 22) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(56,189,248,0.28)';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([3, 4]);
+      // Tape Reference Crosshairs: vertical TAPE MEDIAN (medianDayPct in Abs, 0% in Rel) + horizontal MEDIAN CIR
+      if (st.relTape && st.relTape.ready) {
+        const medXVal = isRel ? 0 : Math.max(-10, Math.min(10, st.relTape.medianDayPct || 0));
+        const medCirVal = Math.max(0, Math.min(1, Number.isFinite(st.relTape.medianCir) ? st.relTape.medianCir : 0.5));
+        const mx = pctToScreenX(medXVal);
+        const my = yNormToScreenY(medCirVal);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56,189,248,0.26)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 4]);
+        if (!isRel && mx >= 28 && mx <= w - 16) {
           ctx.beginPath(); ctx.moveTo(mx, 22); ctx.lineTo(mx, h - 22); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(28, my); ctx.lineTo(w - 12, my); ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = 'rgba(125,211,252,0.68)';
-          ctx.font = '600 9px "DM Mono", ui-monospace, monospace';
-          ctx.textAlign = 'left';
-          ctx.fillText('TAPE MEDIAN', Math.min(w - 84, mx + 5), Math.max(32, my - 5));
-          ctx.restore();
         }
+        if (my >= 22 && my <= h - 22) {
+          ctx.beginPath(); ctx.moveTo(28, my); ctx.lineTo(w - 12, my); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(125,211,252,0.58)';
+        ctx.font = '600 9px "DM Mono", ui-monospace, monospace';
+        if (!isRel && mx >= 28 && mx <= w - 88) {
+          ctx.textAlign = 'left';
+          ctx.fillText(`TAPE MEDIAN (${pctStr(st.relTape.medianDayPct)})`, mx + 5, 32);
+        }
+        if (my >= 28 && my <= h - 26) {
+          ctx.textAlign = 'right';
+          ctx.fillText(`MEDIAN CIR ${Math.round(medCirVal * 100)}%`, w - 14, my - 4);
+        }
+        ctx.restore();
       }
 
-      if (cam.z < 1.25) {
-        if (st.swarmAxisMode === 'flow') {
-          if (isRel) {
-            ctx.fillStyle = 'rgba(52,211,153,0.52)';
-            ctx.textAlign = 'right';
-            ctx.fillText('RELATIVE LEADERS (>TAPE MEDIAN · TOP SURGE) ↗', w - padX, 16);
-            ctx.fillStyle = 'rgba(148,163,184,0.38)';
-            ctx.fillText('OUTPERFORMING · LOW SURGE FLOOR', w - padX, h - 24);
-            ctx.textAlign = 'left';
-            ctx.fillStyle = 'rgba(248,113,113,0.48)';
-            ctx.fillText('↖ RELATIVE DISTRIBUTION (<TAPE MEDIAN · HIGH SURGE)', padX, 16);
-            ctx.fillStyle = 'rgba(148,163,184,0.38)';
-            ctx.fillText('↙ LAGGING TAPE / QUIET', padX, h - 24);
-          } else {
-            ctx.fillStyle = 'rgba(52,211,153,0.48)';
-            ctx.textAlign = 'right';
-            ctx.fillText('INSTITUTIONAL BREAKOUT (>VWAP · HEAVY 5m ₹FLOW) ↗', w - padX, 16);
-            ctx.fillStyle = 'rgba(148,163,184,0.38)';
-            ctx.fillText('THIN RETAIL NOISE FLOOR (LOW ₹FLOW)', w - padX, h - 24);
-            ctx.textAlign = 'left';
-            ctx.fillStyle = 'rgba(248,113,113,0.48)';
-            ctx.fillText('↖ INSTITUTIONAL DISTRIBUTION (<VWAP · HEAVY ₹FLOW)', padX, 16);
-            ctx.fillStyle = 'rgba(148,163,184,0.38)';
-            ctx.fillText('↙ QUIET PULLBACK / THIN FLOOR', padX, h - 24);
-          }
-        } else {
-          ctx.fillStyle = 'rgba(52,211,153,0.45)';
-          ctx.textAlign = 'right';
-          ctx.fillText(isRel ? 'RELATIVE BREAKOUTS (>TAPE · NEAR DAY HIGH) ↗' : 'BREAKOUT RUNNERS (GREEN · NEAR DAY HIGH) ↗', w - padX, 16);
-          ctx.fillStyle = 'rgba(251,191,36,0.38)';
-          ctx.fillText('FADING SPIKES ↘', w - padX, h - 24);
-          ctx.textAlign = 'left';
-          ctx.fillStyle = 'rgba(56,189,248,0.42)';
-          ctx.fillText('↖ REBOUNDING DIPS', padX, 16);
-          ctx.fillStyle = 'rgba(248,113,113,0.45)';
-          ctx.fillText('↙ SELLOFF / CAPITULATION', padX, h - 24);
-        }
+      // Faint 4-Quadrant Watermarks (opacity ~0.14 so they never compete with live dots)
+      if (cam.z < 1.35) {
+        ctx.save();
+        ctx.font = '700 13px "DM Mono", ui-monospace, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = 'rgba(52,211,153,0.16)';
+        ctx.fillText('HOD BREAKOUT ↗', w - padX, 30);
+        ctx.fillStyle = 'rgba(251,191,36,0.14)';
+        ctx.fillText('PULLBACK / DIP ↘', w - padX, h - 30);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(56,189,248,0.14)';
+        ctx.fillText('↖ REBOUND', padX, 30);
+        ctx.fillStyle = 'rgba(248,113,113,0.15)';
+        ctx.fillText('↙ WASHOUT', padX, h - 30);
+        ctx.restore();
       }
     }
 
-    // Rebuild O(1) spatial hash grid in screen-space & draw all ~2,500 dots
-    // When Swarm Spotlight is active (hovered or clicked Live Comet / Sector pill), dim all others & draw spotlit dots on top!
+    // Rebuild O(1) spatial hash grid in screen-space & draw all dots in 4 clean z-layers
     st.swarmGrid.clear();
     const q = st.search;
     const hotSym = st.swarmPinSym || st.swarmHoverSym;
-    const radScale = Math.min(2.2, Math.sqrt(cam.z));
+    const radScale = Math.min(2.0, Math.sqrt(cam.z));
     const damp = Math.exp(-2.6 * dt);
     const spot = st.swarmHoverSpotlight || st.swarmSpotlight;
     const spotSecNorm = (spot && spot.type === 'sector') ? normSec(spot.value) : null;
@@ -2400,18 +2377,16 @@
       const isFreshComet = Boolean(cometAt && (nowMs - cometAt) < 120000);
       const flashAt = st.cometFlashBySym.get(d.sym);
       const isFlashing = Boolean(flashAt && (nowMs - flashAt) < COMET_FLASH_MS);
+      const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
 
-      // Velocity-based background dimming: calm ambient opacity (~0.18) for stationary non-movers, smooth ramp to 1.0 for active movers
+      // 1-Channel = 1-Variable (Nolan): Opacity + Radius strictly encode Live 5m ₹Flow!
       let alpha;
       if (dimmed) {
-        alpha = 0.11;
-      } else if (isSpotlit || isHot || d.held || b3Rank || d.cometHot === 1 || isFreshComet || isFlashing || q) {
-        alpha = 1;
+        alpha = 0.10;
+      } else if (isSpotlit || isHot || d.held || b3Rank || isFreshComet || isFlashing || q) {
+        alpha = 1.0;
       } else {
-        const flow = Math.max(0, Number.isFinite(d.flowImpY) ? d.flowImpY : 0);
-        const motion = Math.max(0, Math.min(1, Math.max(speed / 0.75, flow / 0.45, stepDist / 1.4)));
-        const smooth = motion * motion * (3 - 2 * motion);
-        alpha = 0.18 + 0.82 * smooth;
+        alpha = flowAlphaFor(f5);
       }
 
       // Expanding cyan sonar ring for live Breakaway Comets (< 120s)
@@ -2424,19 +2399,30 @@
         ctx.stroke();
       }
 
-      // Smooth velocity comet tail ONLY on genuine liquid surges in Institutional Flow mode
-      const showTail = !dimmed && (st.swarmAxisMode === 'flow'
-        ? Boolean(d.cometHot === 1)
-        : Boolean(d.turnCr >= 2.0 && (speed >= 0.7 || stepDist >= 0.6)));
+      // True 2D Motion Tail for liquid institutional movers (flow5mCr >= ₹50L/5m) showing ↗ reversal vs ↙ falling knife
+      const dDay = (Number.isFinite(d.prevDayPct) ? (d.dayPct - d.prevDayPct) : 0);
+      const dCir = (Number.isFinite(d.prevCir) ? (d.cir - d.prevCir) : 0);
+      const has2dVec = Math.hypot(dDay, dCir * 10) > 0.08;
+      const showTail = !dimmed && f5 >= 0.50 && (speed >= 0.25 || stepDist >= 0.45 || has2dVec);
       if (showTail) {
-        const tailScale = Math.min(28, 6 + speed * 5 + stepDist * 4.5);
-        const dirX = stepDist > 0.15 ? (dx / stepDist) : (d.velPct >= 0 ? 0.85 : -0.85);
-        const dirY = stepDist > 0.15 ? (dy / stepDist) : (d.velPct >= 0 ? -0.52 : 0.52);
+        let vx = 0, vy = 0;
+        if (stepDist > 0.2) {
+          vx = dx / stepDist;
+          vy = dy / stepDist;
+        } else if (has2dVec) {
+          const m = Math.hypot(dDay, -dCir * 12) || 1;
+          vx = dDay / m;
+          vy = (-dCir * 12) / m;
+        } else {
+          vx = d.velPct >= 0 ? 0.85 : -0.85;
+          vy = d.velPct >= 0 ? -0.52 : 0.52;
+        }
+        const tailScale = Math.min(28, 7 + speed * 5.5 + stepDist * 4.0);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
-        ctx.lineTo(sx - dirX * tailScale, sy - dirY * tailScale);
-        ctx.strokeStyle = d.dayPct >= 0 ? `rgba(34,211,238,${0.62 * alpha})` : `rgba(248,113,113,${0.62 * alpha})`;
-        ctx.lineWidth = Math.max(1.2, sr * 0.42);
+        ctx.lineTo(sx - vx * tailScale, sy - vy * tailScale);
+        ctx.strokeStyle = (d.velPct >= 0) ? `rgba(34,211,238,${0.68 * alpha})` : `rgba(248,113,113,${0.68 * alpha})`;
+        ctx.lineWidth = Math.max(1.4, Math.min(3.2, sr * 0.34));
         ctx.stroke();
       }
 
@@ -2457,41 +2443,47 @@
         }
       }
 
-      // Color by Day % OR Sector (smoothly scaled by velocity-based alpha)
-      let fill;
+      // Color by Day % OR Sector (scaled strictly by flow-based alpha)
+      let col;
       if (st.swarmColorBy === 'sector') {
-        ctx.globalAlpha = dimmed ? 0.11 : (0.86 * alpha);
-        fill = sectorColorFor(d.secIdx);
+        ctx.globalAlpha = dimmed ? 0.10 : (0.90 * alpha);
+        col = sectorColorFor(d.secIdx);
       } else {
         ctx.globalAlpha = 1;
-        if (d.dayPct >= 5) fill = `rgba(16,185,129,${0.95 * alpha})`;
-        else if (d.dayPct >= 1.5) fill = `rgba(52,211,153,${0.82 * alpha})`;
-        else if (d.dayPct > 0.15) fill = `rgba(52,211,153,${0.52 * alpha})`;
-        else if (d.dayPct <= -5) fill = `rgba(220,38,38,${0.95 * alpha})`;
-        else if (d.dayPct <= -1.5) fill = `rgba(248,113,113,${0.82 * alpha})`;
-        else if (d.dayPct < -0.15) fill = `rgba(248,113,113,${0.52 * alpha})`;
-        else fill = `rgba(148,163,184,${0.38 * alpha})`;
+        if (d.dayPct >= 5) col = `rgba(16,185,129,${0.98 * alpha})`;
+        else if (d.dayPct >= 1.5) col = `rgba(52,211,153,${0.90 * alpha})`;
+        else if (d.dayPct > 0.15) col = `rgba(52,211,153,${0.68 * alpha})`;
+        else if (d.dayPct <= -5) col = `rgba(220,38,38,${0.98 * alpha})`;
+        else if (d.dayPct <= -1.5) col = `rgba(248,113,113,${0.90 * alpha})`;
+        else if (d.dayPct < -0.15) col = `rgba(248,113,113,${0.68 * alpha})`;
+        else col = `rgba(148,163,184,${0.55 * alpha})`;
       }
 
-      const drawR = isSpotlit ? (spot.type === 'sym' ? sr + 3.2 : sr + 1.5) : (isHot ? sr + 3 : sr);
-      ctx.beginPath();
-      ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
-      ctx.fillStyle = fill;
-      ctx.fill();
+      const drawR = isSpotlit ? (spot.type === 'sym' ? sr + 3.2 : sr + 1.5) : (isHot ? sr + 2.8 : sr);
+      const isAboveVwap = (Number.isFinite(d.vwapPct) ? d.vwapPct : 0) >= 0;
+
+      // Fill Style = VWAP Side: Solid filled orb (>VWAP) vs Thick hollow ring (<VWAP pullback!)
+      if (isAboveVwap) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+        ctx.fillStyle = col;
+        ctx.fill();
+      } else {
+        const ringW = Math.max(1.6, Math.min(3.5, drawR * 0.42));
+        const ringR = Math.max(1.4, drawR - ringW * 0.5);
+        ctx.beginPath();
+        ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+        ctx.fillStyle = '#050911';
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = ringW;
+        ctx.stroke();
+      }
       ctx.globalAlpha = 1;
 
       if (dimmed) return;
 
-      // In Institutional Flow mode, demote CIR >= 0.80 to a crisp subtle bright glow ring
-      if (st.swarmAxisMode === 'flow' && d.cir >= 0.80 && d.dayPct > 0 && d.flowImpY >= 0.20) {
-        ctx.beginPath();
-        ctx.arc(sx, sy, drawR + 2.2, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(52,211,153,${0.45 * alpha})`;
-        ctx.lineWidth = 1.1;
-        ctx.stroke();
-      }
-
-      // Blend4/Blend3 Top-20 always-visible emerald/cyan diamond halo + PH-063 Holy-Grail double-pulse ring
+      // Optional Blend4 #1-20 diamond halo (OFF by default)
       if (b3Rank) {
         const dr = drawR + 5.5;
         ctx.beginPath();
@@ -2503,49 +2495,41 @@
         ctx.strokeStyle = b3Rank <= 4 ? 'rgba(52,211,153,0.98)' : 'rgba(34,211,238,0.88)';
         ctx.lineWidth = b3Rank <= 4 ? 2.1 : 1.5;
         ctx.stroke();
-
-        if (d.dayPct >= 4.0 && d.cir >= 0.85) {
-          const ph = ((ts * 0.0018) % 1);
-          ctx.beginPath();
-          ctx.arc(sx, sy, drawR + 5 + ph * 16, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(251,191,36,${(1 - ph) * 0.9})`;
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
-        }
       }
 
-      // Crisp highlight ring for Spotlight, Held, or Hovered/Pinned
+      // Outer Gold Ring = Held Positions ONLY (plus crisp white/cyan ring for Spotlight or Hover)
       if (isSpotlit) {
         ctx.beginPath();
-        ctx.arc(sx, sy, drawR + 1.4, 0, Math.PI * 2);
+        ctx.arc(sx, sy, drawR + 1.8, 0, Math.PI * 2);
         ctx.strokeStyle = spot.type === 'sym' ? '#ffffff' : '#67e8f9';
         ctx.lineWidth = spot.type === 'sym' ? 2.4 : 1.8;
         ctx.stroke();
       } else if (d.held) {
         ctx.beginPath();
-        ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(251,191,36,0.95)';
-        ctx.lineWidth = 1.8;
+        ctx.arc(sx, sy, drawR + 2.4, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(251,191,36,0.96)';
+        ctx.lineWidth = 2.0;
         ctx.stroke();
       } else if (isHot) {
         ctx.beginPath();
-        ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+        ctx.arc(sx, sy, drawR + 1.6, 0, Math.PI * 2);
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.0;
         ctx.stroke();
       }
 
-      // Labels (normal mode: Blend4 Top-20, Held, Search, Hover, deep zoom; spotlight & flash labels drawn in foreground)
-      if (!spot && !isFlashing && (isHot || b3Rank || q || d.held || (cam.z >= 3.5 && sr >= 3.2))) {
+      // Labels (normal mode: Held, Hover, Search, Blend4 when toggled, deep zoom)
+      if (!spot && !isFlashing && (isHot || b3Rank || q || d.held || (cam.z >= 3.0 && sr >= 5.0))) {
         ctx.font = (isHot || d.held || (b3Rank && b3Rank <= 4)) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : (b3Rank ? (b3Rank <= 4 ? '#6ee7b7' : '#a5f3fc') : 'rgba(226,232,240,0.82)'));
-        ctx.fillText(b3Rank ? `#${b3Rank} ${d.sym}` : d.sym, sx, sy - drawR - (b3Rank ? 7 : 4));
+        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : (b3Rank ? (b3Rank <= 4 ? '#6ee7b7' : '#a5f3fc') : 'rgba(226,232,240,0.85)'));
+        ctx.fillText(b3Rank ? `#${b3Rank} ${d.sym}` : d.sym, sx, sy - drawR - (d.held || b3Rank ? 7 : 4));
       }
     };
 
-    const topRightList = [];
-    const isRelMode = st.swarmScaleMode === 'rel';
+    const instMidList = [];  // ₹50L - ₹2Cr/5m
+    const instTopList = [];  // >= ₹2Cr/5m
+    const heldTopList = [];  // Held + hovered/pinned (very top z-layer)
     for (let i = 0; i < st.swarmDots.length; i++) {
       const d = st.swarmDots[i];
       d.px = d.x;
@@ -2590,21 +2574,24 @@
           drawDot(d, true, false);
         }
       } else {
-        const xVal = isRelMode ? (d.relVwapPct || 0) : (d.vwapPct || 0);
-        const isTopRight = xVal > 0 && ((d.flow5mCr || 0) >= 0.50 || d.cometHot === 1);
-        if (isTopRight || d.held || d.sym === hotSym) {
-          topRightList.push(d);
+        const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
+        if (d.held || d.sym === hotSym) {
+          heldTopList.push(d);
+        } else if (f5 >= 2.0) {
+          instTopList.push(d);
+        } else if (f5 >= 0.50) {
+          instMidList.push(d);
         } else {
           drawDot(d, false, false);
         }
       }
     }
 
-    // Elevated pass so Top-Right institutional breakouts & held stocks are NEVER buried by background dots
-    if (!spot && topRightList.length) {
-      for (let i = 0; i < topRightList.length; i++) {
-        drawDot(topRightList[i], false, false);
-      }
+    // Elevated institutional z-layers: ₹50L–₹2Cr -> ≥₹2Cr -> Held/Hot on very top!
+    if (!spot) {
+      for (let i = 0; i < instMidList.length; i++) drawDot(instMidList[i], false, false);
+      for (let i = 0; i < instTopList.length; i++) drawDot(instTopList[i], false, false);
+      for (let i = 0; i < heldTopList.length; i++) drawDot(heldTopList[i], false, false);
     }
 
     // Foreground pass for 6-second Live Comet / Chime Visual Radar Flash (double pulse + bold callout label)
@@ -2817,7 +2804,7 @@
   }
 
   function resetSwarmFilters() {
-    st.swarmFilters = { hideUc: true, min50L: false, cir80: false, topRight: false };
+    st.swarmFilters = { hideUc: true, min50L: false, aboveVwap: false, cir80: false, topRight: false };
     st.showBlend4Overlay = false;
     st.sectorFilter = null;
     st.swarmLegendFilter = null;

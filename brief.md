@@ -1,10 +1,11 @@
-# Active Task: Deployed v2152 / Operational
+# Active Task: Deployed v2153 / Operational
 
-Rocket Scanner v2152 deployed at 2026-12-30 14:41 IST. System operational and in sync with origin/master.
+Rocket Scanner v2153 deployed at 2026-12-30 14:55 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2153:** Swarm Viz: unified Day% x Range (CIR) + live 5m Flow size/VWAP-ring canvas, Relative Day% median & 2D tails, HOD/DIP institutional comets
 - **v2152:** Swarm Viz: Top-Right institutional comets, Absolute/Relative toggle, overall filters, remove Pond & Net + default Universe Swarm Tradeable
 - **v2151:** Swarm 100% 5m consistency: full-session 5m hover chart, Flow (5m), Velocity (5m)
 - **v2150:** P0 M9 live fix: parse MINUTE_STORE.session.rows() array format [ts,o,h,l,c,v] in m9-1m-micro-scorer.cjs + permanent m9_live_active gate in post-deploy-verify.cjs
