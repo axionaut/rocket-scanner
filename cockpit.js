@@ -1248,6 +1248,49 @@
       }
       const v = $('verLabel');
       if ($('ckVer') && v && v.textContent.trim()) $('ckVer').title = 'Engine build ' + v.textContent.trim() + ($('appUpdateVal') && $('appUpdateVal').textContent ? ' · ' + $('appUpdateVal').textContent.trim() : '');
+      // Live compact account pills in slim 44px header (Cash · Booked Today · Held)
+      const cashEl = $('hdrCash');
+      if (cashEl) {
+        let capVal = NaN;
+        try {
+          if (typeof PORTFOLIO_CASH === 'number' && Number.isFinite(PORTFOLIO_CASH)) capVal = PORTFOLIO_CASH;
+          else if (typeof window.KITE_FUNDS === 'object' && Number.isFinite(Number(window.KITE_FUNDS?.net))) capVal = Number(window.KITE_FUNDS.net);
+          else {
+            const sb = $('statsBar');
+            const m = sb && sb.textContent ? sb.textContent.match(/Free cash\s+₹([0-9,.]+)/i) : null;
+            if (m) capVal = Number(m[1].replace(/,/g, ''));
+          }
+        } catch (_) {}
+        if (Number.isFinite(capVal)) {
+          const fmt = capVal >= 1e5 ? '₹' + (capVal / 1e5).toFixed(2) + 'L' : '₹' + Math.round(capVal).toLocaleString('en-IN');
+          cashEl.textContent = 'Cash ' + fmt;
+          cashEl.title = 'Free Kite cash: ₹' + capVal.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+        }
+      }
+      const bookedEl = $('hdrBooked');
+      if (bookedEl) {
+        const b = (typeof PERF_LATEST_SUMMARY === 'object' && PERF_LATEST_SUMMARY) ? PERF_LATEST_SUMMARY : null;
+        if (b && Number.isFinite(Number(b.total))) {
+          const tot = Number(b.total);
+          const sign = tot > 0 ? '+' : tot < 0 ? '-' : '';
+          bookedEl.textContent = 'Booked ' + sign + '₹' + Math.abs(Math.round(tot)).toLocaleString('en-IN');
+          bookedEl.className = 'px-2 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-all ' + (
+            tot > 0 ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+              : tot < 0 ? 'bg-red-500/15 border-red-500/40 text-red-300 hover:bg-red-500/25'
+              : 'bg-obs-card border-obs-border text-obs-t2'
+          );
+          bookedEl.title = `Booked (${b.date || 'Today'}): ${sign}₹${Math.abs(tot).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} net · Click for Performance`;
+        }
+      }
+      const heldEl = $('hdrHeld');
+      if (heldEl) {
+        const nHeld = (typeof PROFIT_LOCK_STATUS === 'object' && PROFIT_LOCK_STATUS?.bySym instanceof Map)
+          ? PROFIT_LOCK_STATUS.bySym.size
+          : (typeof HOLDINGS_BY_SYM === 'object' && HOLDINGS_BY_SYM instanceof Map ? HOLDINGS_BY_SYM.size : null);
+        if (Number.isFinite(nHeld)) {
+          heldEl.textContent = 'Held ' + nHeld;
+        }
+      }
     } catch (_) { /* mirror only */ }
   }
 

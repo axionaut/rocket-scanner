@@ -600,13 +600,17 @@
   }
 
   function onCanvasWheel(view, canvas, ev) {
+    // Smart scroll-vs-zoom: normal wheel scrolls the page unless in Expand/Fullscreen, holding Ctrl (incl. trackpad pinch), or already zoomed in
+    const cam = st.swarmCam;
+    if (!isImmersive() && !ev.ctrlKey && !ev.metaKey && !(cam && cam.tz > 1.02)) {
+      return;
+    }
     ev.preventDefault();
     const rect = canvas.getBoundingClientRect();
     const mx = ev.clientX - rect.left;
     const my = ev.clientY - rect.top;
     const w = st.swarmCanvasW || rect.width;
     const h = st.swarmCanvasH || rect.height;
-    const cam = st.swarmCam;
     const factor = ev.deltaY < 0 ? 1.25 : 0.8;
     const nextZ = Math.max(1, Math.min(14, cam.tz * factor));
     const wx = cam.ox + mx / cam.z;

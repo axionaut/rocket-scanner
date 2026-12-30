@@ -1,10 +1,11 @@
-# Active Task: Deployed v2169 / Operational
+# Active Task: Deployed v2170 / Operational
 
-Rocket Scanner v2169 deployed at 2026-12-30 16:26 IST. System operational and in sync with origin/master.
+Rocket Scanner v2170 deployed at 2026-12-30 16:29 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2170:** Add live Cash/Booked/Held pills in slim header, remove IBKR/US UI, smart scroll-vs-zoom on Swarm canvas
 - **v2169:** Swarm Viz: Sector-only dot colors (remove Color toggle) + Red-left / Green-right 0%-anchored canvas background
 - **v2168:** Ultra-slim 44px single header (inline search, remove 4 legacy Blend4/B0 KPI cards) so Universe Swarm fills 100% above the fold from y=50px
 - **v2167:** Swarm Viz: zero re-animation on Expand/Fullscreen resize + exact above-the-fold height calculation
