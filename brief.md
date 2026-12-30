@@ -1,10 +1,11 @@
-# Active Task: Deployed v2149 / Operational
+# Active Task: Deployed v2150 / Operational
 
-Rocket Scanner v2149 deployed at 2026-12-30 12:11 IST. System operational and in sync with origin/master.
+Rocket Scanner v2150 deployed at 2026-12-30 13:07 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2150:** P0 M9 live fix: parse MINUTE_STORE.session.rows() array format [ts,o,h,l,c,v] in m9-1m-micro-scorer.cjs + permanent m9_live_active gate in post-deploy-verify.cjs
 - **v2149:** UX: Live 1-minute intraday candlestick mini-chart (VWAP + PrevClose + Vol) on Swarm dot hover/click using /api/kite/minute
 - **v2148:** Sync /api/cockpit BE Arm display to live v2147 execution engine (sameDay intraday BE + exact T18 +0.29% armFloor, zero legacy armRs inflation)
 - **v2147:** Fix hardcoded intraday=false in breakevenPrice: pass sameDay through bracket-exit, bracket-live, funded-sell, and server.js so same-day trades use exact Zerodha intraday charges (+0.106%) while carried T+1 holdings keep delivery charges
