@@ -105,7 +105,7 @@
     cometAtBySym: new Map(),// sym -> ts (for expanding sonar rings)
     cometFlashBySym: new Map(), // sym -> ts (6s high-contrast radar flash + bold callout on every comet trigger / chime)
     wavefronts: [],         // top surging sectors
-    chimeOn: false,
+    chimeOn: true,
   };
 
   function hashAngle(str) {
@@ -393,10 +393,7 @@
         </div>
         <div id="swarmControlBar" class="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
           <span class="text-obs-t3 mr-1"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> stocks</span>
-          <span class="text-obs-t3">Scale:</span>
-          <button type="button" data-swarm-scl="abs" onclick="window.RSPond.setSwarmScale('abs')" title="Raw Day % × Day Range (CIR)" class="swarm-scl-btn px-2 py-0.5 rounded-md border cursor-pointer">Absolute</button>
-          <button type="button" data-swarm-scl="rel" onclick="window.RSPond.setSwarmScale('rel')" title="Day % vs unfiltered Tradeable tape median × Day Range (CIR)" class="swarm-scl-btn px-2 py-0.5 rounded-md border cursor-pointer">Relative</button>
-          <span class="text-obs-t3 ml-1">Scope:</span>
+          <span class="text-obs-t3">Scope:</span>
           <button type="button" data-swarm-scp="tradeable" onclick="window.RSPond.setSwarmScope('tradeable')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">Tradeable</button>
           <button type="button" data-swarm-scp="all" onclick="window.RSPond.setSwarmScope('all')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">All</button>
           <span class="text-obs-t3 ml-1">Color:</span>
@@ -428,7 +425,7 @@
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <span id="swarmPhaseBadge" class="px-1.5 py-0.5 rounded border text-[9.5px] font-semibold"></span>
-            <button id="btnSwarmChime" type="button" onclick="window.RSPond.toggleChime()" title="Subtle audio ping on new Breakaway Comet" class="px-2 py-0.5 rounded border border-obs-border bg-obs-bg text-obs-t3 hover:text-obs-t1 cursor-pointer">🔕 Chime: OFF</button>
+            <button id="btnSwarmChime" type="button" onclick="window.RSPond.toggleChime()" title="Subtle audio ping on new Breakaway Comet" class="px-2 py-0.5 rounded border cursor-pointer transition-all bg-cyan-500/20 border-cyan-400/50 text-cyan-200">🔔 Chime: ON</button>
           </div>
         </div>
         <canvas id="swarmVizCanvas" style="display:block;width:100%;height:580px;cursor:crosshair"></canvas>
