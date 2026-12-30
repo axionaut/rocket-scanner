@@ -1,10 +1,11 @@
-# Active Task: Deployed v2133 / Operational
+# Active Task: Deployed v2134 / Operational
 
-Rocket Scanner v2133 deployed at 2026-12-29 16:01 IST. System operational and in sync with origin/master.
+Rocket Scanner v2134 deployed at 2026-12-30 08:51 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2134:** Fix BracketLive T18 policy isolation so Blend3/Blend4/Blend50 positions never fall back to HardSL runner
 - **v2133:** Fix prevRk TDZ ReferenceError in dev/cockpit.cjs (restores /api/cockpit Blend4 rankings + transparent Status column)
 - **v2132:** A-131.4 Truthful Swarm X/Y Axes (VWAP% x 5m Flow Impulse + preset toggle + Blend4 Top-20 label) + Transparent Rankings skip reasons + Zero-Miss Order/GTT watchdogs
 - **v2131:** P0 fixes (ext IOC bound + honest UI status, B0 marketable bid limit, Blend3/4 30% room, no Day-0 T18 BE arm) + D-035 Blend4 (M9 1m micro leg)
