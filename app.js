@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 16:32 IST'; // release build date (IST)
-const APP_VERSION=2172;
+const BUILD_TS='2026-12-30 16:34 IST'; // release build date (IST)
+const APP_VERSION=2173;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -10178,9 +10178,8 @@ function buildLatestSessionPanel(query=''){
   // what was exited (owner v546); the 'Trades' count column was dropped as noise.
   const _latestAllBySym=new Map(ALL.map(x=>[x.symbol,x]));
   const withRadar=arr=>{arr.forEach(r=>{r._score=btstScoreOf(r.sym);r._rank=btstRankOf(r.sym);});return arr;};
-  const radarCols=dash=>[
-    {key:'_score',label:'Score',align:'right',bold:true,fmt:v=>modelScoreCell(v),clrFn:()=>'var(--t1)',...dash},
-  ];
+  // Sir directive (30 Dec 2026): Score column removed from all session/tradebook tables (Swarm-only, zero models).
+  const radarCols=()=>[];
   const leftClr=v=>v==null?'var(--t3)':v>0?'var(--red)':v===0?'var(--green)':'var(--amber)';
   const _leftTot={totFmt:(v,r)=>v!=null?`<span title="Sum of observed stock MLoT; median per stock ${fmtINR(r.mlotMedianRs)}. Largest contributor ${Number(r.largestContributionPct||0).toFixed(1)}% of this total.">${fmtINR(v)}</span>`:'--',totClrFn:leftClr};
   const _leftPctTot={totFmt:(v,r)=>r.mlotMedianPct!=null?`<span title="Median of ${r.mlotCount} observed stock percentages; zeros included.">Median ${Number(r.mlotMedianPct).toLocaleString('en-IN',INR_2)}%</span><div style="font-size:11px;color:var(--t3);font-weight:400" title="Total MLoT divided by total sale proceeds for observed rows.">Weighted ${v.toFixed(2)}%</div>`:'--',totClrFn:(v,r)=>leftClr(r.mlotMedianPct)};
@@ -10525,35 +10524,6 @@ function buildOpenPositionsPanel(query=''){
         /* c8 ignore stop */
       },
       clrFn:()=>'var(--green)'},
-    useVwapGap
-      ?{key:'vwapGap',label:'VWAP Gap',align:'right',bold:true,
-        fmt:(v,row)=>avwapTableCell({symbol:row.sym},'vwapGap'),clrFn:()=>'var(--t1)'}
-      :floorModel()==='TV_SCREENER'
-      ?{key:'score',label:'Model Score',align:'right',bold:true,
-        fmt:(v,row)=>{
-          const d=row.tvDetail||tvScreenerDetail({symbol:row.sym});
-          if(!d)return '<span style="color:var(--t3)" title="Awaiting MTF Ratings Screener evaluation">—</span>';
-          const badge=tvScreenerCell({symbol:row.sym},'tvRatings');
-          const rk=row.rank!=null?`<span style="font-size:11px;color:var(--t3)"> #${row.rank}</span>`:'';
-          return `<div style="display:inline-flex;align-items:center;gap:4px">${badge}${rk}</div>`;
-        },
-        clrFn:()=>'var(--t1)'}
-      :{key:'score',label:'Combined Score',align:'right',bold:true,
-        fmt:(v,row)=>{
-          if(!Number.isFinite(v)){
-            return '<span style="font-size:11px;color:var(--t3)" title="Awaiting live Combined Score from Top-8 Active League">—</span>';
-          }
-          const clr=v>0?'var(--green)':v<0?'var(--red)':'var(--t2)';
-          const sign=v>0?'+':'';
-          const rk=row.rank!=null?`<span style="font-size:11px;color:var(--t3)"> #${row.rank}</span>`:'';
-          const eodThrRaw=PROFIT_LOCK_STATUS?.eodLossCut?.thresholdPct??PROFIT_LOCK_STATUS?.eodLossCut?.lossCutPct;
-          const eodThrAbs=Number.isFinite(Number(eodThrRaw))?Math.abs(Number(eodThrRaw)):3;
-          const eodThrLbl=Number.isInteger(eodThrAbs)?String(eodThrAbs):eodThrAbs.toFixed(1);
-          const trimTag=(v<=0&&row.ltp!=null&&row.avg!=null&&row.ltp<row.avg)
-            ?`<div style="font-size:10px;font-weight:700;color:var(--red);margin-top:2px" title="Carried underwater <= -${eodThrLbl}%: governed by B0_NoBudget_EOD_${eodThrLbl}pct (15:18–15:26 IST · 2% daily cap / max 2 cuts/day)">EOD -${eodThrLbl}% WATCH</div>`:'';
-          return `<span style="color:${clr};font-weight:700" title="Live Combined Score from Top-8 Capital-Velocity-weighted Active League (rank #${row.rank??'—'})">${sign}${v.toFixed(1)}%</span>${rk}${trimTag}`;
-        },
-        clrFn:()=>'var(--t1)'},
     {key:'outlookPts',label:'Outlook',align:'left',bold:true,
       fmt:(v,row)=>{
         const o=row.outlook;
