@@ -1,10 +1,11 @@
-# Active Task: Deployed v2156 / Operational
+# Active Task: Deployed v2157 / Operational
 
-Rocket Scanner v2156 deployed at 2026-12-30 15:13 IST. System operational and in sync with origin/master.
+Rocket Scanner v2157 deployed at 2026-12-30 15:22 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2157:** Permanently disable automatic below-BE loss-cuts (B0 EOD & Bear TS90) so Auto-Sell protects green winners only
 - **v2156:** Fix app.js:17138 queue.enabled gate blocking manual IOC and Auto-Sell bridge exits when Auto-Buy is OFF
 - **v2155:** Fix app.js bridge-entry poller blocked when Auto-Buy is OFF (unblocks manual IOC & Auto-Sell bridge exits)
 - **v2154:** Fix manualTrailingGtt deadlock in bracket-live so Auto-Sell re-arms Kite GTT when manual GTT clears
