@@ -1807,7 +1807,8 @@
     if (st.chimeOn) playCometChime();
   }
 
-  const COMET_LIVE_TTL_MS = 180000; // 3m live freshness window; flat/cold comets drop immediately
+  const COMET_LIVE_TTL_MS = 30000; // 30s strict freshness; ZERO sticky latch for already-fired comets
+  const COMET_FIRING_VEL_PCT = 0.35; // Must be actively accelerating right now (velPct >= +0.35%)
 
   function liveCometScore(d) {
     if (!d) return -Infinity;
@@ -1815,13 +1816,16 @@
     const flow = Math.max(0, Number.isFinite(d.flowImpY) ? d.flowImpY : 0);
     const day = Math.max(0, Number.isFinite(d.dayPct) ? d.dayPct : 0);
     const cir = Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
-    return (d.cometHot ? 4.0 : 0) + vel * 3.0 + flow * 3.5 + day * cir * 0.25;
+    return (d.cometHot ? 2.5 : 0) + vel * 5.0 + flow * 1.5 + day * cir * 0.1;
   }
 
-  function isActivelyMovingComet(d) {
+  function isActivelyFiringComet(d) {
     if (!d || !d.tradeable) return false;
-    if (!(d.dayPct > 0.5 && d.cir >= 0.55)) return false;
-    return Boolean(d.cometHot === 1 || (d.velPct || 0) > 0.10 || (d.flowImpY || 0) >= 0.20);
+    return Boolean(
+      Number.isFinite(d.velPct) && d.velPct >= COMET_FIRING_VEL_PCT &&
+      Number.isFinite(d.dayPct) && d.dayPct > 0.5 &&
+      Number.isFinite(d.cir) && d.cir >= 0.60
+    );
   }
 
   function computeLiveWavefronts() {
@@ -1855,7 +1859,7 @@
     const now = Date.now();
     const spot = st.swarmSpotlight;
 
-    // Prune stale or cold breakaway comets so the ribbon never latches onto dead movers
+    // Prune stale or cooled-off comets immediately so ZERO already-fired stocks linger on the ribbon
     if (Array.isArray(st.comets) && st.comets.length) {
       st.comets = st.comets.filter(c => {
         if (!c || !c.sym) return false;
@@ -1865,7 +1869,7 @@
           return false;
         }
         const liveDot = st.swarmBySym.get(c.sym);
-        if (liveDot && !isActivelyMovingComet(liveDot)) {
+        if (!liveDot || !isActivelyFiringComet(liveDot)) {
           st.cometAtBySym.delete(c.sym);
           return false;
         }
@@ -1873,7 +1877,10 @@
       });
     }
     for (const [sym, ts] of st.cometAtBySym.entries()) {
-      if (now - ts > COMET_LIVE_TTL_MS) st.cometAtBySym.delete(sym);
+      const liveDot = st.swarmBySym.get(sym);
+      if ((now - ts > COMET_LIVE_TTL_MS) || !liveDot || !isActivelyFiringComet(liveDot)) {
+        st.cometAtBySym.delete(sym);
+      }
     }
 
     const liveWavefronts = computeLiveWavefronts();
@@ -1885,42 +1892,30 @@
       return `<button type="button" onclick="window.RSPond.spotlightSector('${jsAttr(w.sector)}')" onmouseenter="window.RSPond.hoverSpotlight('sector','${jsAttr(w.sector)}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(w.sector)} without zooming (${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}) · Click again or Esc to clear">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</button>`;
     }).join('');
 
-    // Build Top-5 LIVE movers: always read live dayPct/vel/cir from st.swarmBySym, dropping any stock that goes flat/cold
+    // STRICTLY ACTIVELY FIRING COMETS ONLY (velPct >= +0.35% right now — ZERO sticky cache, ZERO quiet-market padding!)
     const picked = [];
     const seen = new Set();
-    const freshBreakaways = [];
+    const firingBreakaways = [];
     for (const c of (st.comets || [])) {
       if (!c || !c.sym || seen.has(c.sym)) continue;
       const d = st.swarmBySym.get(c.sym);
-      if (!d || !isActivelyMovingComet(d)) continue;
+      if (!d || !isActivelyFiringComet(d)) continue;
       seen.add(c.sym);
-      freshBreakaways.push({ sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir, score: liveCometScore(d), isBreakaway: true });
+      firingBreakaways.push({ sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir, score: liveCometScore(d), isBreakaway: true });
     }
-    freshBreakaways.sort((a, b) => b.score - a.score);
-    for (const c of freshBreakaways) {
+    firingBreakaways.sort((a, b) => b.score - a.score);
+    for (const c of firingBreakaways) {
       picked.push(c);
       if (picked.length >= 5) break;
     }
 
     if (picked.length < 5 && st.swarmDots.length) {
-      const activeMovers = st.swarmDots
-        .filter(d => d && !seen.has(d.sym) && isActivelyMovingComet(d))
+      const firingNow = st.swarmDots
+        .filter(d => d && !seen.has(d.sym) && isActivelyFiringComet(d))
         .sort((a, b) => liveCometScore(b) - liveCometScore(a));
-      for (const d of activeMovers) {
+      for (const d of firingNow) {
         seen.add(d.sym);
         picked.push({ sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir, isBreakaway: Boolean(d.cometHot === 1) });
-        if (picked.length >= 5) break;
-      }
-    }
-
-    // Graceful quiet-market fallback so strip stays populated with positive live leaders (never stale/red)
-    if (picked.length < 5 && st.swarmDots.length) {
-      const quietLeaders = st.swarmDots
-        .filter(d => d && d.tradeable && !seen.has(d.sym) && d.dayPct > 0.5 && d.cir >= 0.55)
-        .sort((a, b) => (b.dayPct * b.cir) - (a.dayPct * a.cir));
-      for (const d of quietLeaders) {
-        seen.add(d.sym);
-        picked.push({ sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir, isBreakaway: false });
         if (picked.length >= 5) break;
       }
     }
@@ -1939,7 +1934,7 @@
       ? `<button type="button" onclick="window.RSPond.clearSwarmSpotlight()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 text-[10px] cursor-pointer transition-all" title="Clear spotlight (Esc)">✕ Clear</button>`
       : '';
     box.onmouseleave = clearHoverSpotlight;
-    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">Scanning live movers…</span>'} ${wfHtml} ${clearSpotHtml}`;
+    box.innerHTML = `<span class="text-cyan-300 font-semibold">☄️ Live Comets:</span> ${cHtml || '<span class="text-obs-t3">No active comets firing right now</span>'} ${wfHtml} ${clearSpotHtml}`;
   }
 
   function hoverSpotlight(type, value) {
