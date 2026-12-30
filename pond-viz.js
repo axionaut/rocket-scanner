@@ -26,6 +26,8 @@
     iocStatus: new Map(),   // sym -> { state: 'idle'|'placing'|'ok'|'err', msg }
     sellIocCache: new Map(),
     sellIocStatus: new Map(),
+    miniChartCache: new Map(), // sym -> { ts, loading, bars, err } (15s TTL for 1m intraday mini-chart)
+    miniChartTimer: null,      // 100ms hover debounce timer
     activeTab: 'grid',
     search: '',
     rows: [],               // Top-120 + all Held merged
@@ -2292,8 +2294,159 @@
   }
 
   function hideSwarmTooltip() {
+    if (st.miniChartTimer) { clearTimeout(st.miniChartTimer); st.miniChartTimer = null; }
     const tip = $('swarmTooltip');
     if (tip) tip.classList.add('hidden');
+  }
+
+  function ensureMiniChart(sym, immediate) {
+    if (!sym) return;
+    const cached = st.miniChartCache.get(sym);
+    if (cached && (cached.loading || (Date.now() - cached.ts) < 15000)) return;
+    const doFetch = () => {
+      st.miniChartTimer = null;
+      const cur = st.miniChartCache.get(sym);
+      if (cur && (cur.loading || (Date.now() - cur.ts) < 15000)) return;
+      st.miniChartCache.set(sym, { ts: Date.now(), loading: true, bars: cur ? cur.bars : null, err: false });
+      fetch(HELPER + '/api/kite/minute?syms=' + encodeURIComponent(sym), { cache: 'no-store' })
+        .then(r => r.json())
+        .then(j => {
+          const bars = (j && j.ok && j.data && Array.isArray(j.data[sym])) ? j.data[sym] : [];
+          st.miniChartCache.set(sym, { ts: Date.now(), loading: false, bars, err: false });
+          if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+        })
+        .catch(() => {
+          st.miniChartCache.set(sym, { ts: Date.now(), loading: false, bars: [], err: true });
+          if (st.swarmPinSym === sym || st.swarmHoverSym === sym) renderSwarmTooltip(sym);
+        });
+    };
+    if (st.miniChartTimer) { clearTimeout(st.miniChartTimer); st.miniChartTimer = null; }
+    if (immediate) doFetch();
+    else st.miniChartTimer = setTimeout(doFetch, 100);
+  }
+
+  function renderMiniChartHtml(d, isPinned) {
+    if (!d || !d.sym) return '';
+    ensureMiniChart(d.sym, isPinned);
+    const cached = st.miniChartCache.get(d.sym);
+    if (!cached || (cached.loading && !cached.bars)) {
+      return `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-3 text-center text-[10px] font-mono text-obs-t3">Loading 1m chart…</div>`;
+    }
+    const rawBars = Array.isArray(cached.bars) ? cached.bars : [];
+    if (!rawBars.length) {
+      return `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-2.5 text-center text-[10px] font-mono text-obs-t3">No 1m bars yet for ${esc(d.sym)}</div>`;
+    }
+    const slice = rawBars.slice(-60).map(b => [
+      String(b[0] || ''),
+      Number(b[1]), Number(b[2]), Number(b[3]), Number(b[4]), Math.max(0, Number(b[5]) || 0)
+    ]).filter(b => Number.isFinite(b[1]) && Number.isFinite(b[2]) && Number.isFinite(b[3]) && Number.isFinite(b[4]) && b[2] >= b[3] && b[4] > 0);
+    if (!slice.length) {
+      return `<div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 px-2 py-2.5 text-center text-[10px] font-mono text-obs-t3">Awaiting 1m bars…</div>`;
+    }
+    // Anchor rightmost bar to live LTP so chart right-edge matches tick truth
+    if (fin(d.ltp) && d.ltp > 0) {
+      const last = slice[slice.length - 1];
+      last[4] = d.ltp;
+      if (d.ltp > last[2]) last[2] = d.ltp;
+      if (d.ltp < last[3]) last[3] = d.ltp;
+    }
+
+    const W = 250, H = 84, padL = 3, padR = 4, priceTop = 4, priceBot = 63, volTop = 66, volBot = 82;
+    const n = slice.length;
+    const barOpen = slice[0][1];
+    let barHigh = -Infinity, barLow = Infinity, maxVol = 0;
+    let cumPV = 0, cumV = 0;
+    const vwapSeries = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const [, o, h, l, c, v] = slice[i];
+      if (h > barHigh) barHigh = h;
+      if (l < barLow) barLow = l;
+      if (v > maxVol) maxVol = v;
+      const tp = (h + l + c) / 3;
+      const wv = v > 0 ? v : 1;
+      cumPV += tp * wv;
+      cumV += wv;
+      vwapSeries[i] = cumPV / cumV;
+    }
+
+    const prevClose = (fin(d.ltp) && fin(d.dayPct) && Math.abs(1 + d.dayPct / 100) > 0.01)
+      ? d.ltp / (1 + d.dayPct / 100)
+      : null;
+
+    let minP = barLow, maxP = barHigh;
+    for (let i = 0; i < n; i++) {
+      if (vwapSeries[i] < minP) minP = vwapSeries[i];
+      if (vwapSeries[i] > maxP) maxP = vwapSeries[i];
+    }
+    const barSpan = Math.max(barHigh - barLow, barHigh * 0.002, 0.05);
+    const showPrevClose = prevClose != null && prevClose >= (barLow - barSpan * 0.45) && prevClose <= (barHigh + barSpan * 0.45);
+    if (showPrevClose) {
+      if (prevClose < minP) minP = prevClose;
+      if (prevClose > maxP) maxP = prevClose;
+    }
+    const padP = Math.max((maxP - minP) * 0.08, maxP * 0.0005, 0.02);
+    minP -= padP;
+    maxP += padP;
+    const spanP = Math.max(1e-6, maxP - minP);
+
+    const xStep = (W - padL - padR) / Math.max(1, n);
+    const bodyW = Math.max(1.5, Math.min(5.2, xStep * 0.66));
+    const xAt = i => padL + (i + 0.5) * xStep;
+    const yAt = p => priceTop + ((maxP - p) / spanP) * (priceBot - priceTop);
+
+    let prevCloseLine = '';
+    if (showPrevClose) {
+      const yp = yAt(prevClose).toFixed(1);
+      prevCloseLine = `<line x1="${padL}" y1="${yp}" x2="${W - padR}" y2="${yp}" stroke="#94a3b8" stroke-opacity="0.48" stroke-width="1" stroke-dasharray="2,2" />`;
+    }
+
+    let volSvg = '';
+    let candlesSvg = '';
+    const vwapPts = [];
+    for (let i = 0; i < n; i++) {
+      const [, o, h, l, c, v] = slice[i];
+      const cx = xAt(i);
+      const up = c >= o;
+      const clr = up ? '#34d399' : '#f87171';
+      // Volume bar
+      if (maxVol > 0 && v > 0) {
+        const vh = Math.max(1, (v / maxVol) * (volBot - volTop));
+        volSvg += `<rect x="${(cx - bodyW * 0.5).toFixed(1)}" y="${(volBot - vh).toFixed(1)}" width="${bodyW.toFixed(1)}" height="${vh.toFixed(1)}" fill="${up ? 'rgba(52,211,153,0.34)' : 'rgba(248,113,113,0.34)'}" />`;
+      }
+      // Candlestick wick + body
+      const yh = yAt(h), yl = yAt(l), yo = yAt(o), yc = yAt(c);
+      const bt = Math.min(yo, yc), bh = Math.max(1.2, Math.abs(yc - yo));
+      candlesSvg += `<line x1="${cx.toFixed(1)}" y1="${yh.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${clr}" stroke-width="1" stroke-opacity="0.85" />`;
+      candlesSvg += `<rect x="${(cx - bodyW * 0.5).toFixed(1)}" y="${bt.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${bh.toFixed(1)}" fill="${clr}" rx="0.4" />`;
+      vwapPts.push(`${cx.toFixed(1)},${yAt(vwapSeries[i]).toFixed(1)}`);
+    }
+
+    const lastCx = xAt(n - 1).toFixed(1);
+    const lastCy = yAt(slice[n - 1][4]).toFixed(1);
+    const t0 = (slice[0][0].split(' ')[1] || '').slice(0, 5);
+    const t1 = (slice[n - 1][0].split(' ')[1] || '').slice(0, 5);
+    const fmtP = p => p >= 1000 ? p.toFixed(0) : p.toFixed(1);
+
+    return `
+      <div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/70 p-1.5">
+        <div class="flex items-center justify-between text-[9px] font-mono text-obs-t3 mb-1 leading-none">
+          <span>1m (${n}b${t0 && t1 ? ` · ${t0}–${t1}` : ''})</span>
+          <span class="text-obs-t2">O ${fmtP(barOpen)} · H <span class="text-emerald-300">${fmtP(barHigh)}</span> · L <span class="text-red-300">${fmtP(barLow)}</span></span>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="block w-full h-[84px] overflow-visible">
+          ${prevCloseLine}
+          <line x1="${padL}" y1="${volTop - 1}" x2="${W - padR}" y2="${volTop - 1}" stroke="#1e293b" stroke-width="0.8" />
+          ${volSvg}
+          ${candlesSvg}
+          <polyline points="${vwapPts.join(' ')}" fill="none" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="3,2" stroke-opacity="0.92" />
+          <circle cx="${lastCx}" cy="${lastCy}" r="2.2" fill="#ffffff" />
+        </svg>
+        <div class="flex items-center justify-between text-[8.5px] font-mono text-obs-t3 mt-0.5 leading-none">
+          <span><span class="text-amber-300">---</span> VWAP</span>
+          <span>${showPrevClose ? '<span class="text-slate-400">···</span> Prev Close' : (prevClose != null ? `Prev ₹${fmtP(prevClose)}` : '')}</span>
+        </div>
+      </div>
+    `;
   }
 
   function renderSwarmTooltip(sym) {
@@ -2305,8 +2458,9 @@
     const tvUrl = `https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(d.sym)}`;
     const dayCls = d.dayPct >= 0 ? 'text-emerald-400' : 'text-red-400';
     const velCls = d.velPct >= 0.3 ? 'text-cyan-300' : d.velPct <= -0.3 ? 'text-red-300' : 'text-obs-t2';
+    const isPinned = st.swarmPinSym === d.sym;
     tip.innerHTML = `
-      <div class="flex items-start justify-between gap-2 mb-1.5">
+      <div class="flex items-start justify-between gap-2 mb-1">
         <div>
           <div class="flex items-center gap-1.5">
             <span class="text-sm font-bold text-obs-t1">${esc(d.sym)}</span>
@@ -2322,10 +2476,11 @@
           ${st.swarmPinSym ? `<button type="button" onclick="window.RSPond.unpinSwarm()" class="w-6 h-6 rounded text-xs text-obs-t3 hover:text-obs-t1 cursor-pointer">&times;</button>` : ''}
         </div>
       </div>
-      ${(st.bySym.has(d.sym) || d.held) ? `<div class="mb-1.5 flex items-center gap-1.5 flex-wrap">
+      ${(st.bySym.has(d.sym) || d.held) ? `<div class="mb-1 flex items-center gap-1.5 flex-wrap">
         ${st.bySym.has(d.sym) ? `<button type="button" onclick="window.RSPond.focusStock('${symSafe}','pond')" class="px-1.5 py-0.5 rounded border border-emerald-400/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[9.5px] text-emerald-200 cursor-pointer" title="Locate in Pond & Net">🕸️ Net</button>` : ''}
         ${d.held ? `<button type="button" onclick="window.RSPond.setSubView('runway')" class="px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-[9.5px] text-amber-200 cursor-pointer" title="Open in Holdings Runway">🛫 Runway</button>` : ''}
       </div>` : ''}
+      ${renderMiniChartHtml(d, isPinned)}
       <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <div class="text-obs-t3">LTP</div><div class="text-right font-semibold text-obs-t1">₹${d.ltp.toFixed(2)}</div>
         <div class="text-obs-t3">Day %</div><div class="text-right font-semibold ${dayCls}">${pctStr(d.dayPct)}</div>
@@ -2333,10 +2488,10 @@
         <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
         <div class="text-obs-t3">Turnover</div><div class="text-right text-obs-t1">₹${d.turnCr.toFixed(2)} Cr</div>
       </div>
-      ${renderIocBlock(d.sym, d.held, st.swarmPinSym === d.sym)}
+      ${renderIocBlock(d.sym, d.held, isPinned)}
     `;
     tip.classList.remove('hidden');
-    const pad = 12, tw = 288, th = 178;
+    const pad = 12, tw = 288, th = isPinned ? 380 : 284;
     const sx = fin(d.sx) ? d.sx : d.x;
     const sy = fin(d.sy) ? d.sy : d.y;
     const sr = fin(d.sr) ? d.sr : d.r;
