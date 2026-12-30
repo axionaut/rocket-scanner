@@ -1487,20 +1487,16 @@
   const COMET_LIVE_TTL_MS = 30000; // 30s strict freshness; ZERO sticky latch for already-fired comets
   const COMET_FIRING_VEL_PCT = 0.25; // Must be actively accelerating right now
 
-  // Classify institutional live comet: 'hod' (▲ HOD Breakout) | 'dip' (↺ Heavy-Flow Dip Rebound) | null
+  // Classify Live Rocket 1:1 with active Swarm filter pills + Scope (ZERO separate hardcoded flow gate fighting pills!)
   function classifyLiveComet(d) {
-    if (!d || !d.tradeable) return null;
-    if (isDotUcLocked(d)) return null;
-    const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
-    if (f5 < 0.50) return null; // ZERO thin-floor < ₹50L/5m names ever!
+    if (!d || !matchesSwarmVisible(d)) return null;
+    const dp = Number.isFinite(d.dayPct) ? d.dayPct : 0;
     const vel = Number.isFinite(d.velPct) ? d.velPct : 0;
-    if (vel < COMET_FIRING_VEL_PCT) return null;
+    if (dp <= 0.5 || vel < COMET_FIRING_VEL_PCT) return null;
     const vp = Number.isFinite(d.vwapPct) ? d.vwapPct : 0;
     const cir = Number.isFinite(d.cir) ? d.cir : 0;
-    const dp = Number.isFinite(d.dayPct) ? d.dayPct : 0;
-    const relX = Number.isFinite(d.relDayPct) ? d.relDayPct : (dp - (st.relTape.medianDayPct || 0));
-    if (vp >= 0 && cir >= 0.70 && (st.swarmScaleMode === 'rel' ? relX > 0.2 : dp > 0.5)) return 'hod';
-    if (vp < 0 && dp > 0.5 && vel >= 0.35) return 'dip';
+    if (vp >= 0 && cir >= 0.70) return 'hod';
+    if (vp < 0 && vel >= 0.35) return 'dip';
     return null;
   }
 
@@ -1630,21 +1626,22 @@
         : isHod
           ? 'px-2 py-0.5 rounded bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300 text-cyan-100 font-bold shadow-sm shadow-cyan-500/30 cursor-pointer transition-all'
           : 'px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 cursor-pointer transition-all';
-      const flowTier = c.flow5mCr >= 5.0 ? '₹5Cr+' : c.flow5mCr >= 2.0 ? '₹2Cr+' : '₹50L+';
+      const flowTier = c.flow5mCr >= 5.0 ? '₹5Cr+' : c.flow5mCr >= 2.0 ? '₹2Cr+' : c.flow5mCr >= 0.50 ? '₹50L+' : (c.flow5mCr > 0 ? `₹${Math.round(c.flow5mCr * 100)}L` : '');
       const tagHtml = isHod
         ? '<span class="text-[9px] text-emerald-300 font-bold">▲HOD</span>'
         : '<span class="text-[9px] text-amber-300 font-bold">↺DIP</span>';
       const metricHtml = isRel
         ? `<span class="text-sky-300">${pctStr(c.relDayPct)}</span> <span class="text-[9px] text-obs-t3">vs tape</span>`
         : `<span class="text-emerald-300">${pctStr(c.dayPct)}</span>`;
-      const tipFlow = c.flow5mCr > 0 ? `₹${c.flow5mCr.toFixed(2)}Cr/5m` : flowTier;
-      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · ${isHod ? 'HOD Breakout (>VWAP)' : 'Heavy-Flow Dip Rebound (<VWAP)'} · 5m Flow ${tipFlow} · VWAP ${pctStr(c.vwapPct)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${isHod ? '🚀' : '⚡'} ${esc(c.sym)} ${metricHtml} ${tagHtml} <span class="text-[9px] text-cyan-300/90">${flowTier}</span></button>`;
+      const tipFlow = c.flow5mCr > 0 ? `₹${c.flow5mCr.toFixed(2)}Cr/5m` : '—';
+      const flowHtml = flowTier ? ` <span class="text-[9px] text-cyan-300/90">${flowTier}</span>` : '';
+      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · ${isHod ? 'HOD Breakout (>VWAP)' : 'Dip Rebound (<VWAP)'} · 5m Flow ${tipFlow} · VWAP ${pctStr(c.vwapPct)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${isHod ? '🚀' : '⚡'} ${esc(c.sym)} ${metricHtml} ${tagHtml}${flowHtml}</button>`;
     }).join('');
     const clearSpotHtml = spot
       ? `<button type="button" onclick="window.RSPond.clearSwarmSpotlight()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 text-[10px] cursor-pointer transition-all" title="Clear spotlight (Esc)">✕ Clear</button>`
       : '';
     box.onmouseleave = clearHoverSpotlight;
-    box.innerHTML = `<span class="text-cyan-300 font-semibold">🚀 Live Rockets:</span> ${cHtml || '<span class="text-obs-t3">No ≥₹50L/5m rising rockets firing right now</span>'} ${wfHtml} ${clearSpotHtml}`;
+    box.innerHTML = `<span class="text-cyan-300 font-semibold">🚀 Live Rockets:</span> ${cHtml || '<span class="text-obs-t3">No matching rockets right now</span>'} ${wfHtml} ${clearSpotHtml}`;
   }
 
   function hoverSpotlight(type, value) {
@@ -3028,6 +3025,7 @@
     st.swarmScope = scp;
     updateSwarmColorButtons();
     updateSwarmCountLabel();
+    renderCometStrip();
   }
 
   function setSwarmColor(mode) {
@@ -3050,6 +3048,7 @@
     st.swarmFilters[key] = !st.swarmFilters[key];
     updateSwarmColorButtons();
     updateSwarmCountLabel();
+    renderCometStrip();
   }
 
   function setSectorSort(mode) {
@@ -3075,6 +3074,7 @@
     updateSectorFilterPill();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
+    renderCometStrip();
   }
 
   function onSseDelta(q) {
