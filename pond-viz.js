@@ -1218,7 +1218,9 @@
       const footerH = parent.lastElementChild ? parent.lastElementChild.getBoundingClientRect().height : 36;
       h = Math.max(240, Math.floor(rect.height - stripH - footerH));
     } else {
-      h = Math.max(480, Math.min(640, Math.floor(window.innerHeight * 0.65)));
+      const topOff = Math.max(0, Math.floor(canvas.getBoundingClientRect().top));
+      const footerH = parent.lastElementChild ? Math.ceil(parent.lastElementChild.getBoundingClientRect().height) : 36;
+      h = Math.max(340, Math.min(680, Math.floor(window.innerHeight - topOff - footerH - 12)));
     }
     st.dpr = Math.min(window.devicePixelRatio || 1, 2);
     st.swarmCanvasW = w;
@@ -1227,6 +1229,14 @@
     canvas.width = Math.floor(w * st.dpr);
     canvas.height = Math.floor(h * st.dpr);
     recomputeSwarmTargets();
+    // Snap dots cleanly into resized coordinates so Expand / Fullscreen never re-animates the swarm from scratch
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const d = st.swarmDots[i];
+      if (!d) continue;
+      d.x = d.tx; d.y = d.ty;
+      d.px = d.tx; d.py = d.ty;
+      d.vx = 0; d.vy = 0;
+    }
   }
 
   function updateSwarmColorButtons() {
