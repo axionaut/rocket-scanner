@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 16:05 IST'; // release build date (IST)
-const APP_VERSION=2163;
+const BUILD_TS='2026-12-30 16:15 IST'; // release build date (IST)
+const APP_VERSION=2164;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8894,26 +8894,8 @@ async function loadProfitLockStatus(){
 // v1602 (owner 30 Oct): the helper's day-by-day MLoT record, shown under Latest Session. Review only.
 var MLOT_SESSIONS={updatedAt:null,sessions:[]};
 function mlotHistoryHtml(){
-  const days=[...(typeof MLOT_SESSIONS==="object"&&MLOT_SESSIONS?.sessions||[])].filter(s=>s&&s.day).sort((a,b)=>b.day.localeCompare(a.day));
-  if(!days.length)return '';
-  const rs=v=>Number.isFinite(v)?fmtINR(v):'—';
-  const pc=v=>Number.isFinite(v)?v.toFixed(2)+'%':'—';
-  const mins=v=>Number.isFinite(v)?'+'+(Number.isInteger(v)?v:v.toFixed(1))+'m':'—';
-  const sum=k=>days.reduce((n,s)=>n+(Number(s[k])||0),0);
-  const weightedMedian=RocketStrategy.weightedMlotMedian(days);
-  const weightedMedianHtml=weightedMedian==null?'—':`<span title="Rupee-proceeds-weighted MLoT % across all covered sales (Total Left on Table ₹ / Total Sale Proceeds ₹); matches Avoided % weighting.">Weighted ${pc(weightedMedian)}</span>`;
-  const daySavedPct=s=>(Number(s.proceedsRs)>0&&Number.isFinite(Number(s.savedRs)))?(Number(s.savedRs)/Number(s.proceedsRs))*100:null;
-  const totProceeds=sum('proceedsRs'),totSavedPct=totProceeds>0?(sum('savedRs')/totProceeds)*100:null;
-  const delays=days.map(s=>s.medianPeakDelayMin).filter(Number.isFinite).sort((a,b)=>a-b);
-  const midDelay=delays.length?(delays.length%2?delays[(delays.length-1)/2]:(delays[delays.length/2-1]+delays[delays.length/2])/2):null;
-  const th=(t,a='right',tip='')=>`<th style="padding:6px 10px;text-align:${a};white-space:nowrap"${tip?` title="${escHtml(tip)}"`:''}>${t}</th>`;
-  const td=(v,c='var(--t2)',a='right')=>`<td style="padding:7px 10px;text-align:${a};white-space:nowrap;color:${c};font-family:'DM Mono',monospace">${v}</td>`;
-  const row=s=>`<tr>${td(s.day+(s.proxyStocks?' (NSE proxy)':''),'var(--t1)','left')}${td(s.fills)}${td(s.stocks+(s.unknownStocks?' ('+s.coveredStocks+' covered)':''))}${td(rs(s.totalRs),'var(--red)')}${td(pc(s.medianPct),'var(--red)')}${td(rs(s.savedRs),'var(--green)')}${td(pc(daySavedPct(s)),'var(--green)')}${td(mins(s.medianPeakDelayMin))}</tr>`;
-  const liveHoldMin=Number(PROFIT_LOCK_STATUS?.mlotHistory?.completedPeakDelayMin);
-  const total=`<tr style="border-top:1px solid var(--border);font-weight:700">${td(`Total (${days.length} days)`,'var(--t2)','left')}${td(sum('fills'))}${td(sum('stocks'))}${td(rs(sum('totalRs')),'var(--red)')}${td(weightedMedianHtml,'var(--red)')}${td(rs(sum('savedRs')),'var(--green)')}${td(totSavedPct==null?'—':'Weighted '+pc(totSavedPct),'var(--green)')}${td(liveHoldMin>0?'Hold p75 +'+liveHoldMin+'m':(midDelay==null?'—':'Median '+mins(midDelay)))}</tr>`;
-  return `<div style="margin-top:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden"><div style="padding:10px 16px 4px;font-size:12px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.1em">MLoT history <span style="font-weight:400;color:var(--t3);text-transform:none;letter-spacing:0">helper record, one row per session</span></div>
-    <div style="padding:0 16px 6px;color:var(--t3);font-size:12px">Left on table = rise above each sale price to its true full-session post-sell 1m high through 15:30 IST (symmetrical with Downside avoided = fall below each sale price to its full-session post-sell 1m low). Both tables use the same recorded fills and one-minute observations. BSE sales use NSE prices when BSE prices are unavailable (NSE proxy). Missing observations are excluded from amounts. Medians are per covered stock; live profit-hold timer uses completed-session p75 peak delay.</div>
-    <div class="scroll-x"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="font-size:12px;text-transform:uppercase;color:var(--t3)">${th('Day','left')}${th('Sales')}${th('Stocks')}${th('Left on table ₹')}${th('Median %')}${th('Downside avoided ₹')}${th('Avoided %')}${th('Median peak delay')}</tr></thead><tbody>${days.map(row).join('')}${total}</tbody></table></div></div>`;
+  // Sir directive (30 Dec 2026): MLoT history table removed from UI.
+  return '';
 }
 // 19 Oct: the helper's reconciled weighted cost of lots held at today's open. Zerodha's holdings average is
 // broker-netted (a same-day sell + rebuy keeps the old lot's price), which turned BLUSPRING's +Rs 86 sale into -Rs 360.
@@ -10202,31 +10184,8 @@ function buildLatestSessionPanel(query=''){
   const leftClr=v=>v==null?'var(--t3)':v>0?'var(--red)':v===0?'var(--green)':'var(--amber)';
   const _leftTot={totFmt:(v,r)=>v!=null?`<span title="Sum of observed stock MLoT; median per stock ${fmtINR(r.mlotMedianRs)}. Largest contributor ${Number(r.largestContributionPct||0).toFixed(1)}% of this total.">${fmtINR(v)}</span>`:'--',totClrFn:leftClr};
   const _leftPctTot={totFmt:(v,r)=>r.mlotMedianPct!=null?`<span title="Median of ${r.mlotCount} observed stock percentages; zeros included.">Median ${Number(r.mlotMedianPct).toLocaleString('en-IN',INR_2)}%</span><div style="font-size:11px;color:var(--t3);font-weight:400" title="Total MLoT divided by total sale proceeds for observed rows.">Weighted ${v.toFixed(2)}%</div>`:'--',totClrFn:(v,r)=>leftClr(r.mlotMedianPct)};
-  const _leftCols=(rsTot,pctTot)=>[
-    {key:'leftOnTableRs',label:'MLoT ₹',align:'right',bold:true,
-     fmt:(v,r)=>v!=null
-       ?`<span title="${escHtml(r.leftOnTableNote||'')}">${fmtINR(v)}</span>`
-       :`<span style="color:var(--t3)" title="${escHtml(r.leftOnTableNote||'')}">—</span>`,
-     clrFn:leftClr,...rsTot},
-    {key:'leftOnTablePct',label:'MLoT %',align:'right',
-     fmt:(v,r)=>v!=null
-       ?`<span title="${escHtml(r.leftOnTableNote||'')}">${v.toFixed(2)}%</span>`
-       :`<span style="color:var(--t3)">—</span>`,
-     clrFn:leftClr,...pctTot},
-    {key:'moneySavedRs',label:'Avoided '+String.fromCharCode(8377),align:'right',bold:true,fmt:(v,r)=>v!=null?'<span title="'+escHtml(r.moneySavedNote||'')+'">'+fmtINR(v)+'</span>':'&#8212;',clrFn:()=> 'var(--green)',totFmt:v=>v!=null?fmtINR(v):'&#8212;',totClrFn:()=> 'var(--green)'},
-    {key:'moneySavedPct',label:'Avoided %',align:'right',fmt:(v,r)=>v!=null?`<span title="${escHtml(r.moneySavedNote||'')}">${Number(v).toFixed(2)}%</span>`:'<span style="color:var(--t3)">—</span>',clrFn:()=> 'var(--green)',totFmt:v=>v!=null?`Weighted ${Number(v).toFixed(2)}%`:'—',totClrFn:()=> 'var(--green)'},
-    // v1119: how long after the exit the day's high arrived. Positive = waiting would have paid.
-    {key:'highGapMin',label:'Peak time',align:'right',
-     fmt:(v,r)=>{
-       if(r.highAt==null) return `<span style="color:var(--t3)" title="${escHtml(r.highNote||'')}">—</span>`;
-       const gap=v==null?'':(v>0?`+${v}m`:v<0?`${v}m`:'0m');
-       // "≤" marks a stamp that is an upper bound: the high was already in when watching began.
-       const pre=r.highAtIsBound?'≤':'';
-       return `<span title="${escHtml(r.highNote||'')}">${pre}${r.highAt}`
-         +(gap?`<span style="font-size:12px;color:var(--t3);margin-left:4px">${r.highAtIsBound?'≤':''}${gap}</span>`:'')+`</span>`;
-     },
-     clrFn:()=> 'var(--t2)',totFmt:(v,r)=>Number.isFinite(v)?`<span title="Median sale-to-peak delay across ${r.peakCount} timed stock peaks; candle times are approximate; observed zero-MLoT rows included.">Median +${Number.isInteger(v)?v:v.toFixed(1)}m</span>`:'--',totClrFn:()=> 'var(--t2)'},
-  ];
+  // Sir directive (30 Dec 2026): MLoT / Avoided / Peak-time columns removed from session tables.
+  const _leftCols=()=>[];
   const card=inner=>`<div id="rank-latest-session-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden">${inner}</div>`;
   const summary=getLatestBookedSummary();
   PERF_LATEST_SUMMARY=summary; // cache for the renderStats card — single source of truth
@@ -10257,7 +10216,6 @@ function buildLatestSessionPanel(query=''){
       {key:'capital',label:'Cost ₹',align:'right',fmt:v=>v!=null?fmtINR(v):'—',clrFn:()=>'var(--t1)',totFmt:v=>v!=null?fmtINR(v):'—',totClrFn:()=>'var(--t1)'},
       {key:'sellPrice',label:'Sell ₹',align:'right',fmt:v=>Number(v).toLocaleString('en-IN',INR_2),clrFn:()=>'var(--t2)',..._dash},
       {key:'priceDiff',label:'Diff ₹',align:'right',fmt:v=>v!=null?fmtSignedINR(v).replace('₹','₹/sh '):'—',clrFn:v=>v!=null?clr(v):'var(--t3)',..._dash},
-      {key:'postSellHigh',label:'High ₹',align:'right',fmt:(v,r)=>`<span title="${escHtml(r.referenceHighNote||'No observed post-sell high.')}"${v==null?' style="color:var(--t3)"':''}>${r.referenceHighPerFill?(r.referenceHighLabel||'Per-fill'):v!=null?Number(v).toLocaleString('en-IN',INR_2):'—'}</span>`,clrFn:()=>'var(--t2)',..._dash},
       ..._leftCols(_leftTot,_leftPctTot),
       {key:'charges',label:'Fees',align:'right',bold:true,
        fmt:(v,r)=>{
@@ -10300,7 +10258,7 @@ function buildLatestSessionPanel(query=''){
         <span style="font-size:12px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.1em">Latest Session — ${latestDate} <span style="font-weight:400;color:var(--t3)">(Orders.csv · holdings/same-day buys)</span>${panelFilterTag(allRows,rows,query)}</span>
         <span style="font-size:17px;font-weight:800;color:${clr(latestTotal)};font-family:'DM Mono',monospace">${allRows.length?fmtPerfRs(latestTotal):''} <span style="font-size:12px;color:var(--t3);font-weight:400">${allRows.length?'net of charges':''}</span>${latestUnknownWarning}</span>
       </div>
-      ${lossAllowance}<div style="padding:6px 16px;color:var(--t3);font-size:11px">Observed opportunity after each filled sale on its sale date only; pre-sale and later-day highs excluded. MLOT covers ${shownSummary.leftCount}/${rows.length} stocks; downside avoided covers ${shownSummary.savedCount}/${rows.length}. ${PROFIT_LOCK_STATUS.mlotHistory?.ok?'History: '+PROFIT_LOCK_STATUS.mlotHistory.sessions+' sessions / '+PROFIT_LOCK_STATUS.mlotHistory.fills+' sale fills recorded by helper; review-only.':''} Separate gross hindsight measures; neither is guaranteed executable profit.</div>${rows.length?`<div class="scroll-x latest-tbl-wrap" style="overflow-x:auto"><style>.latest-tbl-wrap table th,.latest-tbl-wrap table td{padding:5px 6px!important;font-size:11px!important;white-space:nowrap}</style>${latestTbl.getHtml()}</div>`:emptyNote}`);
+      ${rows.length?`<div class="scroll-x latest-tbl-wrap" style="overflow-x:auto"><style>.latest-tbl-wrap table th,.latest-tbl-wrap table td{padding:5px 6px!important;font-size:11px!important;white-space:nowrap}</style>${latestTbl.getHtml()}</div>`:emptyNote}`);
     const render=()=>{if(rows.length)latestTbl.render();};
     return {html,render};
   }
@@ -10328,7 +10286,6 @@ function buildLatestSessionPanel(query=''){
       {key:'capital',label:'Cost ₹',align:'right',fmt:v=>v!=null?fmtINR(v):'—',clrFn:()=>'var(--t1)',totFmt:v=>v!=null?fmtINR(v):'—',totClrFn:()=>'var(--t1)'},
       {key:'sellPrice',label:'Sell ₹',align:'right',fmt:v=>`<span style="font-family:'DM Mono',monospace">${Number(v).toLocaleString('en-IN',INR_2)}</span>`,..._dash},
       {key:'priceDiff',label:'Diff ₹',align:'right',fmt:v=>v!=null?fmtSignedINR(v).replace('₹','₹/sh '):'—',clrFn:v=>v!=null?clr(v):'var(--t3)',..._dash},
-      {key:'postSellHigh',label:'High ₹',align:'right',fmt:(v,r)=>`<span title="${escHtml(r.referenceHighNote||'No observed post-sell high.')}"${v==null?' style="color:var(--t3)"':''}>${r.referenceHighPerFill?(r.referenceHighLabel||'Per-fill'):v!=null?Number(v).toLocaleString('en-IN',INR_2):'—'}</span>`,clrFn:()=>'var(--t2)',..._dash},
       ..._leftCols(_leftTot,_leftPctTot),
       {key:'charges',label:'Fees ₹',align:'right',bold:true,fmt:fmtNegINR,clrFn:()=>'var(--red)',totFmt:v=>fmtNegINR(v),totClrFn:()=>'var(--red)'},
       {key:'grossPnl',label:'Gross',align:'right',bold:true,fmt:v=>v!=null?fmtPerfRs(v):'—',clrFn:v=>v!=null?clr(v):'var(--t3)',..._signTot},

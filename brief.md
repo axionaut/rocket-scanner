@@ -1,10 +1,11 @@
-# Active Task: Deployed v2163 / Operational
+# Active Task: Deployed v2164 / Operational
 
-Rocket Scanner v2163 deployed at 2026-12-30 16:05 IST. System operational and in sync with origin/master.
+Rocket Scanner v2164 deployed at 2026-12-30 16:15 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2164:** Remove MLoT history table, MLoT/Avoided/Peak-time/High columns, and loss-trim banner from UI
 - **v2163:** Hide legacy model settings & Blend4/B0 rule blocks inside Methodology tab
 - **v2162:** UI cleanup: Swarm/Methodology/Performance nav, hide Top-10 & Auto-Buy, GTT Trail label, rewrite Methodology for Swarm-Only & +0.60%/-0.26% GTT
 - **v2161:** Require live ltp>=armPrice on initial D-048 GTT arm + preserve Tradeable universe after hours
