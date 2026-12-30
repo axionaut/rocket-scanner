@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 15:00 IST'; // release build date (IST)
-const APP_VERSION=2154;
+const BUILD_TS='2026-12-30 15:07 IST'; // release build date (IST)
+const APP_VERSION=2155;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -17103,7 +17103,7 @@ function kiteBridgeRequest(orders,side='BUY',automatic=true){
 let _nativeEntryBusy=false,_nativeEntryUnavailableAt=0;
 const _nativeTabId=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2);
 async function syncNativeKiteEntries(){
-  if(_nativeEntryBusy||_kiteTransferBusy||_kiteSellBusy||!KITE_API||!AUTO_BUY_ENABLED||AUTO_BUY_STATUS.mode!=='browser-ioc')return;
+  if(_nativeEntryBusy||_kiteTransferBusy||_kiteSellBusy||!KITE_API||AUTO_BUY_STATUS.mode!=='browser-ioc')return;
   const lockKey='rs_native_entry_lock';
   let acquiredLock=false;
   const releaseLock=()=>{
