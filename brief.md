@@ -1,10 +1,11 @@
-# Active Task: Deployed v2138 / Operational
+# Active Task: Deployed v2139 / Operational
 
-Rocket Scanner v2138 deployed at 2026-12-30 09:55 IST. System operational and in sync with origin/master.
+Rocket Scanner v2139 deployed at 2026-12-30 09:59 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2139:** UX: Sweep all remaining stale B0 -4% / EOD_4pct labels to dynamic -3% / Vol-scaled 1m trail across app.js and cockpit.js
 - **v2138:** UX: Truly live Comets ribbon + zero-zoom Spotlight/Dim on comet/sector click + Swarm IOC entry.note + Blend4/B0-3% header sync
 - **v2137:** Clean-Slate Exit Champion E_Close1m_Vol30_Cut30: CloseArm_1m (>=09:16 1m close), causal 0.30x ATR14 vol-scaled trail [1-3%, 0.67x danger], and -3.0% B0 EOD cut
 - **v2136:** Vera Red-Team P0/P1 fix: releaseSell on claim() SELL expiry + gate T18 pos.triggered behind AUTO_SELL_STATE.enabled

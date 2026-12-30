@@ -1088,7 +1088,7 @@
                 <div class="text-[11px] text-cyan-300 mt-0.5">${row.totalTicketRs == null ? '—' : '₹' + row.totalTicketRs.toLocaleString('en-IN')}</div>
               </div>
               <div class="bg-obs-bg border border-obs-border rounded-xl p-3">
-                <div class="text-[10px] text-obs-t3">B0 EOD -4% Loss Cut (D-031 · 2% Cap / Max 2/d)</div>
+                <div class="text-[10px] text-obs-t3">B0 EOD -3% Loss Cut (2% Cap / Max 2/d)</div>
                 <div class="text-sm font-medium text-red-400 mt-1">${row.slPx == null ? '—' : '₹' + row.slPx.toFixed(2)}</div>
                 <div class="text-[11px] text-obs-t2 mt-0.5">${row.slPctDisplay == null ? '—' : '-' + row.slPctDisplay + '% risk'}</div>
               </div>
@@ -1433,7 +1433,7 @@
     const bar = $('ckExecModeBar'); if (!bar) return;
     const mode = state.executionMode || 'blend4_m4_m6_m7_m9';
     const btn = (m, lbl) => `<button type="button" onclick="CK.setExecutionMode('${m}')" class="px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold transition-all ${mode === m ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300' : 'bg-obs-surface border-obs-border text-obs-t2 hover:text-obs-t1'}">${lbl}</button>`;
-    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">Blend4 (92% Blend3 + 8% M9 1m Micro) buys Top-4 T-1 rockets at 15:20–15:25 IST (≤30% cap + 2% ADV + T18 trail + B0 -4%); 1-click rollback to Blend3 / Blend50 / M4 / Combined / Single.</span></div><div class="flex items-center gap-1.5 flex-wrap">${btn('blend4_m4_m6_m7_m9', 'Blend4 M4+M6+M7D+M9 (Live)')}${btn('blend3_m4_m6_m7', 'Blend3 M4+M6+M7D')}${btn('blend50_m4_m6', 'Blend50 M4+M6')}${btn('m4_dialwave1', 'M4 DialWave1')}${btn('combined', 'Combined')}${btn('single', 'Single Model')}</div>`;
+    bar.innerHTML = `<div><span class="font-semibold text-obs-t1">Live Auto-Buy Execution Mode</span><span class="ml-2 text-obs-t3">Blend4 (92% Blend3 + 8% M9 1m Micro) buys Top-4 T-1 rockets at 15:20–15:25 IST (≤30% cap + 2% ADV + Vol-scaled 1m trail + B0 -3%); 1-click rollback to Blend3 / Blend50 / M4 / Combined / Single.</span></div><div class="flex items-center gap-1.5 flex-wrap">${btn('blend4_m4_m6_m7_m9', 'Blend4 M4+M6+M7D+M9 (Live)')}${btn('blend3_m4_m6_m7', 'Blend3 M4+M6+M7D')}${btn('blend50_m4_m6', 'Blend50 M4+M6')}${btn('m4_dialwave1', 'M4 DialWave1')}${btn('combined', 'Combined')}${btn('single', 'Single Model')}</div>`;
   }
   async function setExecutionMode(mode) {
     if (!['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1', 'combined', 'single'].includes(mode)) return;

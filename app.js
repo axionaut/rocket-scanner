@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 09:55 IST'; // release build date (IST)
-const APP_VERSION=2138;
+const BUILD_TS='2026-12-30 09:59 IST'; // release build date (IST)
+const APP_VERSION=2139;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -10589,8 +10589,11 @@ function buildOpenPositionsPanel(query=''){
           const clr=v>0?'var(--green)':v<0?'var(--red)':'var(--t2)';
           const sign=v>0?'+':'';
           const rk=row.rank!=null?`<span style="font-size:11px;color:var(--t3)"> #${row.rank}</span>`:'';
+          const eodThrRaw=PROFIT_LOCK_STATUS?.eodLossCut?.thresholdPct??PROFIT_LOCK_STATUS?.eodLossCut?.lossCutPct;
+          const eodThrAbs=Number.isFinite(Number(eodThrRaw))?Math.abs(Number(eodThrRaw)):3;
+          const eodThrLbl=Number.isInteger(eodThrAbs)?String(eodThrAbs):eodThrAbs.toFixed(1);
           const trimTag=(v<=0&&row.ltp!=null&&row.avg!=null&&row.ltp<row.avg)
-            ?`<div style="font-size:10px;font-weight:700;color:var(--red);margin-top:2px" title="Carried underwater <= -4%: governed by B0_NoBudget_EOD_4pct (D-031 · 15:18–15:26 IST · 2% daily cap / max 2 cuts/day)">EOD -4% WATCH</div>`:'';
+            ?`<div style="font-size:10px;font-weight:700;color:var(--red);margin-top:2px" title="Carried underwater <= -${eodThrLbl}%: governed by B0_NoBudget_EOD_${eodThrLbl}pct (15:18–15:26 IST · 2% daily cap / max 2 cuts/day)">EOD -${eodThrLbl}% WATCH</div>`:'';
           return `<span style="color:${clr};font-weight:700" title="Live Combined Score from Top-8 Capital-Velocity-weighted Active League (rank #${row.rank??'—'})">${sign}${v.toFixed(1)}%</span>${rk}${trimTag}`;
         },
         clrFn:()=>'var(--t1)'},
@@ -10634,15 +10637,18 @@ function buildOpenPositionsPanel(query=''){
   const radarNote=ALL.length
     ?'Radar context is built from the live Kite tape. Click a symbol for its scoring breakdown.'
     :'Start the helper and log in to Kite to add Radar score, rank, setup, day change.';
+  const eodThrRaw=PROFIT_LOCK_STATUS?.eodLossCut?.thresholdPct??PROFIT_LOCK_STATUS?.eodLossCut?.lossCutPct;
+  const eodThrAbs=Number.isFinite(Number(eodThrRaw))?Math.abs(Number(eodThrRaw)):3;
+  const eodThrLbl=Number.isInteger(eodThrAbs)?String(eodThrAbs):eodThrAbs.toFixed(1);
   const luInfo=PROFIT_LOCK_STATUS?.legacyUnwind;
-  const luBanner=luInfo&&luInfo.eligibleCount>0?` · <span style="color:var(--amber);font-weight:700" title="B0_NoBudget_EOD_4pct (D-031 · 15:18–15:26 IST · 2% daily equity cap / max 2 cuts/day) governs carried <= -4% losers.">EOD -4% Cap Active (2% / Max 2/d)</span>`:'';
+  const luBanner=luInfo&&luInfo.eligibleCount>0?` · <span style="color:var(--amber);font-weight:700" title="B0_NoBudget_EOD_${eodThrLbl}pct (15:18–15:26 IST · 2% daily equity cap / max 2 cuts/day) governs carried <= -${eodThrLbl}% losers.">EOD -${eodThrLbl}% Cap Active (2% / Max 2/d)</span>`:'';
   const html=`<div id="rank-open-positions-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden">
     <div style="padding:12px 16px;border-bottom:1px solid var(--border)">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px">
         <span style="font-size:13px;font-weight:800;color:var(--t1);text-transform:uppercase;letter-spacing:.08em">Open Positions${panelFilterTag(rows,shown,query)}</span>
         <span style="font-size:14px;font-weight:700;color:${pnlColor}">${rows.length} live position${rows.length===1?'':'s'} · ${fmtINR(totalCapital)} deployed · ${fmtSignedINR(totalPnl)}${luBanner}</span>
       </div>
-      <div style="font-size:14px;color:var(--t2);line-height:1.5">Live merge of Holdings, Positions, and today's net buys. Green positions ratchet upward via Kite GTT; carried losers &le; &minus;4.0% are governed by <b>B0_NoBudget_EOD_4pct</b> (D-031 · 15:18–15:26 IST · 2% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails). Broker-confirmed stops show their covered quantity. During the session, the helper checks positions every 10 seconds and refreshes on order updates, even with this page closed. ${escHtml(bracketLearningStatusText())}.</div>
+      <div style="font-size:14px;color:var(--t2);line-height:1.5">Live merge of Holdings, Positions, and today's net buys. Green positions ratchet upward via Kite GTT; carried losers &le; &minus;${eodThrAbs.toFixed(1)}% are governed by <b>B0_NoBudget_EOD_${eodThrLbl}pct</b> (15:18–15:26 IST · 2% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails). Broker-confirmed stops show their covered quantity. During the session, the helper checks positions every 10 seconds and refreshes on order updates, even with this page closed. ${escHtml(bracketLearningStatusText())}.</div>
     </div>
     ${shown.length?`<div class="scroll-x">${table.getHtml()}</div>`:panelNoMatchHtml(query,'open position')}
   </div>`;
@@ -11538,17 +11544,20 @@ function _renderMethodologyInner(){
   const sizingTxt=ec.positionSizingSource==='equity-proportional'
     ?`Auto equity-proportional sizing of ₹${(ec.sizingEquityRs||0).toLocaleString('en-IN')} (${fmtINR(ec.minPositionRs)}–${fmtINR(ec.maxPositionRs)}) + smooth 2%–5% ADV capacity cap (D-018) & M4_DialWave1 ≤20% per-stock / max 8-slot cap (D-022)`
     :`${fmtINR(ec.minPositionRs||25000)}–${fmtINR(ec.maxPositionRs||35000)} (manual/saved)`;
+  const eodThrRawM=PROFIT_LOCK_STATUS?.eodLossCut?.thresholdPct??PROFIT_LOCK_STATUS?.eodLossCut?.lossCutPct;
+  const eodThrAbsM=Number.isFinite(Number(eodThrRawM))?Math.abs(Number(eodThrRawM)):3;
+  const eodThrLblM=Number.isInteger(eodThrAbsM)?String(eodThrAbsM):eodThrAbsM.toFixed(1);
   const lu=PROFIT_LOCK_STATUS?.legacyUnwind;
-  const luTxt='B0_NoBudget_EOD_4pct (D-031 · 15:18–15:26 IST · carried <= -4% losers, 2% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails)';
+  const luTxt=`B0_NoBudget_EOD_${eodThrLblM}pct (15:18–15:26 IST · carried <= -${eodThrLblM}% losers, 2% daily equity cap / max 2 cuts/day + L5 depth/spread/LC guardrails)`;
   const activeSummary=`<section id="meth-live-rules" style="margin:12px 0 18px;padding:14px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
       <h3 style="margin:0;font-size:14px;text-transform:uppercase;letter-spacing:.06em">Live Active System Rules (v${APP_VERSION})</h3>
-      <span style="font-size:11px;color:var(--green);font-weight:700">BLEND3 LIVE (D-029/D-032) · B0_NoBudget_EOD_4pct (D-031)</span>
+      <span style="font-size:11px;color:var(--green);font-weight:700">BLEND4 LIVE · B0_NoBudget_EOD_${eodThrLblM}pct · Vol-Scaled 1m Trail</span>
     </div>
     <div class="m-grid">
       <div class="m-card"><h4>Entry &amp; Universe</h4><p><b>Markov · mRMR · Ensemble:</b> Green prior week + &ge;2 red days (&ge;3% drop), signed mRMR weights (<code>mrmr-prior-close-return-v2</code>), Top-5 strictly positive Ensemble scores, live session VWAP reclaim (no 5m SMC veto, no 14:30 cutoff). Hard gates: <b>NSE EQ &ge;20% / No Band</b>, saved REG1 surveillance rules, and live liquidity/impact cap.</p></div>
       <div class="m-card"><h4>Dynamic Sizing (EXP-030)</h4><p>${escHtml(sizingTxt)}. Winner Pyramiding adds 1× in <code>RUNNER_TRAIL</code> (&ge;+2%) with Base-Anchored stop protection and immediate GTT resize.</p></div>
-      <div class="m-card"><h4>Exits, B0 EOD &minus;4% &amp; Ratchet</h4><p><b>B0_NoBudget_EOD_4pct (D-031):</b> Cuts carried losers &le; &minus;4.0% during 15:18–15:26 IST under a unified disk-persisted <b>2.0% daily equity cap / max 2 cuts/day</b> with L5 depth, spread &le;1%, and LC-lock guardrails. <b>Green BE Lock:</b> ₹75–₹300 (<b>0.29% CNC+DP floor</b>) + upward-only Dynamic Gain-Retention Ratchet (Kite GTT).</p></div>
+      <div class="m-card"><h4>Exits, B0 EOD &minus;${eodThrLblM}% &amp; Ratchet</h4><p><b>B0_NoBudget_EOD_${eodThrLblM}pct:</b> Cuts carried losers &le; &minus;${eodThrAbsM.toFixed(1)}% during 15:18–15:26 IST under a unified disk-persisted <b>2.0% daily equity cap / max 2 cuts/day</b> with L5 depth, spread &le;1%, and LC-lock guardrails. <b>Green BE Lock:</b> ₹75–₹300 (<b>0.29% CNC+DP floor</b>) + upward-only Vol-Scaled 1m Trail / Ratchet (Kite GTT).</p></div>
       <div class="m-card"><h4>Legacy Unwind (EXP-028)</h4><p>${escHtml(luTxt)}. Ranked by Capital Liberation Efficiency (<code>valueFreed / realizedLoss</code>), strictly zero net principal loss, never touches active Hard-SL runners.</p></div>
     </div>
   </section>`;
@@ -12162,7 +12171,7 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       viable: true,
       targetPolicy: 'rs-hardsl175-runner-v1',
       targetSource: 'Wide Runner: BE lock (₹75–₹300, min 0.29% floor) + upward-only step ratchet + trail.',
-      stopSource: 'B0_NoBudget_EOD_4pct (D-031 · 15:18–15:26 IST · 2% daily cap / max 2 cuts/day) + L5 guardrails.',
+      stopSource: 'B0_NoBudget_EOD_3pct (15:18–15:26 IST · 2% daily cap / max 2 cuts/day) + L5 guardrails.',
       rewardRisk: null
     };
   }
@@ -12174,8 +12183,8 @@ function getRowExitPolicy(row,buyPrice=null,activeInfo=null,nudgeInfo=null,qty=n
       stopPct: 0,
       viable: true,
       targetPolicy: 'rs-hardsl175-runner-v1',
-      targetSource: 'B0_NoBudget_EOD_4pct + T18 Trail: BE lock (₹75–₹300, min 0.29% floor) + upward-only ratchet.',
-      stopSource: 'B0_NoBudget_EOD_4pct (D-031 · 15:18–15:26 IST · 2% daily cap / max 2 cuts/day); upward-only ratchet on green winners.',
+      targetSource: 'B0_NoBudget_EOD_3pct + Vol-Scaled 1m Trail: BE lock (₹75–₹300, min 0.29% floor) + upward-only ratchet.',
+      stopSource: 'B0_NoBudget_EOD_3pct (15:18–15:26 IST · 2% daily cap / max 2 cuts/day); upward-only ratchet on green winners.',
       rewardRisk: null
     };
   }
