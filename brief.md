@@ -1,10 +1,11 @@
-# Active Task: Deployed v2140 / Operational
+# Active Task: Deployed v2141 / Operational
 
-Rocket Scanner v2140 deployed at 2026-12-30 10:02 IST. System operational and in sync with origin/master.
+Rocket Scanner v2141 deployed at 2026-12-30 10:16 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2141:** P0 instant-order fix: cache Kite webpack order client, skip double injection, smart tab pick, extVersion-gated 20s submitBy (5s backward-compat), and instant manual IOC bridge kick
 - **v2140:** Vera P2 polish: skip pre-buy 1m bars (barMs+60s <= buyAt) in CloseArm_1m for same-day manual entries
 - **v2139:** UX: Sweep all remaining stale B0 -4% / EOD_4pct labels to dynamic -3% / Vol-scaled 1m trail across app.js and cockpit.js
 - **v2138:** UX: Truly live Comets ribbon + zero-zoom Spotlight/Dim on comet/sector click + Swarm IOC entry.note + Blend4/B0-3% header sync

@@ -926,6 +926,7 @@
         st.iocCache.delete(sym);
         if (j.status === 'QUEUED_EXT') {
           st.iocStatus.set(sym, { state: 'placing', msg: `Queued via Extension (${j.qty} sh @ ₹${j.limitPx})…` });
+          if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries().catch(() => {});
           pollBridgeStatus(sym, j.orderId, false);
         } else {
           st.iocStatus.set(sym, { state: 'ok', msg: `SUBMITTED #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
@@ -975,6 +976,7 @@
         st.sellIocCache.delete(sym);
         if (j.status === 'QUEUED_EXT') {
           st.sellIocStatus.set(sym, { state: 'placing', msg: `Sell queued via Extension (${j.qty} sh @ ₹${j.limitPx})…` });
+          if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries().catch(() => {});
           pollBridgeStatus(sym, j.orderId, true);
         } else {
           st.sellIocStatus.set(sym, { state: 'ok', msg: `SOLD IOC #${j.orderId} · ${j.qty} sh @ ₹${j.limitPx}` });
