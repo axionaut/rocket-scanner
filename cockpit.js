@@ -1269,9 +1269,19 @@
       }
       const bookedEl = $('hdrBooked');
       if (bookedEl) {
-        const b = (typeof PERF_LATEST_SUMMARY === 'object' && PERF_LATEST_SUMMARY) ? PERF_LATEST_SUMMARY : null;
-        if (b && Number.isFinite(Number(b.total))) {
-          const tot = Number(b.total);
+        let b = (typeof PERF_LATEST_SUMMARY === 'object' && PERF_LATEST_SUMMARY) ? PERF_LATEST_SUMMARY : null;
+        if (!b && typeof getLatestBookedSummary === 'function') {
+          try { b = getLatestBookedSummary(); } catch (_) {}
+        }
+        let tot = (b && Number.isFinite(Number(b.total))) ? Number(b.total) : NaN;
+        if (!Number.isFinite(tot)) {
+          try {
+            const sb = $('statsBar');
+            const m = sb && sb.textContent ? sb.textContent.match(/(?:BOOKED TODAY|LATEST SESSION)[^+\-₹]*([+\-]?)₹([0-9,.]+)/i) : null;
+            if (m) tot = (m[1] === '-' ? -1 : 1) * Number(m[2].replace(/,/g, ''));
+          } catch (_) {}
+        }
+        if (Number.isFinite(tot)) {
           const sign = tot > 0 ? '+' : tot < 0 ? '-' : '';
           bookedEl.textContent = 'Booked ' + sign + '₹' + Math.abs(Math.round(tot)).toLocaleString('en-IN');
           bookedEl.className = 'px-2 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-all ' + (
@@ -1279,7 +1289,7 @@
               : tot < 0 ? 'bg-red-500/15 border-red-500/40 text-red-300 hover:bg-red-500/25'
               : 'bg-obs-card border-obs-border text-obs-t2'
           );
-          bookedEl.title = `Booked (${b.date || 'Today'}): ${sign}₹${Math.abs(tot).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} net · Click for Performance`;
+          bookedEl.title = `Booked (${b?.date || 'Today'}): ${sign}₹${Math.abs(tot).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} net · Click for Performance`;
         }
       }
       const heldEl = $('hdrHeld');

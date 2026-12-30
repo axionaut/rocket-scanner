@@ -1311,21 +1311,32 @@
       if (isImmersive()) requestAnimationFrame(resizeSwarmCanvas);
       return;
     }
-    // Clickable top-10 sectors legend when Color: Sector is active
-    const counts = new Map();
+    // Clickable top-10 sectors legend sorted by Avg Day % descending (matches Sector Gravity 1:1!)
+    const secAgg = new Map();
+    const tradeableOnly = st.swarmScope !== 'all';
     for (let i = 0; i < st.swarmDots.length; i++) {
-      const si = st.swarmDots[i].secIdx;
-      counts.set(si, (counts.get(si) || 0) + 1);
+      const d = st.swarmDots[i];
+      if (!d || (tradeableOnly && !d.tradeable)) continue;
+      const si = d.secIdx;
+      let g = secAgg.get(si);
+      if (!g) { g = { si, cnt: 0, sumDay: 0 }; secAgg.set(si, g); }
+      g.cnt++;
+      g.sumDay += Number.isFinite(d.dayPct) ? d.dayPct : 0;
     }
-    const topSecs = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const topSecs = [...secAgg.values()]
+      .filter(g => g.cnt > 0)
+      .map(g => ({ si: g.si, cnt: g.cnt, avgDay: g.sumDay / g.cnt }))
+      .sort((a, b) => (b.avgDay - a.avgDay) || (b.cnt - a.cnt))
+      .slice(0, 10);
     const f = st.swarmLegendFilter;
     const sfNorm = st.sectorFilter ? normSec(st.sectorFilter) : null;
-    leg.innerHTML = topSecs.map(([si, cnt]) => {
+    leg.innerHTML = topSecs.map(({ si, cnt, avgDay }) => {
       const rawName = st.swarmSectors[si] || 'Other';
-      const name = rawName.slice(0, 16);
+      const name = rawName.slice(0, 14);
       const key = 'sec:' + si;
       const isOn = f === key || (sfNorm && normSec(rawName) === sfNorm);
-      return `<button type="button" onclick="window.RSPond.toggleSwarmLegend('${key}')" class="${btnCls(isOn)}"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)} (${cnt})</span></button>`;
+      const pctCls = avgDay >= 0 ? 'text-emerald-300' : 'text-red-300';
+      return `<button type="button" onclick="window.RSPond.toggleSwarmLegend('${key}')" title="${esc(rawName)} · ${cnt} stocks · Avg ${pctStr(avgDay)}" class="${btnCls(isOn)}"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)}</span> <span class="${pctCls}">${pctStr(avgDay)}</span></button>`;
     }).join('');
     if (isImmersive()) requestAnimationFrame(resizeSwarmCanvas);
   }

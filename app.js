@@ -1,5 +1,5 @@
-const BUILD_TS='2026-12-30 16:29 IST'; // release build date (IST)
-const APP_VERSION=2170;
+const BUILD_TS='2026-12-30 16:31 IST'; // release build date (IST)
+const APP_VERSION=2171;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -13079,10 +13079,8 @@ function buildUsManualPositionsPanel(){
   </div>`;
 }
 function buildUsPerformancePanel(){
-  const l=usLedger(),money=v=>(v>=0?'+':'-')+'$'+Math.abs(v).toFixed(2);
-  const net=l.closed.reduce((n,c)=>n+usClosedNet(c),0),fees=l.closed.reduce((n,c)=>n+c.buyComm+c.sellComm,0);
-  const rows=l.closed.map(c=>`<tr><td>${escHtml(c.sym)}</td><td>${c.qty}</td><td>${escHtml(c.buyDate+' ? '+c.sellDate)}</td><td>${money(usClosedNet(c))}</td></tr>`).join('');
-  return `<div style="padding:16px;margin-top:12px;border:1px solid #818cf8;border-radius:10px"><b>IBKR ? Recorded performance (USD)</b><p>${l.closed.length} closed trades ? net ${money(net)} ? recorded fees $${fees.toFixed(2)}. Manual fills; separate from NSE analytics.</p>${l.unreadable?'Saved ledger unreadable; preserved.':rows?'<table style="width:100%;text-align:left"><thead><tr><th>Symbol</th><th>Shares</th><th>Dates (NY)</th><th>Net P&amp;L</th></tr></thead><tbody>'+rows+'</tbody></table>':'No IBKR sales recorded yet. Add buys and actual sale fills under Open Positions.'}</div>`;
+  // Sir directive (30 Dec 2026): IBKR/US UI retired completely.
+  return '';
 }
 function usRows(){
   const d=US_FEED.data;
