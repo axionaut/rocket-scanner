@@ -152,16 +152,16 @@
 
         <div class="hidden sm:block h-5 w-px bg-obs-border"></div>
 
-        <!-- Tabs: Rankings | Arena | Performance -->
+        <!-- Tabs: Swarm | Methodology | Performance -->
         <nav class="flex items-center bg-obs-card p-1 rounded-xl border border-obs-border" aria-label="Primary Tabs">
           <button
             id="tabBtnGrid"
             onclick="switchTab('grid')"
             class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer bg-obs-raised text-obs-t1 border border-obs-borderHi shadow-sm"
           >
-            <span>📋</span>
-            <span>Rankings</span>
-            <span id="navColCount" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300 border border-orange-500/30">8</span>
+            <span>✨</span>
+            <span>Swarm</span>
+            <span id="navColCount" style="display:none" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300 border border-orange-500/30">8</span>
           </button>
           <button
             id="tabBtnArena"
@@ -180,7 +180,7 @@
           >
             <span>🔬</span>
             <span>Methodology</span>
-            <span id="navMethCount" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-obs-bg text-obs-t2 border border-obs-border">—</span>
+            <span id="navMethCount" style="display:none" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-obs-bg text-obs-t2 border border-obs-border">—</span>
           </button>
           <button
             id="tabBtnPerf"
@@ -192,6 +192,7 @@
           </button>
           <button
             id="tabBtnTop10"
+            style="display:none"
             onclick="switchTab('top10')"
             class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer text-obs-t2 hover:text-obs-t1 border border-transparent"
           >
@@ -221,21 +222,23 @@
 
         <button
           id="btnAutoBuy"
+          style="display:none"
           onclick="toggleAutoBuy()"
           class="px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
         >
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-soft"></span>
           <span>Auto-Buy:</span>
-          <span id="lblAutoBuy">ON</span>
+          <span id="lblAutoBuy">OFF</span>
         </button>
 
         <button
           id="btnAutoSell"
           onclick="toggleAutoSell()"
+          title="Server-side Kite Sell GTT only: arms at +0.60%, trails -0.26% w/ Zerodha default step · Zero Auto-Sell IOC / Zero Loss Trim"
           class="px-3.5 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
         >
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-          <span>Auto-Sell:</span>
+          <span>GTT Trail:</span>
           <span id="lblAutoSell">ON</span>
         </button>
       </div>

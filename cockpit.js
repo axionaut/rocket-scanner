@@ -643,219 +643,117 @@
   }
 
   function renderMethodology() {
-    state.filters = liveFilters(); // DEV: live state, not a local mock copy
-    const activeCount = state.filters.filter(f => f.enabled).length;
-    const reg1Count = state.filters.filter(f => f.group === 'REG1' && f.enabled).length;
-    const uhfCount = state.filters.filter(f => f.group === 'Universal' && f.enabled).length;
-    const q = (state.filterSearch || '').trim().toLowerCase();
-    const rows = state.filters.filter(f => !q || f.name.toLowerCase().includes(q) || f.desc.toLowerCase().includes(q) || f.group.toLowerCase().includes(q));
-
-    const board = (TOP10_DATA && Array.isArray(TOP10_DATA.dialBoard)) ? TOP10_DATA.dialBoard : [];
-    const navBadge = document.getElementById('navMethCount');
-    if (navBadge) navBadge.textContent = String(board.length > 0 ? board.length : activeCount);
-    const host = document.getElementById('ckMethContent'); // DEV: id renamed (app.js owns #methContent)
+    const host = document.getElementById('ckMethContent');
     if (!host) return;
-    const money = v => (fin(v) ? (typeof fmtSignedINR === 'function' ? fmtSignedINR(v) : (v >= 0 ? '+' : '') + '₹' + inr(v)) : '&mdash;');
-
-    const catOrder = ['ALL', 'Price/Vol', 'Volume', 'L5 Book', 'Sector', 'Fundamental', 'REG1 Surv', 'Deals/Band', 'Event', 'League'];
-    const catCounts = { ALL: board.length };
-    const m4IsLive = ['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6', 'm4_dialwave1'].includes(state.executionMode || 'blend4_m4_m6_m7_m9');
-    const isBlendLiveKpi = ['blend4_m4_m6_m7_m9', 'blend3_m4_m6_m7', 'blend50_m4_m6'].includes(state.executionMode || 'blend4_m4_m6_m7_m9');
-    let learnedCnt = 0, observingCnt = 0, maxAbsW = 0.05;
-    board.forEach(d => {
-      catCounts[d.category] = (catCounts[d.category] || 0) + 1;
-      if (d.status === 'LEARNED' || d.status === 'SHADOW_M4' || d.status === 'LIVE_M4') learnedCnt++;
-      else observingCnt++;
-      const m = Math.max(Math.abs(d.rocketWeight || 0), Math.abs(d.bagWeight || 0), Math.abs(d.legacyWeight || 0));
-      if (m > maxAbsW) maxAbsW = m;
-    });
-
-    const dq = (state.dialSearch || '').trim().toLowerCase();
-    const dCat = state.dialCategory || 'ALL';
-    const dSort = state.dialSort || 'impact';
-    const filteredDials = board.filter(d => {
-      if (dCat !== 'ALL' && d.category !== dCat) return false;
-      if (dq && !d.key.toLowerCase().includes(dq) && !d.label.toLowerCase().includes(dq) && !d.category.toLowerCase().includes(dq)) return false;
-      return true;
-    }).slice();
-    filteredDials.sort((a, b) => {
-      if (dSort === 'rocket') return (Math.abs(b.rocketWeight || 0) - Math.abs(a.rocketWeight || 0)) || ((b.rocketWeight || 0) - (a.rocketWeight || 0));
-      if (dSort === 'bag') return (Math.abs(b.bagWeight || 0) - Math.abs(a.bagWeight || 0)) || ((b.bagWeight || 0) - (a.bagWeight || 0));
-      if (dSort === 'coverage') return (b.coverage || 0) - (a.coverage || 0);
-      if (dSort === 'name') return a.label.localeCompare(b.label);
-      const ma = Math.max(Math.abs(a.rocketWeight || 0), Math.abs(a.bagWeight || 0), Math.abs(a.legacyWeight || 0));
-      const mb = Math.max(Math.abs(b.rocketWeight || 0), Math.abs(b.bagWeight || 0), Math.abs(b.legacyWeight || 0));
-      return (mb - ma) || ((b.coverage || 0) - (a.coverage || 0)) || a.key.localeCompare(b.key);
-    });
-
-    const wSrc = (TOP10_DATA && TOP10_DATA.weightSource) || 'loading…';
-    const mpCur = state.marketPhysics || (typeof AUTO_REGIME_STATE !== 'undefined' && AUTO_REGIME_STATE?.lastDecision?.marketPhysics) || null;
-    const regId = mpCur?.ready
-      ? `${mpCur.mode || 'NORMAL'} (${Math.round((mpCur.exposureMultiplier ?? 1) * 100)}% EXP · 4D P${Math.round(mpCur.pct4DialPct ?? 0)})`
-      : '4-Dial Comb3';
-    const uCount = (TOP10_DATA && TOP10_DATA.universeStats && TOP10_DATA.universeStats.count) || 0;
-    const updatedIst = (TOP10_DATA && TOP10_DATA.liveUpdatedAtIst) || '';
-    const hasTwoHead = board.some(d => d.rocketWeight != null || d.bagWeight != null);
-
-    const pillsHtml = catOrder.filter(c => c === 'ALL' || (catCounts[c] || 0) > 0).map(c => {
-      const active = dCat === c;
-      const lbl = c === 'ALL' ? 'All' : c;
-      return `<button type="button" onclick="CK.setDialCategory('${c}')" class="px-2.5 py-1 rounded-lg text-[10.5px] font-mono border transition cursor-pointer ${active ? 'bg-amber-500/20 text-amber-300 border-amber-400/60 font-semibold' : 'bg-obs-bg text-obs-t2 border-obs-border hover:text-obs-t1'}">${lbl} <span class="opacity-70">${catCounts[c] || 0}</span></button>`;
-    }).join('');
-
-    const dialRowsHtml = board.length === 0
-      ? `<tr><td colspan="7" class="px-4 py-8 text-center font-mono text-xs text-obs-t3">${TOP10_ERR ? 'Dial Board feed error: ' + escTop(TOP10_ERR) : 'Loading live Prediction Engine Dial Board…'}</td></tr>`
-      : (filteredDials.length === 0
-        ? `<tr><td colspan="7" class="px-4 py-6 text-center font-mono text-xs text-obs-t3">No dials match your filter.</td></tr>`
-        : filteredDials.map(d => {
-          const isSparse = d.norm === 'raw' && (d.key.startsWith('surv_') || d.key.startsWith('ev_') || d.key.startsWith('bulk_') || d.key.startsWith('block_') || d.key === 'band_change_delta' || d.key === 'is_no_band');
-          const univ = d.universeCount || uCount;
-          let covTxt;
-          if (isSparse) {
-            const noun = d.key.startsWith('surv_') ? 'flagged' : (d.key.startsWith('ev_') ? 'filed' : 'active');
-            covTxt = `<span class="${d.coverage > 0 ? 'text-amber-300' : 'text-obs-t3'}">${Number(d.coverage || 0).toLocaleString('en-IN')} ${noun}</span>`;
-          } else {
-            const pct = univ > 0 ? Math.round((d.coverage / univ) * 100) : 0;
-            covTxt = `<span class="text-obs-t1">${Number(d.coverage || 0).toLocaleString('en-IN')}</span> <span class="text-obs-t3">/ ${Number(univ || 0).toLocaleString('en-IN')} (${pct}%)</span>`;
-          }
-          const modeHtml = `<span class="text-[10px] px-1.5 py-0.5 rounded border ${d.norm === 'raw' ? 'bg-orange-500/10 text-orange-300 border-orange-500/30' : 'bg-obs-bg text-obs-t2 border-obs-border'}">${d.norm === 'raw' ? 'Raw' : 'Rank [-1,+1]'}</span>${(d.center != null && d.width != null) ? `<div class="text-[9px] text-sky-300 mt-0.5">Bell μ=${d.center} σ=${d.width}</div>` : ''}`;
-          const rW = hasTwoHead ? d.rocketWeight : d.legacyWeight;
-          const bW = hasTwoHead ? d.bagWeight : null;
-          const isM4Dial = d.status === 'SHADOW_M4' || d.status === 'LIVE_M4';
-          const isActiveDial = d.status === 'LEARNED' || (isM4Dial && m4IsLive);
-          const statusLbl = isM4Dial ? (m4IsLive ? 'LIVE_M4' : 'SHADOW_M4') : (d.status === 'LEARNED' ? 'LEARNED' : 'OBSERVING (0 wt)');
-          const statusCls = isActiveDial
-            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-            : (isM4Dial ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40' : 'bg-sky-500/10 text-sky-300 border-sky-500/30');
-          const statusTip = isM4Dial
-            ? (m4IsLive ? 'Active feature inside live M4_DialWave1_All5 model (15:20–15:25 IST Auto-Buy)' : 'Shadow feature inside M4_DialWave1_All5 model (0% live cash)')
-            : (d.status === 'LEARNED' ? 'Active learned dial weight' : 'Collected raw signal (0.000 weight) — tracked for research, not currently feeding M4 live score');
-          return `<tr class="bg-obs-card hover:bg-obs-hover transition ${isActiveDial ? '' : 'opacity-80'}">
-            <td class="px-3 py-2"><div class="text-obs-t1 font-sans font-medium text-[12.5px]">${escTop(d.label)}</div><div class="text-[10px] font-mono text-obs-t3">${escTop(d.key)}</div></td>
-            <td class="px-3 py-2"><span class="text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap ${dialCatBadgeCls(d.category)}">${escTop(d.category)}</span></td>
-            <td class="px-3 py-2 font-mono whitespace-nowrap">${modeHtml}</td>
-            <td class="px-3 py-2 text-right">${dialWeightCell(rW, maxAbsW, 'rocket')}</td>
-            <td class="px-3 py-2 text-right">${dialWeightCell(bW, maxAbsW, 'bag')}</td>
-            <td class="px-3 py-2 text-right font-mono text-[11px] whitespace-nowrap">${covTxt}</td>
-            <td class="px-3 py-2 text-right"><span title="${statusTip}" class="text-[10px] px-1.5 py-0.5 rounded border font-mono font-semibold whitespace-nowrap ${statusCls}">${statusLbl}</span></td>
-          </tr>`;
-        }).join(''));
+    const verTxt = typeof APP_VERSION !== 'undefined' ? `v${APP_VERSION}` : '';
 
     host.innerHTML = `
-      <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-4 max-w-6xl mx-auto">
         <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
-          <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-3">
+          <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2 flex-wrap">
-                <span>🎛️</span>
-                <span>Prediction Engine Dial Board (${board.length})</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">0 Hard Filters</span>
+              <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2">
+                <span>✨</span>
+                <span>1. Universe Swarm &amp; Sector Gravity</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-cyan-500/15 text-cyan-200 border border-cyan-400/40">100% Model-Free</span>
               </h2>
-              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">
-                Physics: <span class="text-obs-t1">${escTop(regId)}</span> &middot;
-                Weights: <span class="text-amber-300">${escTop(wSrc)}</span> &middot;
-                <span class="text-emerald-300">${learnedCnt} ${m4IsLive ? 'LIVE_M4 / LEARNED' : 'LEARNED'}</span> &middot;
-                <span class="text-sky-300" title="Collected raw signals with 0.000 weight — not currently feeding M4 live score">${observingCnt} OBSERVING (0 wt)</span>${updatedIst ? ` &middot; Updated ${escTop(updatedIst)}` : ''}
-              </p>
+              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">Live ~2,500-stock NSE visual radar streamed over 350ms dirty-delta SSE · Zero scoring models, zero artificial gravity</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <select onchange="CK.setDialSort(this.value)" class="bg-obs-bg border border-obs-borderHi focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-xs font-mono text-obs-t1 outline-none cursor-pointer">
-                <option value="impact" ${dSort === 'impact' ? 'selected' : ''}>Sort: Impact</option>
-                <option value="rocket" ${dSort === 'rocket' ? 'selected' : ''}>Sort: Rocket-5D</option>
-                <option value="bag" ${dSort === 'bag' ? 'selected' : ''}>Sort: Bag-Risk-5D</option>
-                <option value="coverage" ${dSort === 'coverage' ? 'selected' : ''}>Sort: Coverage</option>
-                <option value="name" ${dSort === 'name' ? 'selected' : ''}>Sort: Name</option>
-              </select>
-              <input
-                id="ckDialSearch"
-                type="text"
-                value="${escTop(state.dialSearch || '')}"
-                placeholder="Search dial or key..."
-                oninput="CK.setDialSearch(this.value)"
-                class="bg-obs-bg border border-obs-borderHi focus:border-amber-400 rounded-lg px-3 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-52 transition"
-              />
+            ${verTxt ? `<span class="text-[11px] font-mono text-obs-t3">${verTxt}</span>` : ''}
+          </div>
+          <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5 text-[12.5px] text-obs-t2 leading-relaxed">
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
+              <div class="text-xs font-mono font-bold text-cyan-200 uppercase tracking-wide">Unified Canvas Axes &amp; Scale</div>
+              <ul class="space-y-1 list-disc list-inside text-[12px]">
+                <li><strong class="text-obs-t1">X-Axis:</strong> <span class="font-mono text-obs-t1">Day %</span> (<span class="font-mono">Absolute</span>) or <span class="font-mono text-sky-300">Day % − Median(Tradeable Day %)</span> (<span class="font-mono">Relative</span>, computed strictly on the unfiltered Tradeable tape so filters never warp coordinates).</li>
+                <li><strong class="text-obs-t1">Y-Axis:</strong> Raw <span class="font-mono text-obs-t1">Day Range (CIR 0%–100%)</span> — 100% = at day high, 0% = at day low.</li>
+                <li><strong class="text-obs-t1">Tape Crosshairs:</strong> Dashed <span class="font-mono text-sky-300">TAPE MEDIAN</span> and <span class="font-mono text-sky-300">MEDIAN CIR</span> reference lines plus faint 4-quadrant watermarks (<span class="font-mono">HOD BREAKOUT ↗</span>, <span class="font-mono">PULLBACK / DIP ↘</span>, <span class="font-mono">REBOUND ↖</span>, <span class="font-mono">WASHOUT ↙</span>).</li>
+              </ul>
             </div>
-          </div>
-          <div class="px-4 py-2.5 bg-[#080b12] border-b border-obs-border flex flex-wrap items-center gap-1.5">
-            ${pillsHtml}
-            <span class="ml-auto text-[10px] font-mono text-obs-t3">Showing ${filteredDials.length} of ${board.length} dials &middot; Negative Bag-Risk weight = safer stock</span>
-          </div>
-          <div class="w-full overflow-x-auto max-h-[620px] overflow-y-auto">
-            <table class="w-full border-collapse text-left">
-              <thead class="bg-[#080b12] sticky top-0 z-10 border-b border-obs-border text-[10.5px] font-mono uppercase text-obs-t2">
-                <tr>
-                  <th class="px-3 py-2.5 min-w-[230px]">Dial</th>
-                  <th class="px-3 py-2.5 w-28">Category</th>
-                  <th class="px-3 py-2.5 w-28">Mode</th>
-                  <th class="px-3 py-2.5 text-right w-32">${hasTwoHead ? 'Rocket-5D Wt' : 'Dial Wt'}</th>
-                  <th class="px-3 py-2.5 text-right w-32">Bag-Risk-5D Wt</th>
-                  <th class="px-3 py-2.5 text-right w-40">Today's Coverage</th>
-                  <th class="px-3 py-2.5 text-right w-24">Status</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-obs-border/60 text-[12px]">
-                ${dialRowsHtml}
-              </tbody>
-            </table>
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
+              <div class="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wide">1-Channel = 1-Variable Visual Encoding</div>
+              <ul class="space-y-1 list-disc list-inside text-[12px]">
+                <li><strong class="text-obs-t1">Size &amp; Brightness = Live 5m ₹Flow:</strong> <span class="font-mono">&lt;₹10L</span> quiet stardust → <span class="font-mono">₹50L–₹2Cr</span> crisp institutional orb → <span class="font-mono">≥₹2Cr/5m</span> commanding top-layer orb.</li>
+                <li><strong class="text-obs-t1">Fill Style = VWAP Side:</strong> <strong class="text-emerald-300">Solid orb</strong> = above intraday VWAP; <strong class="text-amber-300">Thick hollow ring</strong> = below VWAP (surfaces heavy-flow green pullbacks instantly).</li>
+                <li><strong class="text-obs-t1">Outer Gold Ring = Held Positions ONLY</strong> (always rendered on top z-layer with ticker label).</li>
+                <li><strong class="text-obs-t1">2D Motion Tail:</strong> Drawn on liquid <span class="font-mono">≥₹50L/5m</span> movers to show live direction (<span class="font-mono">↗</span> surge vs <span class="font-mono">↙</span> drop).</li>
+              </ul>
+            </div>
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
+              <div class="text-xs font-mono font-bold text-cyan-200 uppercase tracking-wide">Live Comets &amp; Whole-Day Harmonic Drift</div>
+              <ul class="space-y-1 list-disc list-inside text-[12px]">
+                <li><strong class="text-obs-t1">Live Comets Ribbon:</strong> Strictly <span class="font-mono">Tradeable + ≥₹50L/5m + non-UC + Vel ≥ +0.25%</span>. Prioritizes <span class="font-mono text-emerald-300">▲HOD</span> breakouts (<span class="font-mono">&gt;VWAP, CIR ≥ 70%</span>), then <span class="font-mono text-amber-300">↺DIP</span> heavy-flow rebounds (<span class="font-mono">&lt;VWAP, Day% &gt; 0.5%, Vel ≥ 0.35%</span>).</li>
+                <li><strong class="text-obs-t1">Harmonic Drift (09:20 → Now):</strong> Filter via <span class="font-mono">↗ Drifting</span> (<span class="font-mono">≥ +0.45</span>) or <span class="font-mono">↙ Bleeding</span> (<span class="font-mono">≤ −0.45</span>), with tooltip inflection badges (<span class="font-mono text-amber-300">⚠ Fading</span> / <span class="font-mono text-cyan-200">↺ Turning</span>).</li>
+                <li><strong class="text-obs-t1">Hover / Pin Trail:</strong> Hovering or pinning any stock renders its full-day <span class="font-mono">09:20 → now</span> 5m breadcrumb path cleanly without ambient clutter.</li>
+              </ul>
+            </div>
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
+              <div class="text-xs font-mono font-bold text-violet-300 uppercase tracking-wide">Full-Universe Sector Gravity</div>
+              <ul class="space-y-1 list-disc list-inside text-[12px]">
+                <li>Aggregates the <strong class="text-obs-t1">entire live Tradeable NSE universe</strong> (zero small-subset bias).</li>
+                <li>Sorted by <strong class="text-obs-t1">Avg Day % descending</strong> by default, with 1-click toggles for <span class="font-mono">5m ₹Flow</span> and <span class="font-mono">HOD Count</span>.</li>
+                <li>Each bubble displays <span class="font-mono">Avg Day %</span>, <span class="font-mono">Total 5m ₹Flow</span>, <span class="font-mono">Green / Total</span> breadth, and top-3 liquid leaders (<span class="font-mono">≥₹50L/5m</span> first) with 1-click Swarm spotlight.</li>
+              </ul>
+            </div>
           </div>
         </section>
 
         <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
-          <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-3">
+          <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2 flex-wrap">
+              <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2">
                 <span>🛡️</span>
-                <span>Legacy K=1 Live Auto-Buy Guardrails (${activeCount} active &middot; Transitional)</span>
+                <span>2. Execution &amp; Protection (D-048 — Pure Manual Entry + GTT Trail Only)</span>
               </h2>
-              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">Applies ONLY to legacy K=1 live Auto-Buy while active capital migrates &middot; Zero effect on Prediction Engine (0 hard filters above) &middot; ${reg1Count} REG1 &middot; ${uhfCount} Universal</p>
+              <p class="text-[11px] font-mono text-obs-t3 mt-0.5">All automated entry models, IOC auto-sells, and loss trims are permanently retired</p>
             </div>
-            <input
-              id="ckLegacyFilterSearch"
-              type="text"
-              value="${(state.filterSearch || '').replace(/"/g, '&quot;')}"
-              placeholder="Search legacy rule..."
-              oninput="CK.setFilterSearch(this.value)"
-              class="bg-obs-bg border border-obs-borderHi focus:border-orange-400 rounded-lg px-3 py-1.5 text-xs font-mono text-obs-t1 placeholder-obs-t3 outline-none w-52 transition"
-            />
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">GTT Trail Active</span>
           </div>
-          <div class="w-full overflow-x-auto">
-            <table class="w-full border-collapse text-left">
-              <thead class="bg-[#080b12] border-b border-obs-border text-[11px] font-mono uppercase text-obs-t2">
-                <tr>
-                  <th class="px-3 py-2.5 w-16 text-center">Active</th>
-                  <th class="px-3 py-2.5 w-28">Group</th>
-                  <th class="px-3 py-2.5 min-w-[260px]">Rule Name</th>
-                  <th class="px-3 py-2.5 min-w-[300px]">Description</th>
-                  <th class="px-3 py-2.5 text-right w-28">Only-This Net</th>
-                  <th class="px-3 py-2.5 text-right w-28">Verdict</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-obs-border/70 text-[12.5px] font-mono">
-                ${rows.map(f => `
-                  <tr class="bg-obs-card hover:bg-obs-hover transition ${f.enabled ? '' : 'opacity-55'}">
-                    <td class="px-3 py-2.5 text-center">
-                      <button
-                        onclick="CK.toggleFilterRule('${f.id}')"
-                        ${f.locked ? 'disabled' : ''}
-                        class="w-9 h-5 rounded-full border transition-all relative ${f.locked ? 'cursor-not-allowed' : 'cursor-pointer'} ${f.enabled ? 'bg-emerald-500/30 border-emerald-400' : 'bg-obs-bg border-obs-borderHi'}"
-                        title="${f.locked ? 'Enforced by the engine or set under Execution Controls; not toggleable here' : 'Toggle ' + f.name}"
-                      >
-                        <span class="block w-3.5 h-3.5 rounded-full bg-white transition-transform ${f.enabled ? 'translate-x-4' : 'translate-x-0.5'}"></span>
-                      </button>
-                    </td>
-                    <td class="px-3 py-2.5">
-                      <span class="text-[10px] px-1.5 py-0.5 rounded border ${f.group === 'REG1' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'}">${f.group}</span>
-                    </td>
-                    <td class="px-3 py-2.5 text-obs-t1 font-medium">${f.name}</td>
-                    <td class="px-3 py-2.5 text-obs-t2 font-sans text-[12.5px]">${f.desc}</td>
-                    <td class="px-3 py-2.5 text-right text-obs-t3">${money(f.onlyNet)}</td>
-                    <td class="px-3 py-2.5 text-right">
-                      <span class="text-[10px] px-1.5 py-0.5 rounded border ${f.enabled ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-obs-raised text-obs-t3 border-obs-borderHi'}">${f.enabled ? 'ON' : 'OFF'}</span>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
+          <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5 text-[12px] text-obs-t2 leading-relaxed">
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
+              <div class="text-xs font-mono font-bold text-red-300 uppercase tracking-wide">Permanently Disabled (Zero Auto-Interference)</div>
+              <ul class="space-y-1 list-disc list-inside">
+                <li><strong class="text-obs-t1">Zero Auto-Buy:</strong> No automated entry orders or T-1 scoring models ever run.</li>
+                <li><strong class="text-obs-t1">Zero Auto-Sell IOC / Loss Trim:</strong> No helper market/IOC dumps, no EOD loss cuts, no loss-budget trims, no opportunity swaps, and no automatic top-ups.</li>
+                <li><strong class="text-obs-t1">Manual Orders Only:</strong> All buys and manual exits are placed directly by you via Zerodha Kite or the Chrome Extension (<span class="font-mono">v1.8.0</span>).</li>
+              </ul>
+            </div>
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3.5 space-y-1.5">
+              <div class="text-xs font-mono font-bold text-emerald-300 uppercase tracking-wide">Sole Automated Job — Server-Side Kite Sell GTT</div>
+              <ul class="space-y-1 list-disc list-inside">
+                <li><strong class="text-obs-t1">Immediate Arming:</strong> As soon as any live holding reaches <span class="font-mono text-emerald-300">LTP ≥ +0.60%</span> above avg cost, a server-side Zerodha Kite Sell GTT is placed automatically.</li>
+                <li><strong class="text-obs-t1">Trailing Protection:</strong> Trails at <span class="font-mono text-cyan-200">−0.26%</span> trigger distance using Zerodha's default trailing step, strictly <strong class="text-obs-t1">upward-only</strong> (monotonic ratchet, never lowered).</li>
+                <li><strong class="text-obs-t1">Toggle Control:</strong> Controlled by the single <span class="font-mono text-emerald-300">GTT Trail: ON/OFF</span> button in the top-right header.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="w-full bg-obs-card border border-obs-border rounded-2xl overflow-hidden shadow-xl">
+          <div class="px-4 py-3 bg-[#090d14] border-b border-obs-border">
+            <h2 class="text-sm font-bold text-obs-t1 flex items-center gap-2">
+              <span>🚦</span>
+              <span>3. Tradeable Universe Gates (Scope: Tradeable)</span>
+            </h2>
+            <p class="text-[11px] font-mono text-obs-t3 mt-0.5">Applied cleanly to the default Tradeable scope on Universe Swarm &amp; Sector Gravity (switch to Scope: All anytime to inspect the full ~2,500-stock NSE tape)</p>
+          </div>
+          <div class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-[12px] font-mono">
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3">
+              <div class="text-emerald-300 font-bold mb-1">Price Band ≥ 10%</div>
+              <div class="text-obs-t3 font-sans text-[11.5px]">Requires NSE <span class="font-mono text-obs-t1">≥ 10%</span> circuit band or explicit <span class="font-mono text-obs-t1">No Band</span> (blocks 5% / 2% tight-circuit names).</div>
+            </div>
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3">
+              <div class="text-cyan-300 font-bold mb-1">Surveillance-Clean</div>
+              <div class="text-obs-t3 font-sans text-[11.5px]">Excludes NSE ASM / ESM / GSM / T2T surveillance and active regulatory/event risk blocks.</div>
+            </div>
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3">
+              <div class="text-amber-300 font-bold mb-1">Non-UC / LC Locked</div>
+              <div class="text-obs-t3 font-sans text-[11.5px]">Excludes upper-circuit locked (<span class="font-mono text-obs-t1">LTP ≥ UC × 0.998</span> / <span class="font-mono text-obs-t1">ucRoom ≤ 0.3%</span>) and thin/wide-spread books (<span class="font-mono text-obs-t1">&gt; 1%</span>).</div>
+            </div>
+            <div class="rounded-xl bg-[#090d14] border border-obs-border/80 p-3">
+              <div class="text-violet-300 font-bold mb-1">2% ADV Capacity</div>
+              <div class="text-obs-t3 font-sans text-[11.5px]">Smoothly enforces <span class="font-mono text-obs-t1">2% ADV ≥ minPosition</span> and live L5 ask depth so every Tradeable dot is genuinely executable.</div>
+            </div>
           </div>
         </section>
       </div>
@@ -1339,7 +1237,7 @@
         const on = sellSpan.textContent.trim() === 'ON';
         $('lblAutoSell').textContent = sellSpan.textContent.trim() || '—';
         $('btnAutoSell').className = on ? BTN_ON : BTN_OFF_SELL;
-        $('btnAutoSell').title = ($('autoSellBtn') && $('autoSellBtn').title) || '';
+        $('btnAutoSell').title = 'Server-side Kite Sell GTT only: arms at +0.60%, trails -0.26% w/ Zerodha default step · Zero Auto-Sell IOC / Zero Loss Trim';
       }
       const g = $('goalBtn');
       if (g && $('btnGoal')) {
