@@ -1330,13 +1330,14 @@
       .slice(0, 10);
     const f = st.swarmLegendFilter;
     const sfNorm = st.sectorFilter ? normSec(st.sectorFilter) : null;
+    leg.onmouseleave = clearHoverSpotlight;
     leg.innerHTML = topSecs.map(({ si, cnt, avgDay }) => {
       const rawName = st.swarmSectors[si] || 'Other';
       const name = rawName.slice(0, 14);
       const key = 'sec:' + si;
       const isOn = f === key || (sfNorm && normSec(rawName) === sfNorm);
       const pctCls = avgDay >= 0 ? 'text-emerald-300' : 'text-red-300';
-      return `<button type="button" onclick="window.RSPond.toggleSwarmLegend('${key}')" title="${esc(rawName)} · ${cnt} stocks · Avg ${pctStr(avgDay)}" class="${btnCls(isOn)}"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)}</span> <span class="${pctCls}">${pctStr(avgDay)}</span></button>`;
+      return `<button type="button" onclick="window.RSPond.toggleSwarmLegend('${key}')" onmouseenter="window.RSPond.hoverSpotlight('sector','${jsAttr(rawName)}')" onmouseleave="window.RSPond.clearHoverSpotlight()" title="Hover to spotlight · Click to filter ${esc(rawName)} (${cnt} stocks · Avg ${pctStr(avgDay)})" class="${btnCls(isOn)}"><span class="w-2.5 h-2.5 rounded-full" style="background:${sectorColorFor(si)}"></span><span>${esc(name)}</span> <span class="${pctCls}">${pctStr(avgDay)}</span></button>`;
     }).join('');
     if (isImmersive()) requestAnimationFrame(resizeSwarmCanvas);
   }

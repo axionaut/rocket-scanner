@@ -1,10 +1,11 @@
-# Active Task: Deployed v2171 / Operational
+# Active Task: Deployed v2172 / Operational
 
-Rocket Scanner v2171 deployed at 2026-12-30 16:31 IST. System operational and in sync with origin/master.
+Rocket Scanner v2172 deployed at 2026-12-30 16:32 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2172:** Swarm Viz: hover-spotlight sector dots from bottom sector legend (matches comet ribbon)
 - **v2171:** Sort Swarm bottom sector legend by Avg Day % desc (matches Sector Gravity), populate Booked P&L header pill, remove IBKR card from Performance
 - **v2170:** Add live Cash/Booked/Held pills in slim header, remove IBKR/US UI, smart scroll-vs-zoom on Swarm canvas
 - **v2169:** Swarm Viz: Sector-only dot colors (remove Color toggle) + Red-left / Green-right 0%-anchored canvas background
