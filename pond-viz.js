@@ -514,9 +514,10 @@
     if (!d) return false;
     const q = st.search;
     if (q && !d.sym.toLowerCase().includes(q) && !(st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q)) return false;
-    const watched = st.watchlist.has(d.sym);
-    if (st.swarmScope === 'watch' && !watched && !d.held) return false;
-    if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held && !watched) return false;
+    const isWatchOrHeld = st.watchlist.has(d.sym) || !!d.held;
+    if (st.swarmScope === 'watch') return isWatchOrHeld;
+    if (isWatchOrHeld) return matchesSwarmLegend(d);
+    if (st.swarmScope === 'tradeable' && !d.tradeable) return false;
     if (!passesSwarmFilters(d)) return false;
     if (!matchesSwarmLegend(d)) return false;
     return true;

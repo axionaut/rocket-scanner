@@ -1,10 +1,11 @@
-# Active Task: Deployed v2182 / Operational
+# Active Task: Deployed v2183 / Operational
 
-Rocket Scanner v2182 deployed at 2026-12-31 09:51 IST. System operational and in sync with origin/master.
+Rocket Scanner v2183 deployed at 2026-12-31 09:54 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2183:** Watchlist and Held dots bypass discovery filters
 - **v2182:** Always-on intraday trails for Watchlist and Held Swarm dots
 - **v2181:** Auto-include held positions in Watchlist scope + clean Trail GTT helper status console log
 - **v2180:** Resume +0.60%/-0.26% green-winner trailing GTT with strict manual-GTT hands-off + 5D/PrevCIR priorDailyBars hydration
