@@ -3577,47 +3577,77 @@
       // 1. Pure Trail-Trajectory "Best Pullback / Launch Shelf" Target Ring (◎ BUY ZONE +X.X%): ONLY on hovered/pinned trail!
       let zonePos = null;
       if (isPrimary && nP >= 2) {
-        const tailMax = Number.isFinite(dot.dayPct) ? dot.dayPct : pts[nP - 1][0];
+        const tailDp = Number.isFinite(dot.dayPct) ? dot.dayPct : pts[nP - 1][0];
+        const tailCir = Number.isFinite(dot.cir) ? dot.cir : pts[nP - 1][1];
+        let minDpAll = Infinity, maxDpAll = -Infinity;
+        for (let i = 0; i < nP; i++) {
+          if (Number.isFinite(pts[i][0])) {
+            if (pts[i][0] < minDpAll) minDpAll = pts[i][0];
+            if (pts[i][0] > maxDpAll) maxDpAll = pts[i][0];
+          }
+        }
+        if (Number.isFinite(tailDp)) {
+          if (tailDp < minDpAll) minDpAll = tailDp;
+          if (tailDp > maxDpAll) maxDpAll = tailDp;
+        }
+        const trailDpSpan = Math.max(0.4, (Number.isFinite(maxDpAll - minDpAll) ? (maxDpAll - minDpAll) : 0.4));
+        const minLegDp = Math.max(0.20, Math.min(0.75, trailDpSpan * 0.22));
+        const maxPullbackDist = Math.max(1.5, trailDpSpan * 0.65);
         const maxDpAfter = new Array(nP);
-        maxDpAfter[nP - 1] = Math.max(Number.isFinite(pts[nP - 1][0]) ? pts[nP - 1][0] : -999, Number.isFinite(tailMax) ? tailMax : -999);
+        const maxCirAfter = new Array(nP);
+        maxDpAfter[nP - 1] = Math.max(Number.isFinite(pts[nP - 1][0]) ? pts[nP - 1][0] : -999, Number.isFinite(tailDp) ? tailDp : -999);
+        maxCirAfter[nP - 1] = Math.max(Number.isFinite(pts[nP - 1][1]) ? pts[nP - 1][1] : 0, Number.isFinite(tailCir) ? tailCir : 0);
         for (let i = nP - 2; i >= 0; i--) {
           const ndp = Number.isFinite(pts[i + 1][0]) ? pts[i + 1][0] : -999;
+          const ncir = Number.isFinite(pts[i + 1][1]) ? pts[i + 1][1] : 0;
           maxDpAfter[i] = Math.max(ndp, maxDpAfter[i + 1]);
+          maxCirAfter[i] = Math.max(ncir, maxCirAfter[i + 1]);
         }
-        // Scan backward to find the LATEST proven launch-shelf pivot elbow that launched the current leg
-        for (let i = nP - 2; i >= 0; i--) {
+        // Prefer the LATEST intraday higher-low pullback elbow (i > 0) within realistic pullback distance; fallback to i === 0 only if none exist
+        let bestIdx = -1;
+        for (let i = nP - 2; i >= 1; i--) {
           const dp = pts[i][0], cir = pts[i][1];
           if (!Number.isFinite(dp) || !Number.isFinite(cir)) continue;
-          const isElbow = (i === 0) || (dp <= pts[i - 1][0] + 0.15) || (cir <= pts[i - 1][1]);
-          if (isElbow && dp > -2.0 && cir >= 0.45 && (maxDpAfter[i] - dp) >= 0.75) {
-            const [gx, gy] = toTrailScreen(dp, cir);
-            zonePos = { x: gx, y: gy };
-            ctx.save();
-            // Dark halo backing so target ring pops cleanly over trail
-            ctx.beginPath();
-            ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
-            ctx.strokeStyle = '#050911';
-            ctx.lineWidth = 3.4;
-            ctx.stroke();
-            // Outer hollow cyan ring
-            ctx.beginPath();
-            ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
-            ctx.strokeStyle = '#22d3ee';
-            ctx.lineWidth = 1.8;
-            ctx.stroke();
-            // Inner emerald target bullseye
-            ctx.beginPath();
-            ctx.arc(gx, gy, 2.7, 0, Math.PI * 2);
-            ctx.fillStyle = '#050911';
-            ctx.fill();
-            ctx.strokeStyle = '#34d399';
-            ctx.lineWidth = 1.6;
-            ctx.stroke();
-            ctx.restore();
-            const dpTxt = (dp >= 0 ? '+' : '') + dp.toFixed(1) + '%';
-            drawTrailTag(`BUY ZONE ${dpTxt}`, gx, gy + 15, '#67e8f9', 'rgba(34,211,238,0.75)');
-            break;
+          const isElbow = (dp <= pts[i - 1][0] + 0.10) || (cir <= pts[i - 1][1] - 0.01);
+          const launched = (maxDpAfter[i] - dp) >= minLegDp || ((maxCirAfter[i] - cir) >= 0.08 && maxDpAfter[i] > dp + 0.15);
+          const nearCur = !Number.isFinite(tailDp) || (tailDp - dp) <= maxPullbackDist;
+          if (isElbow && launched && nearCur && dp > -2.0 && cir >= 0.45) { bestIdx = i; break; }
+        }
+        if (bestIdx === -1) {
+          const dp0 = pts[0][0], cir0 = pts[0][1];
+          if (Number.isFinite(dp0) && Number.isFinite(cir0) && dp0 > -2.0 && cir0 >= 0.45 &&
+              ((maxDpAfter[0] - dp0) >= minLegDp || ((maxCirAfter[0] - cir0) >= 0.08 && maxDpAfter[0] > dp0 + 0.15))) {
+            bestIdx = 0;
           }
+        }
+        if (bestIdx >= 0) {
+          const dp = pts[bestIdx][0], cir = pts[bestIdx][1];
+          const [gx, gy] = toTrailScreen(dp, cir);
+          zonePos = { x: gx, y: gy };
+          ctx.save();
+          // Dark halo backing so target ring pops cleanly over trail
+          ctx.beginPath();
+          ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
+          ctx.strokeStyle = '#050911';
+          ctx.lineWidth = 3.4;
+          ctx.stroke();
+          // Outer hollow cyan ring
+          ctx.beginPath();
+          ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          // Inner emerald target bullseye
+          ctx.beginPath();
+          ctx.arc(gx, gy, 2.7, 0, Math.PI * 2);
+          ctx.fillStyle = '#050911';
+          ctx.fill();
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.restore();
+          const dpTxt = (dp >= 0 ? '+' : '') + dp.toFixed(1) + '%';
+          drawTrailTag(`BUY ZONE ${dpTxt}`, gx, gy + 15, '#67e8f9', 'rgba(34,211,238,0.75)');
         }
       }
 
