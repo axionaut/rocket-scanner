@@ -1,10 +1,11 @@
-# Active Task: Deployed v2178 / Operational
+# Active Task: Deployed v2179 / Operational
 
-Rocket Scanner v2178 deployed at 2026-12-31 08:33 IST. System operational and in sync with origin/master.
+Rocket Scanner v2179 deployed at 2026-12-31 09:30 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2179:** Swarm Watchlist, Top-Right Dwell, Day Drift & 5D/PrevCIR fixes, Swarm ntfy alerts, strip legacy card labels
 - **v2178:** Freeze Universe Swarm close snapshot + manual-only post-deploy verify + living docs
 - **v2177:** Wire Live Rockets ribbon 1:1 to active filter pills (No matching rockets right now) + overhaul AGENTS.md & CHARTER.md for D-051 Swarm-Era 11-role protocol
 - **v2176:** D-051 100% manual trading & manual GTTs + Swarm Viz upgrades (atomic pills, FADE/THIN trap dimming, held PEAK alert, Peers & 5D/PrevCIR hover card)

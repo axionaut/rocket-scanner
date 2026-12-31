@@ -1261,15 +1261,18 @@
       }
       const bookedEl = $('hdrBooked');
       if (bookedEl) {
+        const todayIst = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
         let b = (typeof PERF_LATEST_SUMMARY === 'object' && PERF_LATEST_SUMMARY) ? PERF_LATEST_SUMMARY : null;
         if (!b && typeof getLatestBookedSummary === 'function') {
           try { b = getLatestBookedSummary(); } catch (_) {}
         }
-        let tot = (b && Number.isFinite(Number(b.total))) ? Number(b.total) : NaN;
+        const bDate = b?.date ? String(b.date).slice(0, 10) : '';
+        const isTodayBooked = Boolean(b && (!bDate || bDate === todayIst));
+        let tot = (isTodayBooked && Number.isFinite(Number(b.total))) ? Number(b.total) : (b && bDate && bDate !== todayIst ? 0 : NaN);
         if (!Number.isFinite(tot)) {
           try {
             const sb = $('statsBar');
-            const m = sb && sb.textContent ? sb.textContent.match(/(?:BOOKED TODAY|LATEST SESSION)[^+\-₹]*([+\-]?)₹([0-9,.]+)/i) : null;
+            const m = sb && sb.textContent ? sb.textContent.match(/BOOKED TODAY[^+\-₹]*([+\-]?)₹([0-9,.]+)/i) : null;
             if (m) tot = (m[1] === '-' ? -1 : 1) * Number(m[2].replace(/,/g, ''));
           } catch (_) {}
         }
@@ -1281,7 +1284,10 @@
               : tot < 0 ? 'bg-red-500/15 border-red-500/40 text-red-300 hover:bg-red-500/25'
               : 'bg-obs-card border-obs-border text-obs-t2'
           );
-          bookedEl.title = `Booked (${b?.date || 'Today'}): ${sign}₹${Math.abs(tot).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} net · Click for Performance`;
+          const prevNote = (!isTodayBooked && b && Number.isFinite(Number(b.total)))
+            ? ` · Prior session (${bDate}): ${Number(b.total) > 0 ? '+' : Number(b.total) < 0 ? '-' : ''}₹${Math.abs(Number(b.total)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : '';
+          bookedEl.title = `Booked Today (${todayIst}): ${sign}₹${Math.abs(tot).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} net${prevNote} · Click for Performance`;
         }
       }
       const heldEl = $('hdrHeld');
