@@ -80,7 +80,6 @@
       hideUc: true,          // default ON: excludes ucRoom > -900 && ucRoom <= 0.3 (when bandPct > 0)
       min2Cr: false,         // flow5mCr >= 2.0 (Vera +47% W/T jump)
       aboveVwap: false,      // vwapPct >= 0 (#1 best pill)
-      cir80: false,          // cir >= 0.80
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
       rockets: false,        // active Breakaway Comet or Rocket Day Drift (>= 0.45)
     },
@@ -339,7 +338,6 @@
     const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
     if (flt.min2Cr && !(f5 >= 2.0)) return false;
     if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
-    if (flt.cir80 && !(Number.isFinite(d.cir) && d.cir >= 0.80)) return false;
     if (flt.topRight && !isInTopRight(d)) return false;
     if (flt.rockets && !isRocketOrComet(d)) return false;
     return true;
@@ -372,7 +370,7 @@
       if (!j || typeof j !== 'object') return;
       if (['tradeable', 'all', 'watch'].includes(j.swarmScope)) st.swarmScope = j.swarmScope;
       if (j.filters && typeof j.filters === 'object') {
-        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'cir80', 'topRight', 'rockets']) {
+        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'topRight', 'rockets']) {
           if (typeof j.filters[k] === 'boolean') st.swarmFilters[k] = j.filters[k];
         }
       }
@@ -388,7 +386,6 @@
           hideUc: !!st.swarmFilters.hideUc,
           min2Cr: !!st.swarmFilters.min2Cr,
           aboveVwap: !!st.swarmFilters.aboveVwap,
-          cir80: !!st.swarmFilters.cir80,
           topRight: !!st.swarmFilters.topRight,
           rockets: !!st.swarmFilters.rockets,
         },
@@ -656,8 +653,8 @@
         if (st.swarmFilters.hideUc && isDotUcLocked(d)) st.swarmFilters.hideUc = false;
         st.swarmFilters.min2Cr = false;
         st.swarmFilters.aboveVwap = false;
-        st.swarmFilters.cir80 = false;
         st.swarmFilters.topRight = false;
+        st.swarmFilters.rockets = false;
       }
       if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym) && !d.held) {
         st.swarmScope = (d.tradeable || d.held) ? 'tradeable' : 'all';
@@ -700,7 +697,6 @@
           <button type="button" data-swarm-flt="hideUc" onclick="window.RSPond.toggleSwarmFilter('hideUc')" title="Exclude stocks pinned near Upper Circuit (ucRoom ≤ 0.3%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Hide UC</button>
           <button type="button" data-swarm-flt="min2Cr" onclick="window.RSPond.toggleSwarmFilter('min2Cr')" title="Institutional ≥₹2Cr/5m flow (+47% W/T jump)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">≥₹2Cr/5m</button>
           <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
-          <button type="button" data-swarm-flt="cir80" onclick="window.RSPond.toggleSwarmFilter('cir80')" title="Keep only strong Close-In-Range ≥ 80%" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">CIR ≥ 80%</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
           <button type="button" id="btnSwarmFiltRockets" data-swarm-flt="rockets" onclick="window.RSPond.toggleSwarmFilter('rockets')" title="Isolate active Rockets & Breakaway Comets (live Comet or Rocket Day Drift)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">🚀 Rockets</button>
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
@@ -1626,7 +1622,7 @@
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
       const flt = st.swarmFilters;
-      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.cir80 || flt.topRight || flt.rockets || !!st.sectorFilter || !!st.swarmLegendFilter;
+      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.topRight || flt.rockets || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
     syncChimeButton();
@@ -1749,14 +1745,10 @@
   }
 
   function getSwarmBounds() {
-    const notWatch = st.swarmScope !== 'watch';
-    const trOn = Boolean(notWatch && st.swarmFilters && st.swarmFilters.topRight);
-    const cir80On = Boolean(notWatch && st.swarmFilters && st.swarmFilters.cir80);
-    const xMin = trOn ? 0 : -10;
-    const xMax = 10;
-    const yMin = cir80On ? 0.80 : (trOn ? 0.75 : 0);
-    const yMax = 1.0;
-    return { xMin, xMax, yMin, yMax, topRightZoom: trOn, cirZoom: cir80On || trOn, cir80Zoom: cir80On };
+    if (isTopRightZoomActive()) {
+      return { xMin: 0, xMax: 10, yMin: 0.75, yMax: 1.0, topRightZoom: true };
+    }
+    return { xMin: -10, xMax: 10, yMin: 0, yMax: 1.0, topRightZoom: false };
   }
 
   function toSwarmTrailScreen(dp, cir) {
@@ -2101,8 +2093,8 @@
       if (st.swarmFilters.hideUc && isDotUcLocked(d)) st.swarmFilters.hideUc = false;
       st.swarmFilters.min2Cr = false;
       st.swarmFilters.aboveVwap = false;
-      st.swarmFilters.cir80 = false;
       st.swarmFilters.topRight = false;
+      st.swarmFilters.rockets = false;
     }
     if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym) && !d.held) {
       st.swarmScope = (d.tradeable || d.held) ? 'tradeable' : 'all';
@@ -2465,6 +2457,8 @@
     const entry = {
       ts: now, loading: true,
       pts: cur && Array.isArray(cur.pts) ? cur.pts : [],
+      buys: cur && Array.isArray(cur.buys) ? cur.buys : [],
+      signals: cur && Array.isArray(cur.signals) ? cur.signals : [],
       count: cur && Number.isFinite(cur.count) ? cur.count : null,
       trDwellMin: cur && Number.isFinite(cur.trDwellMin) ? cur.trDwellMin : null,
       trSince: cur ? cur.trSince : null,
@@ -2481,6 +2475,8 @@
         if (j && j.ok) {
           if (Array.isArray(j.pts)) entry.pts = j.pts;
           else if (Array.isArray(j.bars)) entry.pts = j.bars.map(b => [b.dayPct, b.cir, b.t || '']);
+          if (Array.isArray(j.buys)) entry.buys = j.buys;
+          if (Array.isArray(j.signals)) entry.signals = j.signals;
           if (Number.isFinite(j.count)) entry.count = j.count;
           else if (Array.isArray(j.bars)) entry.count = j.bars.length;
           else if (Array.isArray(j.pts)) entry.count = j.pts.length;
@@ -3093,13 +3089,11 @@
           : (pct > 0 ? '+' : '') + (isFrac ? pct.toFixed(1) : Math.round(pct)) + '%';
         ctx.fillText(lbl, sx, h - 7);
       }
-      // Horizontal Y lines: full CIR (25/50/75%), Top-Right CIR (75..100%), or CIR>=80% zoom (80..100%)
+      // Horizontal Y lines: full CIR (25/50/75%) or expanded Top-Right CIR (75/80/85/90/95/100%)
       ctx.textAlign = 'left';
-      const yGuides = b.cir80Zoom
-        ? [[0.80, '80%'], [0.85, '85%'], [0.90, '90%'], [0.95, '95%'], [1.00, '100%']]
-        : (b.topRightZoom
-          ? [[0.75, '75%'], [0.80, '80%'], [0.85, '85%'], [0.90, '90%'], [0.95, '95%'], [1.00, '100%']]
-          : [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']]);
+      const yGuides = b.topRightZoom
+        ? [[0.75, '75%'], [0.80, '80%'], [0.85, '85%'], [0.90, '90%'], [0.95, '95%'], [1.00, '100%']]
+        : [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']];
       for (const [yn, ylbl] of yGuides) {
         const sy = yNormToScreenY(yn);
         if (sy < 18 || sy > h - 18) continue;
@@ -3142,25 +3136,21 @@
         ctx.restore();
       }
 
-      // Faint Quadrant Watermarks (Top-Right zoom shows ONLY HOD BREAKOUT ↗; CIR>=80% hides bottom watermarks)
+      // Faint Quadrant Watermarks (Top-Right zoom shows ONLY HOD BREAKOUT ↗)
       if (cam.z < 1.35) {
         ctx.save();
         ctx.font = '700 13px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'right';
         ctx.fillStyle = 'rgba(52,211,153,0.16)';
         ctx.fillText('HOD BREAKOUT ↗', w - padX, 30);
-        if (!b.cirZoom) {
+        if (!b.topRightZoom) {
           ctx.fillStyle = 'rgba(251,191,36,0.14)';
           ctx.fillText('PULLBACK / DIP ↘', w - padX, h - 30);
-        }
-        if (!b.topRightZoom) {
           ctx.textAlign = 'left';
           ctx.fillStyle = 'rgba(56,189,248,0.14)';
           ctx.fillText('↖ REBOUND', padX, 30);
-          if (!b.cirZoom) {
-            ctx.fillStyle = 'rgba(248,113,113,0.15)';
-            ctx.fillText('↙ WASHOUT', padX, h - 30);
-          }
+          ctx.fillStyle = 'rgba(248,113,113,0.15)';
+          ctx.fillText('↙ WASHOUT', padX, h - 30);
         }
         ctx.restore();
       }
@@ -3462,7 +3452,48 @@
     // Elevated institutional z-layers: ₹50L–₹2Cr -> ≥₹2Cr -> Watch/Held Trails -> Held/Watch/Hot dots on very top!
     hydrateWatchTrails(nowMs);
     const toTrailScreen = toSwarmTrailScreen;
-    const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary) => {
+    const parseTrailMin = t => {
+      if (typeof t !== 'string') return null;
+      const m = t.match(/^(\d{1,2}):(\d{2})/);
+      return m ? (Number(m[1]) * 60 + Number(m[2])) : null;
+    };
+    const drawTrailDiamond = (x, y, sz, fillCol, alpha) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(x, y - sz);
+      ctx.lineTo(x + sz, y);
+      ctx.lineTo(x, y + sz);
+      ctx.lineTo(x - sz, y);
+      ctx.closePath();
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      ctx.strokeStyle = '#050911';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    };
+    const drawTrailTag = (text, x, y, textCol, borderCol) => {
+      ctx.save();
+      ctx.font = '700 8.5px "DM Mono", ui-monospace, monospace';
+      const tw = ctx.measureText(text).width;
+      const pw = tw + 8, ph = 13;
+      const rx = x - pw * 0.5, ry = y - ph * 0.5;
+      ctx.fillStyle = 'rgba(5,9,17,0.86)';
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(rx, ry, pw, ph, 3);
+      else ctx.rect(rx, ry, pw, ph);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = textCol;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y + 0.5);
+      ctx.restore();
+    };
+    const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary, buys, signals) => {
       if (!dot || !Array.isArray(pts) || pts.length < 1) return;
       const nP = pts.length;
       ctx.save();
@@ -3499,6 +3530,83 @@
         ctx.fillStyle = `rgba(${rgb},${(0.80 * alphaScale).toFixed(2)})`;
         ctx.fillText(pts[0][2] || '09:20', sx0, sy0 - 6);
       }
+
+      // Shared helper: resolve exact interpolated trail screen position for a timestamped event
+      const ptMins = ((Array.isArray(buys) && buys.length) || (isPrimary && Array.isArray(signals) && signals.length))
+        ? pts.map(p => parseTrailMin(p[2]))
+        : null;
+      const resolveEventPos = ev => {
+        if (!ev) return null;
+        const eMin = Number.isFinite(ev.min) ? ev.min : parseTrailMin(ev.t);
+        if (eMin != null && ptMins) {
+          for (let i = 0; i < nP - 1; i++) {
+            const m0 = ptMins[i], m1 = ptMins[i + 1];
+            if (m0 != null && m1 != null && m0 <= eMin && eMin <= m1 && m1 > m0) {
+              const f = (eMin - m0) / (m1 - m0);
+              const dpI = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f;
+              const cirI = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+              return toTrailScreen(dpI, cirI);
+            }
+          }
+          if (Number.isFinite(ev.dp) && Number.isFinite(ev.cir)) {
+            return toTrailScreen(ev.dp, ev.cir);
+          }
+          let bestI = 0, bestDiff = Infinity;
+          for (let i = 0; i < nP; i++) {
+            if (ptMins[i] == null) continue;
+            const diff = Math.abs(ptMins[i] - eMin);
+            if (diff < bestDiff) { bestDiff = diff; bestI = i; }
+          }
+          return toTrailScreen(pts[bestI][0], pts[bestI][1]);
+        }
+        if (Number.isFinite(ev.dp) && Number.isFinite(ev.cir)) return toTrailScreen(ev.dp, ev.cir);
+        return toTrailScreen(pts[nP - 1][0], pts[nP - 1][1]);
+      };
+
+      // 1. Causal Live-Stamped Launch Signal (Hollow Cyan Diamond ◇): ONLY latest active wave, ONLY on hovered/pinned trail!
+      let sigPos = null;
+      if (isPrimary && Array.isArray(signals) && signals.length > 0) {
+        const sig = signals[signals.length - 1];
+        const pos = resolveEventPos(sig);
+        if (pos) {
+          const [gx, gy] = pos;
+          sigPos = { x: gx, y: gy };
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(gx, gy - 6.5);
+          ctx.lineTo(gx + 6.5, gy);
+          ctx.lineTo(gx, gy + 6.5);
+          ctx.lineTo(gx - 6.5, gy);
+          ctx.closePath();
+          ctx.fillStyle = '#050911';
+          ctx.fill();
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+          ctx.restore();
+          const sLbl = sig.t ? `SIGNAL ${sig.t}` : 'SIGNAL';
+          drawTrailTag(sLbl, gx, gy + 15, '#67e8f9', 'rgba(34,211,238,0.75)');
+        }
+      }
+
+      // 2. Sir's Actual Buy Marker(s) (Gold Diamond Pin ◆): exact/interpolated trail node for today's BUY fills
+      if (Array.isArray(buys) && buys.length > 0) {
+        for (let bIdx = 0; bIdx < buys.length; bIdx++) {
+          const b = buys[bIdx];
+          const pos = resolveEventPos(b);
+          if (pos) {
+            const [bx, by] = pos;
+            drawTrailDiamond(bx, by, isPrimary ? 6.0 : 4.2, '#fbbf24', isPrimary ? 1.0 : Math.max(0.80, alphaScale * 2.4));
+            if (isPrimary) {
+              const bLbl = b.t ? `BUY ${b.t}` : 'BUY';
+              const tagY = (sigPos && Math.abs(bx - sigPos.x) < 56 && Math.abs((by - 14) - (sigPos.y + 15)) < 16)
+                ? (by - 18)
+                : (by - 14);
+              drawTrailTag(bLbl, bx, tagY, '#fde68a', 'rgba(251,191,36,0.75)');
+            }
+          }
+        }
+      }
       ctx.restore();
     };
 
@@ -3514,7 +3622,7 @@
         if (!wd.held && !st.watchlist.has(wd.sym)) continue;
         const wtr = st.trailCache.get(wd.sym);
         if (wtr && Array.isArray(wtr.pts) && wtr.pts.length >= 1) {
-          drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false);
+          drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false, wtr.buys);
           drawnWatchTrails++;
         }
       }
@@ -3530,7 +3638,7 @@
         const rgb = (hotDot.held || st.watchlist.has(hotDot.sym))
           ? dotTrailRgb(hotDot)
           : (hd >= 0.45 ? '52,211,153' : hd <= -0.45 ? '248,113,113' : '56,189,248');
-        drawBreadcrumbTrail(hotDot, tr.pts, rgb, 1.0, true);
+        drawBreadcrumbTrail(hotDot, tr.pts, rgb, 1.0, true, tr.buys, tr.signals);
       }
     }
 
@@ -3738,7 +3846,7 @@
     if (!st.swarmFilters || !(key in st.swarmFilters)) return;
     st.swarmFilters[key] = !st.swarmFilters[key];
     saveSwarmPrefsLocal();
-    if (key === 'topRight' || key === 'cir80') recomputeSwarmTargets();
+    if (key === 'topRight') recomputeSwarmTargets();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
     renderCometStrip();
@@ -3762,7 +3870,7 @@
   }
 
   function resetSwarmFilters() {
-    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, cir80: false, topRight: false, rockets: false };
+    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, topRight: false, rockets: false };
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
     saveSwarmPrefsLocal();
