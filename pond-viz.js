@@ -74,6 +74,7 @@
     swarmColorBy: 'sector',  // Always Sector-colored (canvas BG encodes Down Red / Up Green)
     swarmScope: 'tradeable', // 'tradeable' (default) | 'all' | 'watch'
     watchlist: new Set(),    // user-starred tickers (persisted in localStorage + /api/watchlist)
+    watchMeta: {},           // sym -> { date, t, min, px, dp, cir } timestamped when starred (today IST)
     watchlistSynced: false,
     _lastWatchTrailSyncAt: 0,
     swarmFilters: {
@@ -306,6 +307,11 @@
     return String(dt.getUTCHours()).padStart(2, '0') + ':' + String(dt.getUTCMinutes()).padStart(2, '0');
   }
 
+  function istMinutes(ms) {
+    const dt = new Date((ms || Date.now()) + 19800000);
+    return dt.getUTCHours() * 60 + dt.getUTCMinutes();
+  }
+
   function updateTopRightDwell(d, nowMs) {
     if (!d) return;
     const t = nowMs || Date.now();
@@ -375,6 +381,7 @@
   }
 
   const WATCHLIST_KEY = 'rs_swarm_watchlist_v1';
+  const WATCH_META_KEY = 'rs_swarm_watch_meta_v1';
   const FILTERS_KEY = 'rs_swarm_filters_v1';
   const STAMPS_KEY = 'rs_swarm_manual_stamps_v1';
   const normSym = s => String(s || '').trim().toUpperCase();
@@ -446,6 +453,34 @@
     } catch (_) {}
   }
 
+  function loadWatchMetaLocal() {
+    try {
+      const raw = localStorage.getItem(WATCH_META_KEY);
+      if (!raw) return;
+      const j = JSON.parse(raw);
+      if (!j || typeof j !== 'object') return;
+      const today = istDateStr();
+      const clean = {};
+      for (const [k, v] of Object.entries(j)) {
+        const s = normSym(k);
+        if (s && v && v.date === today) clean[s] = v;
+      }
+      st.watchMeta = clean;
+    } catch (_) {}
+  }
+
+  function saveWatchMetaLocal() {
+    try {
+      localStorage.setItem(WATCH_META_KEY, JSON.stringify(st.watchMeta));
+    } catch (_) {}
+  }
+
+  function getTodayWatchMeta(sym) {
+    const s = normSym(sym);
+    const m = s ? st.watchMeta[s] : null;
+    return (m && m.date === istDateStr()) ? m : null;
+  }
+
   function saveWatchlistLocal() {
     try {
       localStorage.setItem(WATCHLIST_KEY, JSON.stringify([...st.watchlist]));
@@ -514,9 +549,25 @@
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     const s = normSym(sym);
     if (!s) return;
-    if (st.watchlist.has(s)) st.watchlist.delete(s);
-    else {
+    if (st.watchlist.has(s)) {
+      st.watchlist.delete(s);
+      if (st.watchMeta[s]) {
+        delete st.watchMeta[s];
+        saveWatchMetaLocal();
+      }
+    } else {
       st.watchlist.add(s);
+      const d = st.swarmBySym.get(s);
+      const nowMs = Date.now();
+      st.watchMeta[s] = {
+        date: istDateStr(),
+        t: istHHMM(nowMs),
+        min: istMinutes(nowMs),
+        px: (d && Number.isFinite(d.ltp) && d.ltp > 0) ? d.ltp : 0,
+        dp: (d && Number.isFinite(d.dayPct)) ? d.dayPct : null,
+        cir: (d && Number.isFinite(d.cir)) ? d.cir : null,
+      };
+      saveWatchMetaLocal();
       ensureSwarmTrail(s);
     }
     saveWatchlistLocal();
@@ -606,6 +657,7 @@
   }
 
   loadWatchlistLocal();
+  loadWatchMetaLocal();
   loadSwarmPrefsLocal();
   loadManualStampsLocal();
 
@@ -3060,6 +3112,16 @@
     const scarBadge = is5dScar
       ? ' <span class="inline-block whitespace-nowrap px-1 py-0.5 rounded text-[9px] font-bold bg-rose-500/25 text-rose-300 border border-rose-400/60">⚠ 5D SCAR</span>'
       : '';
+    const wMetaTip = watched ? getTodayWatchMeta(d.sym) : null;
+    let watchSinceRowHtml = '';
+    if (wMetaTip && wMetaTip.t) {
+      const hasMove = Number.isFinite(wMetaTip.px) && wMetaTip.px > 0 && Number.isFinite(d.ltp) && d.ltp > 0;
+      const movePct = hasMove ? ((d.ltp - wMetaTip.px) / wMetaTip.px) * 100 : null;
+      const moveHtml = movePct !== null
+        ? ` <span class="${movePct >= 0 ? 'text-emerald-300' : 'text-rose-400'} font-bold">(${pctStr(movePct)})</span>`
+        : '';
+      watchSinceRowHtml = `<div class="text-sky-300">Watched Since</div><div class="text-right font-semibold text-obs-t1">★ ${esc(wMetaTip.t)}${moveHtml}</div>`;
+    }
     const ctx5dRowHtml = ctxParts.length
       ? `<div class="${is5dScar ? 'text-rose-300 font-semibold' : 'text-obs-t3'}">5D / PrevCIR</div><div class="text-right font-semibold">${ctxParts.join(' <span class="text-obs-t3">·</span> ')}${scarBadge}</div>`
       : '';
@@ -3094,6 +3156,7 @@
         <div class="text-obs-t3">Flow (5m)</div><div class="text-right font-semibold text-cyan-200">${flow5mStr}</div>
         <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
         <div class="text-obs-t3">Top-Right Dwell</div><div class="text-right">${trDwellHtml}</div>
+        ${watchSinceRowHtml}
         <div class="text-obs-t3">Sector Peers</div><div class="text-right">${peersHtml}</div>
         ${ctx5dRowHtml}
         <div class="text-obs-t3">Turnover</div><div class="text-right text-obs-t1">₹${d.turnCr.toFixed(2)} Cr</div>
@@ -3710,7 +3773,8 @@
       }
 
       // Shared helper: resolve exact interpolated trail screen position for a timestamped event
-      const ptMins = ((Array.isArray(buys) && buys.length) || (isPrimary && Array.isArray(signals) && signals.length))
+      const wMetaTrail = st.watchlist.has(dot.sym) ? getTodayWatchMeta(dot.sym) : null;
+      const ptMins = ((Array.isArray(buys) && buys.length) || wMetaTrail || (isPrimary && Array.isArray(signals) && signals.length))
         ? pts.map(p => parseTrailMin(p[2]))
         : null;
       const resolveEventPos = ev => {
@@ -3900,12 +3964,14 @@
       }
 
       // 2. Sir's Actual Buy Marker(s) (Gold Diamond Pin ◆): exact/interpolated trail node for today's BUY fills
+      let lastBuyPos = null;
       if (Array.isArray(buys) && buys.length > 0) {
         for (let bIdx = 0; bIdx < buys.length; bIdx++) {
           const b = buys[bIdx];
           const pos = resolveEventPos(b);
           if (pos) {
             const [bx, by] = pos;
+            lastBuyPos = { x: bx, y: by };
             drawTrailDiamond(bx, by, isPrimary ? 6.0 : 4.2, '#fbbf24', isPrimary ? 1.0 : Math.max(0.80, alphaScale * 2.4));
             if (isPrimary) {
               const bLbl = b.t ? `BUY ${b.t}` : 'BUY';
@@ -3914,6 +3980,37 @@
                 : (by - 14);
               drawTrailTag(bLbl, bx, tagY, '#fde68a', 'rgba(251,191,36,0.75)');
             }
+          }
+        }
+      }
+
+      // 3. Watchlist Starred Timestamp Pin (Sky-Blue ★ HH:MM): exact point where Sir added this stock to Watchlist today
+      if (wMetaTrail) {
+        const wPos = resolveEventPos(wMetaTrail);
+        if (wPos) {
+          const [wx, wy] = wPos;
+          ctx.save();
+          ctx.globalAlpha = isPrimary ? 1.0 : Math.max(0.72, alphaScale * 2.2);
+          ctx.beginPath();
+          ctx.arc(wx, wy, isPrimary ? 6.4 : 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#050911';
+          ctx.fill();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = isPrimary ? 1.7 : 1.3;
+          ctx.stroke();
+          ctx.font = (isPrimary ? '700 8.5px' : '700 6.5px') + ' "DM Mono", ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillText('★', wx, wy + 0.5);
+          ctx.restore();
+          if (isPrimary && wMetaTrail.t) {
+            let tagY = wy - 14;
+            const clashBuy = lastBuyPos && Math.abs(wx - lastBuyPos.x) < 58 && Math.abs(tagY - (lastBuyPos.y - 14)) < 16;
+            const clashZone = zonePos && Math.abs(wx - zonePos.x) < 68 && Math.abs(tagY - (zonePos.y + 15)) < 16;
+            if (clashBuy) tagY = wy + 15;
+            else if (clashZone) tagY = wy - 19;
+            drawTrailTag(`★ ${wMetaTrail.t}`, wx, tagY, '#7dd3fc', 'rgba(56,189,248,0.75)');
           }
         }
       }

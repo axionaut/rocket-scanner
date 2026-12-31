@@ -1,10 +1,11 @@
-# Active Task: Deployed v2197 / Operational
+# Active Task: Deployed v2198 / Operational
 
-Rocket Scanner v2197 deployed at 2026-12-31 13:15 IST. System operational and in sync with origin/master.
+Rocket Scanner v2198 deployed at 2026-12-31 13:19 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2198:** Watchlist added-at timestamp, trail star pin, and Watched Since move delta
 - **v2197:** Unified 2D trail cross-section BUY ZONE + interactive Crosshair manual stamp tool
 - **v2196:** Upgrade >=2Cr/5m pill to dynamic Option-3 Hot Flow (live P85 + market-adjusted RelVol >=2.5x)
 - **v2195:** Adaptive range + CIR rebound BUY ZONE shelf marker on Swarm trails
