@@ -1,10 +1,11 @@
-# Active Task: Deployed v2199 / Operational
+# Active Task: Deployed v2200 / Operational
 
-Rocket Scanner v2199 deployed at 2026-12-31 13:25 IST. System operational and in sync with origin/master.
+Rocket Scanner v2200 deployed at 2026-12-31 14:34 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2200:** Watchlist auto BUY ZONE emerald axis-hit alerts + 5m cooldown chime
 - **v2199:** Full cross-section tripwire lines with emerald axis-hit alerts + remove chevron micro-arrows
 - **v2198:** Watchlist added-at timestamp, trail star pin, and Watched Since move delta
 - **v2197:** Unified 2D trail cross-section BUY ZONE + interactive Crosshair manual stamp tool

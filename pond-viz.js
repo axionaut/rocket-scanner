@@ -75,6 +75,7 @@
     swarmScope: 'tradeable', // 'tradeable' (default) | 'all' | 'watch'
     watchlist: new Set(),    // user-starred tickers (persisted in localStorage + /api/watchlist)
     watchMeta: {},           // sym -> { date, t, min, px, dp, cir } timestamped when starred (today IST)
+    watchBzChimeAt: new Map(), // sym -> ts (5-min cooldown per watched stock for auto BUY ZONE chime)
     watchlistSynced: false,
     _lastWatchTrailSyncAt: 0,
     swarmFilters: {
@@ -420,6 +421,112 @@
       if (dist <= bestD) { bestD = dist; best = d; }
     }
     return best;
+  }
+
+  function computeTrailBuyZone(pts, dot) {
+    if (!dot || !Array.isArray(pts) || pts.length < 2) return null;
+    const nP = pts.length;
+    const segs = [];
+    let minDp = Infinity, maxDp = -Infinity;
+    for (let i = 0; i < nP - 1; i++) {
+      const a = pts[i][0], ac = pts[i][1], b = pts[i + 1][0], bc = pts[i + 1][1];
+      if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(ac) || !Number.isFinite(bc)) continue;
+      segs.push([a, ac, b, bc]);
+      if (a < minDp) minDp = a;
+      if (a > maxDp) maxDp = a;
+      if (b < minDp) minDp = b;
+      if (b > maxDp) maxDp = b;
+    }
+    const liveDp = Number.isFinite(dot.dayPct) ? dot.dayPct : null;
+    const liveCir = Number.isFinite(dot.cir) ? dot.cir : null;
+    const lastP = pts[nP - 1];
+    if (liveDp !== null && liveCir !== null && Number.isFinite(lastP[0]) && Number.isFinite(lastP[1])) {
+      segs.push([lastP[0], lastP[1], liveDp, liveCir]);
+      if (liveDp < minDp) minDp = liveDp;
+      if (liveDp > maxDp) maxDp = liveDp;
+    }
+    if (segs.length < 2 || !Number.isFinite(minDp) || !Number.isFinite(maxDp)) return null;
+
+    // A. Vertical cross-section scan: xPoc (0.1% Day% steps)
+    const spanX = Math.max(0.5, maxDp - minDp);
+    const stepX = spanX > 25 ? 0.2 : 0.1;
+    const xStart = Math.ceil(minDp / stepX) * stepX;
+    const xEnd = Math.floor(maxDp / stepX) * stepX;
+    const ignoreMorningZero = maxDp > 1.0;
+    let xPoc = null, xCross = 0, bestXScore = -1;
+    if ((maxDp - minDp) >= 0.1) {
+      for (let x = xStart; x <= xEnd + 0.0001; x += stepX) {
+        const xc = Math.round(x * 10) / 10;
+        if (ignoreMorningZero && Math.abs(xc) < 0.25) continue;
+        let cross = 0, recSum = 0;
+        for (let s = 0; s < segs.length; s++) {
+          const a = segs[s][0], b = segs[s][2];
+          if ((a <= xc && b >= xc) || (b <= xc && a >= xc)) {
+            cross++;
+            recSum += (s + 1) / segs.length;
+          }
+        }
+        if (cross >= 2) {
+          const score = cross + (recSum / segs.length) * 0.06 + ((xc - minDp) / spanX) * 0.02;
+          if (score > bestXScore) { bestXScore = score; xCross = cross; xPoc = xc; }
+        }
+      }
+    }
+
+    // B. Horizontal cross-section scan: yPoc (1% CIR steps from 0.40..0.99)
+    let yPoc = null, yCross = 0, bestYScore = -1;
+    for (let yi = 40; yi <= 99; yi++) {
+      const yc = yi / 100;
+      let cross = 0, recSum = 0;
+      for (let s = 0; s < segs.length; s++) {
+        const ac = segs[s][1], bc = segs[s][3];
+        if ((ac <= yc && bc >= yc) || (bc <= yc && ac >= yc)) {
+          cross++;
+          recSum += (s + 1) / segs.length;
+        }
+      }
+      if (cross >= 3) {
+        const score = cross + (recSum / segs.length) * 0.06 + (yc - 0.40) * 0.02;
+        if (score > bestYScore) { bestYScore = score; yCross = cross; yPoc = yc; }
+      }
+    }
+
+    const is2d = xPoc !== null && yPoc !== null && xCross >= 4 && yCross >= 4;
+    const isHoriz = !is2d && yPoc !== null && yCross > xCross && yCross >= 3;
+    const isVert = !is2d && !isHoriz && xPoc !== null && xCross >= yCross && xCross >= 2;
+    if (!is2d && !isHoriz && !isVert) return null;
+
+    let minCirC = Infinity, maxCirC = -Infinity, lastCirC = null;
+    if (is2d || isVert) {
+      for (let s = 0; s < segs.length; s++) {
+        const a = segs[s][0], ac = segs[s][1], b = segs[s][2], bc = segs[s][3];
+        if ((a <= xPoc && b >= xPoc) || (b <= xPoc && a >= xPoc)) {
+          const f = Math.abs(b - a) < 1e-6 ? 0.5 : (xPoc - a) / (b - a);
+          const cCross = Math.max(0, Math.min(1, ac + (bc - ac) * f));
+          if (cCross < minCirC) minCirC = cCross;
+          if (cCross > maxCirC) maxCirC = cCross;
+          lastCirC = cCross;
+        }
+      }
+      if (isVert && lastCirC === null) return null;
+    }
+
+    const mode = is2d ? 'xy' : (isHoriz ? 'y' : 'x');
+    const anchorDp = is2d ? xPoc : (isHoriz ? (liveDp !== null ? liveDp : lastP[0]) : xPoc);
+    const anchorCir = is2d ? yPoc : (isHoriz ? yPoc : lastCirC);
+    return { mode, xPoc, xCross, yPoc, yCross, minDp, maxDp, minCirC, maxCirC, lastCirC, anchorDp, anchorCir };
+  }
+
+  function getCachedTrailBuyZone(dot, tr, nowMs) {
+    if (!dot || !tr || !Array.isArray(tr.pts) || tr.pts.length < 2) return null;
+    const now = nowMs || Date.now();
+    if (tr._buyZoneAt && (now - tr._buyZoneAt) < 5000 && tr._buyZonePtsLen === tr.pts.length) {
+      return tr._buyZone;
+    }
+    tr._buyZone = computeTrailBuyZone(tr.pts, dot);
+    tr._buyZoneAt = now;
+    tr._buyZonePtsLen = tr.pts.length;
+    return tr._buyZone;
   }
 
   function checkStampHits(nowMs) {
@@ -3823,73 +3930,8 @@
       // 1. Unified 2D Trail Cross-Section (X_poc / Y_poc + ◎ BUY ZONE): ONLY on hovered/pinned trail!
       let zonePos = null;
       if (isPrimary && nP >= 2) {
-        const segs = [];
-        let minDp = Infinity, maxDp = -Infinity;
-        for (let i = 0; i < nP - 1; i++) {
-          const a = pts[i][0], ac = pts[i][1], b = pts[i + 1][0], bc = pts[i + 1][1];
-          if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(ac) || !Number.isFinite(bc)) continue;
-          segs.push([a, ac, b, bc]);
-          if (a < minDp) minDp = a;
-          if (a > maxDp) maxDp = a;
-          if (b < minDp) minDp = b;
-          if (b > maxDp) maxDp = b;
-        }
-        const liveDp = Number.isFinite(dot.dayPct) ? dot.dayPct : null;
-        const liveCir = Number.isFinite(dot.cir) ? dot.cir : null;
-        const lastP = pts[nP - 1];
-        if (liveDp !== null && liveCir !== null && Number.isFinite(lastP[0]) && Number.isFinite(lastP[1])) {
-          segs.push([lastP[0], lastP[1], liveDp, liveCir]);
-          if (liveDp < minDp) minDp = liveDp;
-          if (liveDp > maxDp) maxDp = liveDp;
-        }
-        if (segs.length >= 2 && Number.isFinite(minDp) && Number.isFinite(maxDp)) {
-          // A. Vertical cross-section scan: xPoc (0.1% Day% steps)
-          const spanX = Math.max(0.5, maxDp - minDp);
-          const stepX = spanX > 25 ? 0.2 : 0.1;
-          const xStart = Math.ceil(minDp / stepX) * stepX;
-          const xEnd = Math.floor(maxDp / stepX) * stepX;
-          const ignoreMorningZero = maxDp > 1.0;
-          let xPoc = null, xCross = 0, bestXScore = -1;
-          if ((maxDp - minDp) >= 0.1) {
-            for (let x = xStart; x <= xEnd + 0.0001; x += stepX) {
-              const xc = Math.round(x * 10) / 10;
-              if (ignoreMorningZero && Math.abs(xc) < 0.25) continue;
-              let cross = 0, recSum = 0;
-              for (let s = 0; s < segs.length; s++) {
-                const a = segs[s][0], b = segs[s][2];
-                if ((a <= xc && b >= xc) || (b <= xc && a >= xc)) {
-                  cross++;
-                  recSum += (s + 1) / segs.length;
-                }
-              }
-              if (cross >= 2) {
-                const score = cross + (recSum / segs.length) * 0.06 + ((xc - minDp) / spanX) * 0.02;
-                if (score > bestXScore) { bestXScore = score; xCross = cross; xPoc = xc; }
-              }
-            }
-          }
-          // B. Horizontal cross-section scan: yPoc (1% CIR steps from 0.40..0.99)
-          let yPoc = null, yCross = 0, bestYScore = -1;
-          for (let yi = 40; yi <= 99; yi++) {
-            const yc = yi / 100;
-            let cross = 0, recSum = 0;
-            for (let s = 0; s < segs.length; s++) {
-              const ac = segs[s][1], bc = segs[s][3];
-              if ((ac <= yc && bc >= yc) || (bc <= yc && ac >= yc)) {
-                cross++;
-                recSum += (s + 1) / segs.length;
-              }
-            }
-            if (cross >= 3) {
-              const score = cross + (recSum / segs.length) * 0.06 + (yc - 0.40) * 0.02;
-              if (score > bestYScore) { bestYScore = score; yCross = cross; yPoc = yc; }
-            }
-          }
-
-          const is2d = xPoc !== null && yPoc !== null && xCross >= 4 && yCross >= 4;
-          const isHoriz = !is2d && yPoc !== null && yCross > xCross && yCross >= 3;
-          const isVert = !is2d && !isHoriz && xPoc !== null && xCross >= yCross && xCross >= 2;
-
+        const bz = getCachedTrailBuyZone(dot, st.trailCache.get(dot.sym), nowMs);
+        if (bz) {
           const drawTargetRing = (gx, gy, label) => {
             zonePos = { x: gx, y: gy };
             ctx.save();
@@ -3913,38 +3955,23 @@
             ctx.restore();
             drawTrailTag(label, gx, gy + 15, '#67e8f9', 'rgba(34,211,238,0.75)');
           };
-
-          const drawVertGuide = xc => {
-            let minCirC = Infinity, maxCirC = -Infinity, lastCirC = null;
-            for (let s = 0; s < segs.length; s++) {
-              const a = segs[s][0], ac = segs[s][1], b = segs[s][2], bc = segs[s][3];
-              if ((a <= xc && b >= xc) || (b <= xc && a >= xc)) {
-                const f = Math.abs(b - a) < 1e-6 ? 0.5 : (xc - a) / (b - a);
-                const cCross = Math.max(0, Math.min(1, ac + (bc - ac) * f));
-                if (cCross < minCirC) minCirC = cCross;
-                if (cCross > maxCirC) maxCirC = cCross;
-                lastCirC = cCross;
-              }
-            }
-            if (lastCirC !== null && Number.isFinite(minCirC) && Number.isFinite(maxCirC)) {
-              const [lx, lyTop] = toTrailScreen(xc, maxCirC);
-              const [, lyBot] = toTrailScreen(xc, minCirC);
-              ctx.save();
-              ctx.strokeStyle = 'rgba(34,211,238,0.28)';
-              ctx.lineWidth = 1;
-              ctx.setLineDash([3, 4]);
-              ctx.beginPath();
-              ctx.moveTo(lx, Math.min(lyTop, lyBot) - 10);
-              ctx.lineTo(lx, Math.max(lyTop, lyBot) + 10);
-              ctx.stroke();
-              ctx.restore();
-            }
-            return lastCirC;
+          const drawVertGuide = () => {
+            if (!Number.isFinite(bz.minCirC) || !Number.isFinite(bz.maxCirC)) return;
+            const [lx, lyTop] = toTrailScreen(bz.xPoc, bz.maxCirC);
+            const [, lyBot] = toTrailScreen(bz.xPoc, bz.minCirC);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(34,211,238,0.28)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 4]);
+            ctx.beginPath();
+            ctx.moveTo(lx, Math.min(lyTop, lyBot) - 10);
+            ctx.lineTo(lx, Math.max(lyTop, lyBot) + 10);
+            ctx.stroke();
+            ctx.restore();
           };
-
-          const drawHorizGuide = yc => {
-            const [lxL, ly] = toTrailScreen(minDp, yc);
-            const [lxR] = toTrailScreen(maxDp, yc);
+          const drawHorizGuide = () => {
+            const [lxL, ly] = toTrailScreen(bz.minDp, bz.yPoc);
+            const [lxR] = toTrailScreen(bz.maxDp, bz.yPoc);
             ctx.save();
             ctx.strokeStyle = 'rgba(34,211,238,0.28)';
             ctx.lineWidth = 1;
@@ -3956,24 +3983,21 @@
             ctx.restore();
           };
 
-          if (is2d) {
-            drawVertGuide(xPoc);
-            drawHorizGuide(yPoc);
-            const [gx, gy] = toTrailScreen(xPoc, yPoc);
-            const dpTxt = (xPoc >= 0 ? '+' : '') + xPoc.toFixed(1) + '%';
-            drawTargetRing(gx, gy, `BUY ZONE ${dpTxt} · ${Math.round(yPoc * 100)}%`);
-          } else if (isHoriz) {
-            drawHorizGuide(yPoc);
-            const anchorDp = liveDp !== null ? liveDp : lastP[0];
-            const [gx, gy] = toTrailScreen(anchorDp, yPoc);
-            drawTargetRing(gx, gy, `BUY ZONE ${Math.round(yPoc * 100)}% CIR (${yCross}×)`);
-          } else if (isVert) {
-            const lastCirC = drawVertGuide(xPoc);
-            if (lastCirC !== null) {
-              const [gx, gy] = toTrailScreen(xPoc, lastCirC);
-              const dpTxt = (xPoc >= 0 ? '+' : '') + xPoc.toFixed(1) + '%';
-              drawTargetRing(gx, gy, `BUY ZONE ${dpTxt} (${xCross}×)`);
-            }
+          const [gx, gy] = toTrailScreen(bz.anchorDp, bz.anchorCir);
+          if (bz.mode === 'xy') {
+            drawVertGuide();
+            drawHorizGuide();
+            const dpTxt = (bz.xPoc >= 0 ? '+' : '') + bz.xPoc.toFixed(1) + '%';
+            drawTargetRing(gx, gy, `BUY ZONE ${dpTxt} · ${Math.round(bz.yPoc * 100)}%`);
+          } else if (bz.mode === 'y') {
+            drawHorizGuide();
+            const anchorDpLive = Number.isFinite(dot.dayPct) ? dot.dayPct : bz.anchorDp;
+            const [gxL, gyL] = toTrailScreen(anchorDpLive, bz.yPoc);
+            drawTargetRing(gxL, gyL, `BUY ZONE ${Math.round(bz.yPoc * 100)}% CIR (${bz.yCross}×)`);
+          } else if (bz.mode === 'x') {
+            drawVertGuide();
+            const dpTxt = (bz.xPoc >= 0 ? '+' : '') + bz.xPoc.toFixed(1) + '%';
+            drawTargetRing(gx, gy, `BUY ZONE ${dpTxt} (${bz.xCross}×)`);
           }
         }
       }
@@ -4132,6 +4156,76 @@
         ctx.fillStyle = isSingle ? '#ffffff' : '#a5f3fc';
         const lbl = isSingle ? `${d.sym} ${pctStr(d.dayPct)}` : d.sym;
         ctx.fillText(lbl, d.sx, d.sy - d.sr - (isSingle ? 10 : 7));
+      }
+    }
+
+    // Watchlist Auto ◎ BUY ZONE Axis-Hit Emerald Alerts + 5-min Cooldown Chime (visible even when NOT hovered!)
+    if (st.watchlist.size > 0 && visibleDots.length > 0) {
+      for (let i = 0; i < visibleDots.length; i++) {
+        const wd = visibleDots[i];
+        if (!wd || !st.watchlist.has(wd.sym)) continue;
+        const wtr = st.trailCache.get(wd.sym);
+        if (!wtr || !Array.isArray(wtr.pts) || wtr.pts.length < 2) continue;
+        const bz = getCachedTrailBuyZone(wd, wtr, nowMs);
+        if (!bz) continue;
+        const hitX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc) && Number.isFinite(wd.dayPct) && Math.abs(wd.dayPct - bz.xPoc) <= 0.12;
+        const hitY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc) && Number.isFinite(wd.cir) && Math.abs(wd.cir - bz.yPoc) <= 0.012;
+        if (!hitX && !hitY) continue;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(52,211,153,0.85)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 3]);
+        if (hitX && Number.isFinite(bz.minCirC) && Number.isFinite(bz.maxCirC)) {
+          const [lx, lyTop] = toTrailScreen(bz.xPoc, bz.maxCirC);
+          const [, lyBot] = toTrailScreen(bz.xPoc, bz.minCirC);
+          ctx.beginPath();
+          ctx.moveTo(lx, Math.min(lyTop, lyBot) - 14);
+          ctx.lineTo(lx, Math.max(lyTop, lyBot) + 14);
+          ctx.stroke();
+        }
+        if (hitY && Number.isFinite(bz.minDp) && Number.isFinite(bz.maxDp)) {
+          const [lxL, ly] = toTrailScreen(bz.minDp, bz.yPoc);
+          const [lxR] = toTrailScreen(bz.maxDp, bz.yPoc);
+          ctx.beginPath();
+          ctx.moveTo(Math.min(lxL, lxR) - 14, ly);
+          ctx.lineTo(Math.max(lxL, lxR) + 14, ly);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        const aDp = (bz.mode === 'y' && Number.isFinite(wd.dayPct)) ? wd.dayPct : bz.anchorDp;
+        const [gx, gy] = toTrailScreen(aDp, bz.anchorCir);
+        if (gx >= -12 && gx <= w + 12 && gy >= -12 && gy <= h + 12) {
+          const ph = ((ts * 0.0018) % 1);
+          ctx.beginPath();
+          ctx.arc(gx, gy, 7 + ph * 18, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(52,211,153,${(1 - ph) * 0.90})`;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(gx, gy, 2.7, 0, Math.PI * 2);
+          ctx.fillStyle = '#050911';
+          ctx.fill();
+          ctx.strokeStyle = '#6ee7b7';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.restore();
+          drawTrailTag(`⚡ ${wd.sym} BUY ZONE`, gx, gy - 15, '#6ee7b7', 'rgba(52,211,153,0.90)');
+        } else {
+          ctx.restore();
+        }
+
+        const lastC = st.watchBzChimeAt.get(wd.sym) || 0;
+        if (st.chimeOn && (nowMs - lastC) >= 300000) {
+          st.watchBzChimeAt.set(wd.sym, nowMs);
+          playCometChime();
+        }
       }
     }
 
