@@ -1,10 +1,11 @@
-# Active Task: Deployed v2193 / Operational
+# Active Task: Deployed v2194 / Operational
 
-Rocket Scanner v2193 deployed at 2026-12-31 12:12 IST. System operational and in sync with origin/master.
+Rocket Scanner v2194 deployed at 2026-12-31 12:25 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2194:** Auto-draw resting trails for all visible dots (<=40) + trail-trajectory BUY ZONE bullseye mark
 - **v2193:** Trail BUY & causal Option-3 SIGNAL markers + remove redundant CIR>=80% filter pill
 - **v2192:** Trail-aware draggable dot card + CIR>=80% full-height zoom + Rockets/Comets filter pill
 - **v2191:** Live emerald/coral direction micro-arrows on Swarm dots + 5D SCAR dot-card warning

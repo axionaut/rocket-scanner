@@ -2426,24 +2426,33 @@
     finally { st.swarmFetching = false; }
   }
 
-  // Gently keep intraday breadcrumb trails hydrated for visible Watchlist ∪ Held dots (capped at 25, staggered max 4/tick, ~40s refresh)
-  function hydrateWatchTrails(nowMs) {
+  // Gently keep intraday breadcrumb trails hydrated:
+  // - When filtered visible dots <= 40 (e.g. Top-Right / Rockets / Watchlist), hydrate ALL visible dots (up to 40) so every dot shows its resting trail without hovering!
+  // - When > 40 dots are visible (unfiltered universe), hydrate ONLY Watchlist ∪ Held (capped at 25) so the canvas stays clutter-free.
+  function hydrateWatchTrails(nowMs, visibleDots) {
     if (st.mode !== 'pond' || st.subView !== 'swarm' || st.activeTab !== 'grid' || document.hidden) return;
     const now = nowMs || Date.now();
-    if (now - (st._lastWatchTrailSyncAt || 0) < 4000) return;
+    const smallSet = Array.isArray(visibleDots) && visibleDots.length > 0 && visibleDots.length <= 40;
+    const hasMissing = smallSet && visibleDots.some(d => d && !st.trailCache.has(d.sym));
+    const cadence = hasMissing ? 1200 : 4000;
+    if (now - (st._lastWatchTrailSyncAt || 0) < cadence) return;
     st._lastWatchTrailSyncAt = now;
     if (!st.swarmDots.length) return;
+    const list = smallSet ? visibleDots : st.swarmDots;
+    const cap = smallSet ? 40 : 25;
+    const batchMax = smallSet ? 8 : 4;
     let checked = 0, fetched = 0;
-    for (let i = 0; i < st.swarmDots.length && checked < 25; i++) {
-      const d = st.swarmDots[i];
-      if (!d || (!d.held && !st.watchlist.has(d.sym))) continue;
-      if (!matchesSwarmVisible(d)) continue;
+    for (let i = 0; i < list.length && checked < cap; i++) {
+      const d = list[i];
+      if (!d) continue;
+      if (!smallSet && !d.held && !st.watchlist.has(d.sym)) continue;
+      if (!smallSet && !matchesSwarmVisible(d)) continue;
       checked++;
       const cur = st.trailCache.get(d.sym);
       if (!cur || (!cur.loading && (now - cur.ts) >= 40000)) {
         ensureSwarmTrail(d.sym);
         fetched++;
-        if (fetched >= 4) break;
+        if (fetched >= batchMax) break;
       }
     }
   }
@@ -3392,6 +3401,7 @@
     const instMidList = [];  // ₹50L - ₹2Cr/5m
     const instTopList = [];  // >= ₹2Cr/5m
     const heldTopList = [];  // Held + hovered/pinned (very top z-layer)
+    const visibleDots = [];  // All visible dots on canvas (used to auto-draw resting trails when <= 40)
     for (let i = 0; i < st.swarmDots.length; i++) {
       const d = st.swarmDots[i];
       d.px = d.x;
@@ -3413,6 +3423,7 @@
       if (sx < -24 || sx > w + 24 || sy < -24 || sy > h + 24) continue;
 
       if (!matchesSwarmVisible(d)) continue;
+      visibleDots.push(d);
 
       // Insert into O(1) spatial hash at exact screen coordinates (ONLY visible dots!)
       const gx = Math.floor(sx / SWARM_CELL);
@@ -3449,8 +3460,8 @@
       }
     }
 
-    // Elevated institutional z-layers: ₹50L–₹2Cr -> ≥₹2Cr -> Watch/Held Trails -> Held/Watch/Hot dots on very top!
-    hydrateWatchTrails(nowMs);
+    // Elevated institutional z-layers: ₹50L–₹2Cr -> ≥₹2Cr -> Resting Trails -> Held/Watch/Hot dots on very top!
+    hydrateWatchTrails(nowMs, visibleDots);
     const toTrailScreen = toSwarmTrailScreen;
     const parseTrailMin = t => {
       if (typeof t !== 'string') return null;
@@ -3563,29 +3574,50 @@
         return toTrailScreen(pts[nP - 1][0], pts[nP - 1][1]);
       };
 
-      // 1. Causal Live-Stamped Launch Signal (Hollow Cyan Diamond ◇): ONLY latest active wave, ONLY on hovered/pinned trail!
-      let sigPos = null;
-      if (isPrimary && Array.isArray(signals) && signals.length > 0) {
-        const sig = signals[signals.length - 1];
-        const pos = resolveEventPos(sig);
-        if (pos) {
-          const [gx, gy] = pos;
-          sigPos = { x: gx, y: gy };
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(gx, gy - 6.5);
-          ctx.lineTo(gx + 6.5, gy);
-          ctx.lineTo(gx, gy + 6.5);
-          ctx.lineTo(gx - 6.5, gy);
-          ctx.closePath();
-          ctx.fillStyle = '#050911';
-          ctx.fill();
-          ctx.strokeStyle = '#22d3ee';
-          ctx.lineWidth = 2.0;
-          ctx.stroke();
-          ctx.restore();
-          const sLbl = sig.t ? `SIGNAL ${sig.t}` : 'SIGNAL';
-          drawTrailTag(sLbl, gx, gy + 15, '#67e8f9', 'rgba(34,211,238,0.75)');
+      // 1. Pure Trail-Trajectory "Best Pullback / Launch Shelf" Target Ring (◎ BUY ZONE +X.X%): ONLY on hovered/pinned trail!
+      let zonePos = null;
+      if (isPrimary && nP >= 2) {
+        const tailMax = Number.isFinite(dot.dayPct) ? dot.dayPct : pts[nP - 1][0];
+        const maxDpAfter = new Array(nP);
+        maxDpAfter[nP - 1] = Math.max(Number.isFinite(pts[nP - 1][0]) ? pts[nP - 1][0] : -999, Number.isFinite(tailMax) ? tailMax : -999);
+        for (let i = nP - 2; i >= 0; i--) {
+          const ndp = Number.isFinite(pts[i + 1][0]) ? pts[i + 1][0] : -999;
+          maxDpAfter[i] = Math.max(ndp, maxDpAfter[i + 1]);
+        }
+        // Scan backward to find the LATEST proven launch-shelf pivot elbow that launched the current leg
+        for (let i = nP - 2; i >= 0; i--) {
+          const dp = pts[i][0], cir = pts[i][1];
+          if (!Number.isFinite(dp) || !Number.isFinite(cir)) continue;
+          const isElbow = (i === 0) || (dp <= pts[i - 1][0] + 0.15) || (cir <= pts[i - 1][1]);
+          if (isElbow && dp > -2.0 && cir >= 0.45 && (maxDpAfter[i] - dp) >= 0.75) {
+            const [gx, gy] = toTrailScreen(dp, cir);
+            zonePos = { x: gx, y: gy };
+            ctx.save();
+            // Dark halo backing so target ring pops cleanly over trail
+            ctx.beginPath();
+            ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#050911';
+            ctx.lineWidth = 3.4;
+            ctx.stroke();
+            // Outer hollow cyan ring
+            ctx.beginPath();
+            ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            // Inner emerald target bullseye
+            ctx.beginPath();
+            ctx.arc(gx, gy, 2.7, 0, Math.PI * 2);
+            ctx.fillStyle = '#050911';
+            ctx.fill();
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.restore();
+            const dpTxt = (dp >= 0 ? '+' : '') + dp.toFixed(1) + '%';
+            drawTrailTag(`BUY ZONE ${dpTxt}`, gx, gy + 15, '#67e8f9', 'rgba(34,211,238,0.75)');
+            break;
+          }
         }
       }
 
@@ -3599,7 +3631,7 @@
             drawTrailDiamond(bx, by, isPrimary ? 6.0 : 4.2, '#fbbf24', isPrimary ? 1.0 : Math.max(0.80, alphaScale * 2.4));
             if (isPrimary) {
               const bLbl = b.t ? `BUY ${b.t}` : 'BUY';
-              const tagY = (sigPos && Math.abs(bx - sigPos.x) < 56 && Math.abs((by - 14) - (sigPos.y + 15)) < 16)
+              const tagY = (zonePos && Math.abs(bx - zonePos.x) < 62 && Math.abs((by - 14) - (zonePos.y + 15)) < 16)
                 ? (by - 18)
                 : (by - 14);
               drawTrailTag(bLbl, bx, tagY, '#fde68a', 'rgba(251,191,36,0.75)');
@@ -3611,19 +3643,32 @@
     };
 
     if (!spot) {
+      // Subtle resting intraday trails: ALL visible dots when <= 40 visible (e.g. Top-Right / Rockets / Watchlist), else Watchlist ∪ Held only
+      const showAllVisibleTrails = visibleDots.length > 0 && visibleDots.length <= 40;
+      const ambientScale = hotSym ? 0.14 : (showAllVisibleTrails ? 0.25 : 0.28);
+      if (showAllVisibleTrails) {
+        for (let i = 0; i < visibleDots.length; i++) {
+          const vd = visibleDots[i];
+          if (!vd || vd.sym === hotSym) continue;
+          const vtr = st.trailCache.get(vd.sym);
+          if (vtr && Array.isArray(vtr.pts) && vtr.pts.length >= 1) {
+            drawBreadcrumbTrail(vd, vtr.pts, dotTrailRgb(vd), ambientScale, false, vtr.buys);
+          }
+        }
+      }
       for (let i = 0; i < instMidList.length; i++) drawDot(instMidList[i], false, false);
       for (let i = 0; i < instTopList.length; i++) drawDot(instTopList[i], false, false);
-      // Subtle resting intraday trails for visible Watchlist ∪ Held dots; full highlight ONLY when hovered/selected
-      const ambientScale = hotSym ? 0.15 : 0.28;
-      let drawnWatchTrails = 0;
-      for (let i = 0; i < heldTopList.length && drawnWatchTrails < 25; i++) {
-        const wd = heldTopList[i];
-        if (!wd || wd.sym === hotSym) continue;
-        if (!wd.held && !st.watchlist.has(wd.sym)) continue;
-        const wtr = st.trailCache.get(wd.sym);
-        if (wtr && Array.isArray(wtr.pts) && wtr.pts.length >= 1) {
-          drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false, wtr.buys);
-          drawnWatchTrails++;
+      if (!showAllVisibleTrails) {
+        let drawnWatchTrails = 0;
+        for (let i = 0; i < heldTopList.length && drawnWatchTrails < 25; i++) {
+          const wd = heldTopList[i];
+          if (!wd || wd.sym === hotSym) continue;
+          if (!wd.held && !st.watchlist.has(wd.sym)) continue;
+          const wtr = st.trailCache.get(wd.sym);
+          if (wtr && Array.isArray(wtr.pts) && wtr.pts.length >= 1) {
+            drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false, wtr.buys);
+            drawnWatchTrails++;
+          }
         }
       }
       for (let i = 0; i < heldTopList.length; i++) drawDot(heldTopList[i], false, false);
