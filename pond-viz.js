@@ -405,9 +405,47 @@
     try {
       localStorage.setItem(STAMPS_KEY, JSON.stringify({
         date: istDateStr(),
-        stamps: st.manualStamps,
+        stamps: st.manualStamps.map(s => ({ id: s.id, dp: s.dp, cir: s.cir, sym: s.sym || null, ts: s.ts || Date.now() })),
       }));
     } catch (_) {}
+  }
+
+  function nearestVisibleDotWithin(mx, my, maxDist) {
+    let best = null, bestD = maxDist || 120;
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const d = st.swarmDots[i];
+      if (!d || !Number.isFinite(d.sx) || !Number.isFinite(d.sy)) continue;
+      if (!matchesSwarmVisible(d)) continue;
+      const dist = Math.hypot(mx - d.sx, my - d.sy);
+      if (dist <= bestD) { bestD = dist; best = d; }
+    }
+    return best;
+  }
+
+  function checkStampHits(nowMs) {
+    if (!st.manualStamps.length) return;
+    const now = nowMs || Date.now();
+    for (let i = 0; i < st.manualStamps.length; i++) {
+      const ms = st.manualStamps[i];
+      if (!ms || !ms.sym) continue;
+      const d = st.swarmBySym.get(ms.sym);
+      if (!d || !Number.isFinite(d.dayPct) || !Number.isFinite(d.cir)) continue;
+      const dp = d.dayPct, cir = d.cir;
+      const nearX = Math.abs(dp - ms.dp) <= 0.12;
+      const crossX = Number.isFinite(ms._prevDp) && ((ms._prevDp - ms.dp) * (dp - ms.dp) < 0);
+      const nearY = Math.abs(cir - ms.cir) <= 0.012;
+      const crossY = Number.isFinite(ms._prevCir) && ((ms._prevCir - ms.cir) * (cir - ms.cir) < 0);
+      ms._prevDp = dp;
+      ms._prevCir = cir;
+      const hitX = nearX || crossX;
+      const hitY = nearY || crossY;
+      if (hitX) ms._hitXAt = now;
+      if (hitY) ms._hitYAt = now;
+      if ((hitX || hitY) && st.chimeOn && (now - (ms._chimeAt || 0)) >= 300000) {
+        ms._chimeAt = now;
+        playCometChime();
+      }
+    }
   }
 
   function loadSwarmPrefsLocal() {
@@ -2438,6 +2476,7 @@
         updateTopRightDwell(d, Date.now());
         computeSwarmDotTarget(d, padX, padY, innerW, innerH);
       }
+      checkStampHits(Date.now());
       if (Date.now() - (st.relTape.lastAt || 0) > 1200) {
         computeRelativeTapeBaselines();
         if (st.swarmScaleMode === 'rel') recomputeSwarmTargets();
@@ -2747,12 +2786,20 @@
         }
       }
       const { dp, cir } = fromSwarmScreen(mx, my);
+      const nearDot = (!st.swarmPinSym && !st.swarmHoverSym) ? nearestVisibleDotWithin(mx, my, 120) : null;
+      const boundSym = st.swarmPinSym || st.swarmHoverSym || (nearDot ? nearDot.sym : null);
+      const boundDot = boundSym ? st.swarmBySym.get(boundSym) : null;
       st.manualStamps.push({
         id: Date.now() + Math.random(),
         dp: Math.round(dp * 100) / 100,
         cir: Math.round(cir * 1000) / 1000,
-        sym: st.swarmPinSym || st.swarmHoverSym || null,
+        sym: boundSym,
         ts: Date.now(),
+        _prevDp: boundDot && Number.isFinite(boundDot.dayPct) ? boundDot.dayPct : null,
+        _prevCir: boundDot && Number.isFinite(boundDot.cir) ? boundDot.cir : null,
+        _hitXAt: 0,
+        _hitYAt: 0,
+        _chimeAt: 0,
       });
       saveManualStampsLocal();
       return;
@@ -3535,38 +3582,6 @@
 
       // Outer Gold Ring = Held Positions (+ Pulsing Peak), Cyan/Sky Halo Ring = Watchlisted
       const isWatched = st.watchlist.has(d.sym);
-      // Subtle Live Direction Cue (↗ Climbing emerald vs ↙ Rolling-Off coral) on active dots (base r >= 4.5, Held, Watched, or Top-Right)
-      if (d.r >= 4.5 || d.held || isWatched || isInTopRight(d)) {
-        const vel = Number.isFinite(d.velPct) ? d.velPct : 0;
-        const peakDrop = (Number.isFinite(d._recentPeakCir) && Number.isFinite(d.cir)) ? (d._recentPeakCir - d.cir) : 0;
-        const cirRollingOff = (peakDrop >= 0.06 && Number.isFinite(d.cir) && d.cir >= 0.60) || Boolean((d.peakFlags || 0) & 8);
-        const isRollingOff = vel <= -0.15 || cirRollingOff;
-        const isClimbing = !isRollingOff && vel >= 0.15;
-        if (isClimbing || isRollingOff) {
-          const ang = isClimbing ? (-Math.PI / 4) : (3 * Math.PI / 4);
-          const mag = isClimbing ? (Math.abs(vel) * 9) : Math.max(Math.abs(vel) * 9, peakDrop * 40);
-          const len = Math.min(13, 6 + Math.min(7, mag));
-          const r0 = drawR + (d.held || isWatched ? 3.5 : 1.5);
-          const x0 = sx + Math.cos(ang) * r0;
-          const y0 = sy + Math.sin(ang) * r0;
-          const x1 = sx + Math.cos(ang) * (r0 + len);
-          const y1 = sy + Math.sin(ang) * (r0 + len);
-          const chev = 3.8;
-          ctx.save();
-          ctx.strokeStyle = isClimbing ? 'rgba(52,211,153,0.92)' : 'rgba(251,113,133,0.92)';
-          ctx.lineWidth = 1.6;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
-          ctx.moveTo(x1 + Math.cos(ang + 2.55) * chev, y1 + Math.sin(ang + 2.55) * chev);
-          ctx.lineTo(x1, y1);
-          ctx.lineTo(x1 + Math.cos(ang - 2.55) * chev, y1 + Math.sin(ang - 2.55) * chev);
-          ctx.stroke();
-          ctx.restore();
-        }
-      }
       if (isSpotlit) {
         ctx.beginPath();
         ctx.arc(sx, sy, drawR + 1.8, 0, Math.PI * 2);
@@ -4120,30 +4135,83 @@
       }
     }
 
-    // Render Sir's Manual Stamp Pins (⊕) cleanly in exact (dp, cir) space (visible even when Stamp mode is OFF)
+    // Render Sir's Manual Stamp Cross-Section Tripwires (vertical Day% + horizontal CIR% + live axis-hit emerald alerts!)
     if (st.manualStamps.length) {
+      if (!st._lastStampCheckAt || (nowMs - st._lastStampCheckAt) >= 400) {
+        st._lastStampCheckAt = nowMs;
+        checkStampHits(nowMs);
+      }
       for (let i = 0; i < st.manualStamps.length; i++) {
         const ms = st.manualStamps[i];
         const [mx, my] = toTrailScreen(ms.dp, ms.cir);
+        const isFocused = Boolean(ms.sym && ms.sym === hotSym);
+        const xHit = Boolean(ms._hitXAt && (nowMs - ms._hitXAt) < 15000);
+        const yHit = Boolean(ms._hitYAt && (nowMs - ms._hitYAt) < 15000);
+        const anyHit = xHit || yHit;
+
+        ctx.save();
+        // Persistent vertical dashed tripwire line at stamp.dp
+        if (mx >= 24 && mx <= w - 8) {
+          ctx.strokeStyle = xHit ? 'rgba(52,211,153,0.85)' : (isFocused ? 'rgba(192,132,252,0.55)' : 'rgba(192,132,252,0.28)');
+          ctx.lineWidth = xHit ? 1.8 : 1.0;
+          ctx.setLineDash(xHit ? [6, 3] : [4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(mx, 18);
+          ctx.lineTo(mx, h - 20);
+          ctx.stroke();
+        }
+        // Persistent horizontal dashed tripwire line at stamp.cir
+        if (my >= 18 && my <= h - 20) {
+          ctx.strokeStyle = yHit ? 'rgba(52,211,153,0.85)' : (isFocused ? 'rgba(192,132,252,0.55)' : 'rgba(192,132,252,0.28)');
+          ctx.lineWidth = yHit ? 1.8 : 1.0;
+          ctx.setLineDash(yHit ? [6, 3] : [4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(26, my);
+          ctx.lineTo(w - 10, my);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+
         if (mx < -12 || mx > w + 12 || my < -12 || my > h + 12) continue;
         ctx.save();
+        if (anyHit) {
+          const ph = ((ts * 0.0018) % 1);
+          ctx.beginPath();
+          ctx.arc(mx, my, 7 + ph * 18, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(52,211,153,${(1 - ph) * 0.90})`;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.arc(mx, my, 6.5, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(5,9,17,0.88)';
         ctx.fill();
-        ctx.strokeStyle = '#c4b5fd';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = anyHit ? '#34d399' : '#c4b5fd';
+        ctx.lineWidth = anyHit ? 2.2 : 1.8;
         ctx.stroke();
         ctx.beginPath();
         ctx.moveTo(mx - 4.2, my); ctx.lineTo(mx + 4.2, my);
         ctx.moveTo(mx, my - 4.2); ctx.lineTo(mx, my + 4.2);
-        ctx.strokeStyle = '#f8fafc';
+        ctx.strokeStyle = anyHit ? '#a7f3d0' : '#f8fafc';
         ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.restore();
         const dpS = (ms.dp >= 0 ? '+' : '') + ms.dp.toFixed(1) + '%';
-        const mLbl = `${ms.sym ? ms.sym + ' ' : ''}${dpS} · ${Math.round(ms.cir * 100)}%`;
-        drawTrailTag(mLbl, mx, my - 14, '#f5f3ff', 'rgba(167,139,250,0.80)');
+        const cirPct = Math.round(ms.cir * 100);
+        let mLbl, tagCol, tagBorder;
+        if (anyHit && ms.sym) {
+          mLbl = (xHit && yHit)
+            ? `⚡ ${ms.sym} HIT ${dpS} · ${cirPct}%`
+            : (xHit ? `⚡ ${ms.sym} HIT ${dpS}` : `⚡ ${ms.sym} HIT ${cirPct}% CIR`);
+          tagCol = '#6ee7b7';
+          tagBorder = 'rgba(52,211,153,0.90)';
+        } else {
+          mLbl = `${ms.sym ? ms.sym + ' ' : ''}${dpS} · ${cirPct}%`;
+          tagCol = '#f5f3ff';
+          tagBorder = 'rgba(167,139,250,0.80)';
+        }
+        drawTrailTag(mLbl, mx, my - 14, tagCol, tagBorder);
       }
     }
 
