@@ -90,6 +90,7 @@
     relTape: { medianDayPct: 0, medianCir: 0.5, medianVwapPct: 0, ready: false, lastAt: 0 },
     liveFlowP85: 0.40,       // live 85th percentile of tradeable flow5mCr (>0), refreshed <= every 5s
     liveMedRv: 1.0,          // live median of tradeable relVol (>0), refreshed <= every 5s
+    liveRvActive: false,     // true only when cross-sectional relVol has real variance (P95 > 1.05; false on flat close snapshots)
     _lastDynFlowAt: 0,
     swarmDots: [],          // array of dot objects
     swarmBySym: new Map(),  // sym -> dot
@@ -352,12 +353,14 @@
     if (flt.min2Cr) {
       const minFlow = Math.max(0.40, Number.isFinite(st.liveFlowP85) ? st.liveFlowP85 : 0.40);
       if (!(f5 >= minFlow)) return false;
-      const rawRv = (Number.isFinite(d.liveRv) && d.liveRv > 0)
-        ? d.liveRv
-        : ((Number.isFinite(d.relVol) && d.relVol > 0) ? d.relVol : null);
-      if (rawRv !== null) {
-        const medRv = Math.max(0.25, Number.isFinite(st.liveMedRv) && st.liveMedRv > 0 ? st.liveMedRv : 1.0);
-        if ((rawRv / medRv) < 2.5) return false;
+      if (st.liveRvActive) {
+        const rawRv = (Number.isFinite(d.liveRv) && d.liveRv > 0)
+          ? d.liveRv
+          : ((Number.isFinite(d.relVol) && d.relVol > 0) ? d.relVol : null);
+        if (rawRv !== null) {
+          const medRv = Math.max(0.25, Number.isFinite(st.liveMedRv) && st.liveMedRv > 0 ? st.liveMedRv : 1.0);
+          if ((rawRv / medRv) < 2.5) return false;
+        }
       }
     }
     if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
@@ -1914,7 +1917,9 @@
     const effFlow = Math.max(0.40, Number.isFinite(st.liveFlowP85) ? st.liveFlowP85 : 0.40);
     const flowTxt = effFlow >= 1.0 ? ('₹' + effFlow.toFixed(2) + 'Cr') : ('₹' + Math.round(effFlow * 100) + 'L');
     const medRv = Number.isFinite(st.liveMedRv) && st.liveMedRv > 0 ? st.liveMedRv : 1.0;
-    btn.title = `Dynamic Flow: ≥${flowTxt}/5m (Live P85, ₹40L floor) & Market-Adj RelVol ≥ 2.5× (live med ${medRv.toFixed(1)}×)`;
+    btn.title = st.liveRvActive
+      ? `Dynamic Flow: ≥${flowTxt}/5m (Live P85, ₹40L floor) & Market-Adj RelVol ≥ 2.5× (live med ${medRv.toFixed(1)}×)`
+      : `Dynamic Flow: ≥${flowTxt}/5m (close P85 flow, ₹40L floor)`;
   }
 
   function toggleSwarmLegend(key) {
@@ -2042,8 +2047,10 @@
       if (rvArr.length) {
         rvArr.sort((a, b) => a - b);
         st.liveMedRv = med(rvArr);
+        st.liveRvActive = rvArr[Math.min(rvArr.length - 1, Math.floor(rvArr.length * 0.95))] > 1.05;
       } else {
         st.liveMedRv = 1.0;
+        st.liveRvActive = false;
       }
       updateHotFlowTitle();
     }
