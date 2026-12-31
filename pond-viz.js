@@ -2675,7 +2675,10 @@
     const inTR = isInTopRight(d);
     let trDwellHtml = '<span class="text-obs-t3">—</span>';
     const srvDwell = (Number.isFinite(d.trDwellMin) ? d.trDwellMin : (trailEntry && Number.isFinite(trailEntry.trDwellMin) ? trailEntry.trDwellMin : null));
-    const srvSince = d.trSince || (trailEntry && trailEntry.trSince) || '';
+    const rawSince = d.trSince || (trailEntry && trailEntry.trSince) || '';
+    const srvSince = (typeof rawSince === 'number' || /^\d{10,}$/.test(String(rawSince).trim()))
+      ? istHHMM(Number(rawSince))
+      : String(rawSince);
     if (srvDwell !== null) {
       if (srvDwell > 0) {
         const mTxt = Math.round(srvDwell) + 'm';
