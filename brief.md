@@ -1,10 +1,11 @@
-# Active Task: Deployed v2201 / Operational
+# Active Task: Deployed v2202 / Operational
 
-Rocket Scanner v2201 deployed at 2026-12-31 15:00 IST. System operational and in sync with origin/master.
+Rocket Scanner v2202 deployed at 2026-12-31 15:22 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2202:** Fail-closed post-sell GTT guard + 0ms sell halt + buy_zone_hits logger + <=80 auto-trails + filter-gated Buy Zone alerts
 - **v2201:** Upward-only crossing alerts on manual Stamps and Watchlist BUY ZONE
 - **v2200:** Watchlist auto BUY ZONE emerald axis-hit alerts + 5m cooldown chime
 - **v2199:** Full cross-section tripwire lines with emerald axis-hit alerts + remove chevron micro-arrows

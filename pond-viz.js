@@ -529,6 +529,16 @@
     return tr._buyZone;
   }
 
+  function logBuyZoneHit(payload) {
+    try {
+      fetch(HELPER + '/api/buy-zone-hit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   function checkStampHits(nowMs) {
     if (!st.manualStamps.length) return;
     const now = nowMs || Date.now();
@@ -549,13 +559,24 @@
       const upNearY = Math.abs(cir - ms.cir) <= 0.012 && notDownY && ((hasPrevCir && cir > ms._prevCir) || vel > 0);
       ms._prevDp = dp;
       ms._prevCir = cir;
+      if (!passesSwarmFilters(d)) continue;
       const hitX = upCrossX || upNearX;
       const hitY = upCrossY || upNearY;
       if (hitX) ms._hitXAt = now;
       if (hitY) ms._hitYAt = now;
-      if ((hitX || hitY) && st.chimeOn && (now - (ms._chimeAt || 0)) >= 300000) {
+      if ((hitX || hitY) && (now - (ms._chimeAt || 0)) >= 300000) {
         ms._chimeAt = now;
-        playCometChime();
+        if (st.chimeOn) playCometChime();
+        logBuyZoneHit({
+          sym: ms.sym,
+          source: 'manual_stamp',
+          mode: (hitX && hitY) ? 'xy' : (hitX ? 'x' : 'y'),
+          hitPx: Number.isFinite(d.ltp) ? d.ltp : 0,
+          hitDp: dp,
+          hitCir: cir,
+          zoneDp: ms.dp,
+          zoneCir: ms.cir,
+        });
       }
     }
   }
@@ -2761,15 +2782,15 @@
   function hydrateWatchTrails(nowMs, visibleDots) {
     if (st.mode !== 'pond' || st.subView !== 'swarm' || st.activeTab !== 'grid' || document.hidden) return;
     const now = nowMs || Date.now();
-    const smallSet = Array.isArray(visibleDots) && visibleDots.length > 0 && visibleDots.length <= 40;
+    const smallSet = Array.isArray(visibleDots) && visibleDots.length > 0 && visibleDots.length <= 80;
     const hasMissing = smallSet && visibleDots.some(d => d && !st.trailCache.has(d.sym));
     const cadence = hasMissing ? 1200 : 4000;
     if (now - (st._lastWatchTrailSyncAt || 0) < cadence) return;
     st._lastWatchTrailSyncAt = now;
     if (!st.swarmDots.length) return;
     const list = smallSet ? visibleDots : st.swarmDots;
-    const cap = smallSet ? 40 : 25;
-    const batchMax = smallSet ? 8 : 4;
+    const cap = smallSet ? 80 : 25;
+    const batchMax = smallSet ? 10 : 4;
     let checked = 0, fetched = 0;
     for (let i = 0; i < list.length && checked < cap; i++) {
       const d = list[i];
@@ -4062,9 +4083,9 @@
     };
 
     if (!spot) {
-      // Subtle resting intraday trails: ALL visible dots when <= 40 visible (e.g. Top-Right / Rockets / Watchlist), else Watchlist ∪ Held only
-      const showAllVisibleTrails = visibleDots.length > 0 && visibleDots.length <= 40;
-      const ambientScale = hotSym ? 0.14 : (showAllVisibleTrails ? 0.25 : 0.28);
+      // Subtle resting intraday trails: ALL visible dots when <= 80 visible (e.g. Top-Right / Hot Flow / Rockets / Watchlist), else Watchlist ∪ Held only
+      const showAllVisibleTrails = visibleDots.length > 0 && visibleDots.length <= 80;
+      const ambientScale = hotSym ? 0.14 : (showAllVisibleTrails ? (visibleDots.length > 40 ? 0.22 : 0.25) : 0.28);
       if (showAllVisibleTrails) {
         for (let i = 0; i < visibleDots.length; i++) {
           const vd = visibleDots[i];
@@ -4169,6 +4190,7 @@
       for (let i = 0; i < visibleDots.length; i++) {
         const wd = visibleDots[i];
         if (!wd || !st.watchlist.has(wd.sym)) continue;
+        if (!passesSwarmFilters(wd)) continue;
         const wtr = st.trailCache.get(wd.sym);
         if (!wtr || !Array.isArray(wtr.pts) || wtr.pts.length < 2) continue;
         const bz = getCachedTrailBuyZone(wd, wtr, nowMs);
@@ -4230,9 +4252,19 @@
         }
 
         const lastC = st.watchBzChimeAt.get(wd.sym) || 0;
-        if (st.chimeOn && (nowMs - lastC) >= 300000) {
+        if ((nowMs - lastC) >= 300000) {
           st.watchBzChimeAt.set(wd.sym, nowMs);
-          playCometChime();
+          if (st.chimeOn) playCometChime();
+          logBuyZoneHit({
+            sym: wd.sym,
+            source: 'watch_auto',
+            mode: bz.mode,
+            hitPx: Number.isFinite(wd.ltp) ? wd.ltp : 0,
+            hitDp: wd.dayPct,
+            hitCir: wd.cir,
+            zoneDp: Number.isFinite(bz.xPoc) ? bz.xPoc : bz.anchorDp,
+            zoneCir: Number.isFinite(bz.yPoc) ? bz.yPoc : bz.anchorCir,
+          });
         }
       }
     }
