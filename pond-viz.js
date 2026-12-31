@@ -97,6 +97,9 @@
     swarmHoverSym: null,
     swarmPinSym: null,
     swarmTipDrag: null,     // { sym, left, top } manual drag position for pinned tooltip (canvas-relative)
+    crosshairMode: false,   // interactive ⊕ Stamp crosshair mode
+    crosshairCursor: null,  // { sx, sy, dp, cir } live cursor readout in crosshair mode
+    manualStamps: [],       // [{ id, dp, cir, sym, ts }] user-stamped pins (persisted per IST day)
     swarmSpotlight: null,      // null | { type: 'sym'|'sector', value: string } (locked click spotlight, zero zoom)
     swarmHoverSpotlight: null, // null | { type: 'sym'|'sector', value: string } (instant hover spotlight on ribbon pills)
     _lastCometStripAt: 0,
@@ -373,7 +376,32 @@
 
   const WATCHLIST_KEY = 'rs_swarm_watchlist_v1';
   const FILTERS_KEY = 'rs_swarm_filters_v1';
+  const STAMPS_KEY = 'rs_swarm_manual_stamps_v1';
   const normSym = s => String(s || '').trim().toUpperCase();
+  const istDateStr = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+
+  function loadManualStampsLocal() {
+    try {
+      const raw = localStorage.getItem(STAMPS_KEY);
+      if (!raw) return;
+      const j = JSON.parse(raw);
+      if (!j || j.date !== istDateStr() || !Array.isArray(j.stamps)) {
+        localStorage.removeItem(STAMPS_KEY);
+        st.manualStamps = [];
+        return;
+      }
+      st.manualStamps = j.stamps.filter(s => s && Number.isFinite(s.dp) && Number.isFinite(s.cir));
+    } catch (_) {}
+  }
+
+  function saveManualStampsLocal() {
+    try {
+      localStorage.setItem(STAMPS_KEY, JSON.stringify({
+        date: istDateStr(),
+        stamps: st.manualStamps,
+      }));
+    } catch (_) {}
+  }
 
   function loadSwarmPrefsLocal() {
     try {
@@ -579,6 +607,7 @@
 
   loadWatchlistLocal();
   loadSwarmPrefsLocal();
+  loadManualStampsLocal();
 
   function matchesSwarmVisible(d) {
     if (!d) return false;
@@ -715,6 +744,7 @@
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
         </div>
         <div class="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
+          <button id="btnSwarmCrosshair" type="button" onclick="window.RSPond.toggleCrosshair()" title="Crosshair Stamp mode: click canvas to drop manual pins (click pin to remove, Shift+click or right-click to clear all, Esc to exit)" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⊕ Stamp</button>
           <button id="btnPondResetZoom" type="button" onclick="window.RSPond.resetZoom()" title="Reset zoom (or double-click / Esc)" class="hidden px-2.5 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 cursor-pointer transition-all">🔍 Reset Zoom</button>
           <button id="btnPondExpand" type="button" onclick="window.RSPond.toggleExpand()" title="Fill browser viewport (Esc to exit)" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⤢ Expand</button>
           <button id="btnPondFullscreen" type="button" onclick="window.RSPond.toggleFullscreen()" title="True monitor fullscreen" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⛶ Fullscreen</button>
@@ -755,12 +785,20 @@
 
     const sCanvas = $('swarmVizCanvas');
     if (sCanvas) {
-      sCanvas.addEventListener('mousedown', ev => onDragStart('swarm', sCanvas, ev));
+      sCanvas.addEventListener('mousedown', ev => { if (!st.crosshairMode) onDragStart('swarm', sCanvas, ev); });
       sCanvas.addEventListener('mousemove', ev => { if (!onDragMove('swarm', sCanvas, ev)) onSwarmMove(ev); });
-      sCanvas.addEventListener('mouseup', ev => onDragEnd('swarm', sCanvas, ev));
-      sCanvas.addEventListener('dblclick', () => resetZoom('swarm'));
+      sCanvas.addEventListener('mouseup', ev => { if (!st.crosshairMode) onDragEnd('swarm', sCanvas, ev); });
+      sCanvas.addEventListener('dblclick', () => { if (!st.crosshairMode) resetZoom('swarm'); });
       sCanvas.addEventListener('wheel', ev => onCanvasWheel('swarm', sCanvas, ev), { passive: false });
+      sCanvas.addEventListener('contextmenu', ev => {
+        if (st.crosshairMode && st.manualStamps.length) {
+          ev.preventDefault();
+          st.manualStamps = [];
+          saveManualStampsLocal();
+        }
+      });
       sCanvas.addEventListener('mouseleave', () => {
+        st.crosshairCursor = null;
         if (st.drag && st.drag.view === 'swarm') st.drag = null;
         if (!st.swarmPinSym) {
           st.swarmHoverSym = null;
@@ -820,6 +858,10 @@
     });
     document.addEventListener('keydown', ev => {
       if (ev.key !== 'Escape') return;
+      if (st.subView === 'swarm' && st.crosshairMode) {
+        toggleCrosshair(false);
+        return;
+      }
       // Clear active Swarm spotlight first (zero-zoom highlight)
       if (st.subView === 'swarm' && st.swarmSpotlight) {
         clearSwarmSpotlight();
@@ -1820,6 +1862,38 @@
     return [(wx - cam.ox) * cam.z, (wy - cam.oy) * cam.z];
   }
 
+  function fromSwarmScreen(sx, sy) {
+    const w = st.swarmCanvasW || 960;
+    const h = st.swarmCanvasH || 580;
+    const padX = 44, padY = 38;
+    const innerW = Math.max(1, w - padX * 2), innerH = Math.max(1, h - padY * 2);
+    const bT = getSwarmBounds();
+    const xSpanT = Math.max(0.01, bT.xMax - bT.xMin);
+    const ySpanT = Math.max(0.01, bT.yMax - bT.yMin);
+    const medDayT = st.swarmScaleMode === 'rel' ? (st.relTape.medianDayPct || 0) : 0;
+    const cam = st.swarmCam;
+    const wx = cam.ox + sx / Math.max(0.01, cam.z);
+    const wy = cam.oy + sy / Math.max(0.01, cam.z);
+    const nx = Math.max(0, Math.min(1, (wx - padX) / innerW));
+    const ny = Math.max(0, Math.min(1, (wy - padY) / innerH));
+    const dp = bT.xMin + nx * xSpanT + medDayT;
+    const cir = Math.max(0, Math.min(1, bT.yMin + (1 - ny) * ySpanT));
+    return { dp, cir };
+  }
+
+  function toggleCrosshair(force) {
+    st.crosshairMode = (typeof force === 'boolean') ? force : !st.crosshairMode;
+    if (!st.crosshairMode) st.crosshairCursor = null;
+    const btn = $('btnSwarmCrosshair');
+    if (btn) {
+      btn.className = 'px-2.5 py-1 rounded-lg border cursor-pointer transition-all ' + (st.crosshairMode
+        ? 'bg-violet-500/25 border-violet-400/70 text-violet-100 font-semibold'
+        : 'border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi');
+    }
+    const canvas = $('swarmVizCanvas');
+    if (canvas && st.crosshairMode) canvas.style.cursor = 'crosshair';
+  }
+
   function computeSwarmDotTarget(d, padX, padY, innerW, innerH) {
     // Unified Canvas: X = Day % (or vs Tape Median), Y = Raw Day Range (CIR); expands 100% to Top-Right (0..+10% x 75..100%) when Top-Right filter is ON outside Watch scope
     const b = getSwarmBounds();
@@ -2577,8 +2651,17 @@
   }
 
   function onSwarmMove(ev) {
-    const hit = hitTestSwarm(ev.clientX, ev.clientY);
     const canvas = $('swarmVizCanvas');
+    if (st.crosshairMode && canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      const { dp, cir } = fromSwarmScreen(mx, my);
+      st.crosshairCursor = { sx: mx, sy: my, dp, cir };
+      canvas.style.cursor = 'crosshair';
+      return;
+    }
+    const hit = hitTestSwarm(ev.clientX, ev.clientY);
     if (canvas) canvas.style.cursor = hit ? 'pointer' : 'crosshair';
     if (st.swarmPinSym) return;
     if (hit !== st.swarmHoverSym) {
@@ -2590,6 +2673,38 @@
 
   function onSwarmClick(ev) {
     if (Date.now() < st.suppressClickUntil) return;
+    if (st.crosshairMode) {
+      const canvas = $('swarmVizCanvas');
+      if (!canvas) return;
+      if (ev.shiftKey) {
+        st.manualStamps = [];
+        saveManualStampsLocal();
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      // Clicking an existing manual stamp (within 12px) deletes it
+      for (let i = st.manualStamps.length - 1; i >= 0; i--) {
+        const s = st.manualStamps[i];
+        const [sx, sy] = toSwarmTrailScreen(s.dp, s.cir);
+        if (Math.hypot(mx - sx, my - sy) <= 12) {
+          st.manualStamps.splice(i, 1);
+          saveManualStampsLocal();
+          return;
+        }
+      }
+      const { dp, cir } = fromSwarmScreen(mx, my);
+      st.manualStamps.push({
+        id: Date.now() + Math.random(),
+        dp: Math.round(dp * 100) / 100,
+        cir: Math.round(cir * 1000) / 1000,
+        sym: st.swarmPinSym || st.swarmHoverSym || null,
+        ts: Date.now(),
+      });
+      saveManualStampsLocal();
+      return;
+    }
     const hit = hitTestSwarm(ev.clientX, ev.clientY);
     if (hit) {
       if (st.swarmSpotlight && st.swarmSpotlight.type === 'sym' && st.swarmSpotlight.value !== hit) {
@@ -3626,80 +3741,161 @@
         return toTrailScreen(pts[nP - 1][0], pts[nP - 1][1]);
       };
 
-      // 1. Pure Trail-Trajectory "Best Pullback / Launch Shelf" Target Ring (◎ BUY ZONE +X.X%): ONLY on hovered/pinned trail!
+      // 1. Unified 2D Trail Cross-Section (X_poc / Y_poc + ◎ BUY ZONE): ONLY on hovered/pinned trail!
       let zonePos = null;
       if (isPrimary && nP >= 2) {
-        const tailDp = Number.isFinite(dot.dayPct) ? dot.dayPct : pts[nP - 1][0];
-        const tailCir = Number.isFinite(dot.cir) ? dot.cir : pts[nP - 1][1];
-        let minDpAll = Infinity, maxDpAll = -Infinity;
-        for (let i = 0; i < nP; i++) {
-          if (Number.isFinite(pts[i][0])) {
-            if (pts[i][0] < minDpAll) minDpAll = pts[i][0];
-            if (pts[i][0] > maxDpAll) maxDpAll = pts[i][0];
+        const segs = [];
+        let minDp = Infinity, maxDp = -Infinity;
+        for (let i = 0; i < nP - 1; i++) {
+          const a = pts[i][0], ac = pts[i][1], b = pts[i + 1][0], bc = pts[i + 1][1];
+          if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(ac) || !Number.isFinite(bc)) continue;
+          segs.push([a, ac, b, bc]);
+          if (a < minDp) minDp = a;
+          if (a > maxDp) maxDp = a;
+          if (b < minDp) minDp = b;
+          if (b > maxDp) maxDp = b;
+        }
+        const liveDp = Number.isFinite(dot.dayPct) ? dot.dayPct : null;
+        const liveCir = Number.isFinite(dot.cir) ? dot.cir : null;
+        const lastP = pts[nP - 1];
+        if (liveDp !== null && liveCir !== null && Number.isFinite(lastP[0]) && Number.isFinite(lastP[1])) {
+          segs.push([lastP[0], lastP[1], liveDp, liveCir]);
+          if (liveDp < minDp) minDp = liveDp;
+          if (liveDp > maxDp) maxDp = liveDp;
+        }
+        if (segs.length >= 2 && Number.isFinite(minDp) && Number.isFinite(maxDp)) {
+          // A. Vertical cross-section scan: xPoc (0.1% Day% steps)
+          const spanX = Math.max(0.5, maxDp - minDp);
+          const stepX = spanX > 25 ? 0.2 : 0.1;
+          const xStart = Math.ceil(minDp / stepX) * stepX;
+          const xEnd = Math.floor(maxDp / stepX) * stepX;
+          const ignoreMorningZero = maxDp > 1.0;
+          let xPoc = null, xCross = 0, bestXScore = -1;
+          if ((maxDp - minDp) >= 0.1) {
+            for (let x = xStart; x <= xEnd + 0.0001; x += stepX) {
+              const xc = Math.round(x * 10) / 10;
+              if (ignoreMorningZero && Math.abs(xc) < 0.25) continue;
+              let cross = 0, recSum = 0;
+              for (let s = 0; s < segs.length; s++) {
+                const a = segs[s][0], b = segs[s][2];
+                if ((a <= xc && b >= xc) || (b <= xc && a >= xc)) {
+                  cross++;
+                  recSum += (s + 1) / segs.length;
+                }
+              }
+              if (cross >= 2) {
+                const score = cross + (recSum / segs.length) * 0.06 + ((xc - minDp) / spanX) * 0.02;
+                if (score > bestXScore) { bestXScore = score; xCross = cross; xPoc = xc; }
+              }
+            }
           }
-        }
-        if (Number.isFinite(tailDp)) {
-          if (tailDp < minDpAll) minDpAll = tailDp;
-          if (tailDp > maxDpAll) maxDpAll = tailDp;
-        }
-        const trailDpSpan = Math.max(0.4, (Number.isFinite(maxDpAll - minDpAll) ? (maxDpAll - minDpAll) : 0.4));
-        const minLegDp = Math.max(0.20, Math.min(0.75, trailDpSpan * 0.22));
-        const maxPullbackDist = Math.max(1.5, trailDpSpan * 0.65);
-        const maxDpAfter = new Array(nP);
-        const maxCirAfter = new Array(nP);
-        maxDpAfter[nP - 1] = Math.max(Number.isFinite(pts[nP - 1][0]) ? pts[nP - 1][0] : -999, Number.isFinite(tailDp) ? tailDp : -999);
-        maxCirAfter[nP - 1] = Math.max(Number.isFinite(pts[nP - 1][1]) ? pts[nP - 1][1] : 0, Number.isFinite(tailCir) ? tailCir : 0);
-        for (let i = nP - 2; i >= 0; i--) {
-          const ndp = Number.isFinite(pts[i + 1][0]) ? pts[i + 1][0] : -999;
-          const ncir = Number.isFinite(pts[i + 1][1]) ? pts[i + 1][1] : 0;
-          maxDpAfter[i] = Math.max(ndp, maxDpAfter[i + 1]);
-          maxCirAfter[i] = Math.max(ncir, maxCirAfter[i + 1]);
-        }
-        // Prefer the LATEST intraday higher-low pullback elbow (i > 0) within realistic pullback distance; fallback to i === 0 only if none exist
-        let bestIdx = -1;
-        for (let i = nP - 2; i >= 1; i--) {
-          const dp = pts[i][0], cir = pts[i][1];
-          if (!Number.isFinite(dp) || !Number.isFinite(cir)) continue;
-          const isElbow = (dp <= pts[i - 1][0] + 0.10) || (cir <= pts[i - 1][1] - 0.01);
-          const launched = (maxDpAfter[i] - dp) >= minLegDp || ((maxCirAfter[i] - cir) >= 0.08 && maxDpAfter[i] > dp + 0.15);
-          const nearCur = !Number.isFinite(tailDp) || (tailDp - dp) <= maxPullbackDist;
-          if (isElbow && launched && nearCur && dp > -2.0 && cir >= 0.45) { bestIdx = i; break; }
-        }
-        if (bestIdx === -1) {
-          const dp0 = pts[0][0], cir0 = pts[0][1];
-          if (Number.isFinite(dp0) && Number.isFinite(cir0) && dp0 > -2.0 && cir0 >= 0.45 &&
-              ((maxDpAfter[0] - dp0) >= minLegDp || ((maxCirAfter[0] - cir0) >= 0.08 && maxDpAfter[0] > dp0 + 0.15))) {
-            bestIdx = 0;
+          // B. Horizontal cross-section scan: yPoc (1% CIR steps from 0.40..0.99)
+          let yPoc = null, yCross = 0, bestYScore = -1;
+          for (let yi = 40; yi <= 99; yi++) {
+            const yc = yi / 100;
+            let cross = 0, recSum = 0;
+            for (let s = 0; s < segs.length; s++) {
+              const ac = segs[s][1], bc = segs[s][3];
+              if ((ac <= yc && bc >= yc) || (bc <= yc && ac >= yc)) {
+                cross++;
+                recSum += (s + 1) / segs.length;
+              }
+            }
+            if (cross >= 3) {
+              const score = cross + (recSum / segs.length) * 0.06 + (yc - 0.40) * 0.02;
+              if (score > bestYScore) { bestYScore = score; yCross = cross; yPoc = yc; }
+            }
           }
-        }
-        if (bestIdx >= 0) {
-          const dp = pts[bestIdx][0], cir = pts[bestIdx][1];
-          const [gx, gy] = toTrailScreen(dp, cir);
-          zonePos = { x: gx, y: gy };
-          ctx.save();
-          // Dark halo backing so target ring pops cleanly over trail
-          ctx.beginPath();
-          ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
-          ctx.strokeStyle = '#050911';
-          ctx.lineWidth = 3.4;
-          ctx.stroke();
-          // Outer hollow cyan ring
-          ctx.beginPath();
-          ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
-          ctx.strokeStyle = '#22d3ee';
-          ctx.lineWidth = 1.8;
-          ctx.stroke();
-          // Inner emerald target bullseye
-          ctx.beginPath();
-          ctx.arc(gx, gy, 2.7, 0, Math.PI * 2);
-          ctx.fillStyle = '#050911';
-          ctx.fill();
-          ctx.strokeStyle = '#34d399';
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-          ctx.restore();
-          const dpTxt = (dp >= 0 ? '+' : '') + dp.toFixed(1) + '%';
-          drawTrailTag(`BUY ZONE ${dpTxt}`, gx, gy + 15, '#67e8f9', 'rgba(34,211,238,0.75)');
+
+          const is2d = xPoc !== null && yPoc !== null && xCross >= 4 && yCross >= 4;
+          const isHoriz = !is2d && yPoc !== null && yCross > xCross && yCross >= 3;
+          const isVert = !is2d && !isHoriz && xPoc !== null && xCross >= yCross && xCross >= 2;
+
+          const drawTargetRing = (gx, gy, label) => {
+            zonePos = { x: gx, y: gy };
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#050911';
+            ctx.lineWidth = 3.4;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(gx, gy, 2.7, 0, Math.PI * 2);
+            ctx.fillStyle = '#050911';
+            ctx.fill();
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.restore();
+            drawTrailTag(label, gx, gy + 15, '#67e8f9', 'rgba(34,211,238,0.75)');
+          };
+
+          const drawVertGuide = xc => {
+            let minCirC = Infinity, maxCirC = -Infinity, lastCirC = null;
+            for (let s = 0; s < segs.length; s++) {
+              const a = segs[s][0], ac = segs[s][1], b = segs[s][2], bc = segs[s][3];
+              if ((a <= xc && b >= xc) || (b <= xc && a >= xc)) {
+                const f = Math.abs(b - a) < 1e-6 ? 0.5 : (xc - a) / (b - a);
+                const cCross = Math.max(0, Math.min(1, ac + (bc - ac) * f));
+                if (cCross < minCirC) minCirC = cCross;
+                if (cCross > maxCirC) maxCirC = cCross;
+                lastCirC = cCross;
+              }
+            }
+            if (lastCirC !== null && Number.isFinite(minCirC) && Number.isFinite(maxCirC)) {
+              const [lx, lyTop] = toTrailScreen(xc, maxCirC);
+              const [, lyBot] = toTrailScreen(xc, minCirC);
+              ctx.save();
+              ctx.strokeStyle = 'rgba(34,211,238,0.28)';
+              ctx.lineWidth = 1;
+              ctx.setLineDash([3, 4]);
+              ctx.beginPath();
+              ctx.moveTo(lx, Math.min(lyTop, lyBot) - 10);
+              ctx.lineTo(lx, Math.max(lyTop, lyBot) + 10);
+              ctx.stroke();
+              ctx.restore();
+            }
+            return lastCirC;
+          };
+
+          const drawHorizGuide = yc => {
+            const [lxL, ly] = toTrailScreen(minDp, yc);
+            const [lxR] = toTrailScreen(maxDp, yc);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(34,211,238,0.28)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([3, 4]);
+            ctx.beginPath();
+            ctx.moveTo(Math.min(lxL, lxR) - 10, ly);
+            ctx.lineTo(Math.max(lxL, lxR) + 10, ly);
+            ctx.stroke();
+            ctx.restore();
+          };
+
+          if (is2d) {
+            drawVertGuide(xPoc);
+            drawHorizGuide(yPoc);
+            const [gx, gy] = toTrailScreen(xPoc, yPoc);
+            const dpTxt = (xPoc >= 0 ? '+' : '') + xPoc.toFixed(1) + '%';
+            drawTargetRing(gx, gy, `BUY ZONE ${dpTxt} · ${Math.round(yPoc * 100)}%`);
+          } else if (isHoriz) {
+            drawHorizGuide(yPoc);
+            const anchorDp = liveDp !== null ? liveDp : lastP[0];
+            const [gx, gy] = toTrailScreen(anchorDp, yPoc);
+            drawTargetRing(gx, gy, `BUY ZONE ${Math.round(yPoc * 100)}% CIR (${yCross}×)`);
+          } else if (isVert) {
+            const lastCirC = drawVertGuide(xPoc);
+            if (lastCirC !== null) {
+              const [gx, gy] = toTrailScreen(xPoc, lastCirC);
+              const dpTxt = (xPoc >= 0 ? '+' : '') + xPoc.toFixed(1) + '%';
+              drawTargetRing(gx, gy, `BUY ZONE ${dpTxt} (${xCross}×)`);
+            }
+          }
         }
       }
 
@@ -3825,6 +4021,52 @@
         const lbl = isSingle ? `${d.sym} ${pctStr(d.dayPct)}` : d.sym;
         ctx.fillText(lbl, d.sx, d.sy - d.sr - (isSingle ? 10 : 7));
       }
+    }
+
+    // Render Sir's Manual Stamp Pins (⊕) cleanly in exact (dp, cir) space (visible even when Stamp mode is OFF)
+    if (st.manualStamps.length) {
+      for (let i = 0; i < st.manualStamps.length; i++) {
+        const ms = st.manualStamps[i];
+        const [mx, my] = toTrailScreen(ms.dp, ms.cir);
+        if (mx < -12 || mx > w + 12 || my < -12 || my > h + 12) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mx, my, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(5,9,17,0.88)';
+        ctx.fill();
+        ctx.strokeStyle = '#c4b5fd';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(mx - 4.2, my); ctx.lineTo(mx + 4.2, my);
+        ctx.moveTo(mx, my - 4.2); ctx.lineTo(mx, my + 4.2);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+        const dpS = (ms.dp >= 0 ? '+' : '') + ms.dp.toFixed(1) + '%';
+        const mLbl = `${ms.sym ? ms.sym + ' ' : ''}${dpS} · ${Math.round(ms.cir * 100)}%`;
+        drawTrailTag(mLbl, mx, my - 14, '#f5f3ff', 'rgba(167,139,250,0.80)');
+      }
+    }
+
+    // Render Interactive Full-Canvas Crosshair + Live Axis Readouts when ⊕ Stamp mode is ON
+    if (st.crosshairMode && st.crosshairCursor) {
+      const cc = st.crosshairCursor;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(248,250,252,0.35)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cc.sx, 16); ctx.lineTo(cc.sx, h - 18);
+      ctx.moveTo(26, cc.sy); ctx.lineTo(w - 10, cc.sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      const xRead = (cc.dp >= 0 ? '+' : '') + cc.dp.toFixed(2) + '%';
+      const yRead = Math.round(cc.cir * 100) + '% CIR';
+      drawTrailTag(xRead, Math.max(36, Math.min(w - 36, cc.sx)), h - 10, '#f8fafc', 'rgba(167,139,250,0.85)');
+      drawTrailTag(yRead, 36, Math.max(18, Math.min(h - 24, cc.sy)), '#f8fafc', 'rgba(167,139,250,0.85)');
     }
 
     drawRubberBand(ctx, 'swarm');
@@ -4096,6 +4338,7 @@
     clearHoverSpotlight,
     clearSwarmSpotlight,
     toggleChime,
+    toggleCrosshair,
     toggleExpand,
     toggleFullscreen,
     resetZoom,
