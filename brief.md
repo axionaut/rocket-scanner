@@ -1,10 +1,11 @@
-# Active Task: Deployed v2203 / Operational
+# Active Task: Deployed v2204 / Operational
 
-Rocket Scanner v2203 deployed at 2026-12-31 15:34 IST. System operational and in sync with origin/master.
+Rocket Scanner v2204 deployed at 2026-12-31 16:12 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2204:** Kill legacy Buy-plan ntfy spam + unified Live Rockets ribbon + decoupled search + server-synced Watchlist meta/stamps + real liveRv + tick-safe GTT + 7/7 fail-closed QA gate
 - **v2203:** Fix Hot Flow filter on frozen close snapshots (P85 close-flow fallback when rv flat)
 - **v2202:** Fail-closed post-sell GTT guard + 0ms sell halt + buy_zone_hits logger + <=80 auto-trails + filter-gated Buy Zone alerts
 - **v2201:** Upward-only crossing alerts on manual Stamps and Watchlist BUY ZONE

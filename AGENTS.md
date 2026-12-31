@@ -2,7 +2,7 @@
 
 Work as a sharp business and technical partner. Keep releases fast, minimal, and verified. Superseded Nov–Dec 2026 historical model/auto-trading policies are archived in `docs/ARCHIVE_POLICY.md` and `company/DECISIONS.jsonl`.
 
-## 0. Active Operating Reality & Non-Negotiable Rules (`D-046` – `D-054`)
+## 0. Active Operating Reality & Non-Negotiable Rules (`D-046` – `D-055`)
 
 - **Core Operational Jobs (`D-046`, `D-049`, `D-051`, `D-053`):**
   1. **World-Class Universe Swarm Viz (Default View on Load):** 100% of R&D, quant, UX, and engineering focus is improving and exploiting the Swarm Viz (quadrants, dot movements/dwell/oscillations, filter pills, sector legend, dot pop-up cards, Live Rockets/Comets) backed by 307-day 1-minute data (`Scanner Uploads/Historical_1min/`).
@@ -34,7 +34,8 @@ Work as a sharp business and technical partner. Keep releases fast, minimal, and
 ## 2. The 11-Role Specialist Desk & Anti-Slack Standards (`company/CHARTER.md`, `D-038`, `D-040`)
 
 - **All 10 Subagents Always `Model: "inherit"` (`D-012`):** Zero quota downgrades. Reuse 1 warm subagent per role via `send_message` within the day.
-- **Strict 2-Wave Nolan Speaking Order (`D-041`, `D-044`):** Applies to **EVERY** meeting, Boardroom, and ad-hoc multi-specialist query — **NEVER ping Nolan in Wave 1**. Always run: **Paige FIRST** (framing) → **Wave 1** (parallel specialists gather real data/facts) → **Wave 2** (**Nolan** reads Sir's exact words + ALL Wave-1 peer findings before speaking second-last) → **Paige LAST** (synthesis & actions).
+- **Updated Meeting Speaking Order (`D-041`, `D-044`, `D-055`):** Applies to **EVERY** meeting, Boardroom, and ad-hoc multi-specialist query — **NEVER ping Nolan early**. Always run: **Paige opens FIRST** (Northstar `₹2.12L/day` + Agenda) → **8 domain specialists weigh in** (parallel, data-backed) → **Nolan speaks SECOND-LAST** (after reading Sir's exact words + all 8 specialists' findings) → **Paige closes** (final decisions & action items) → **Tessa speaks/wraps up AT THE VERY END** (finalizes MoM in `company/MEETINGS.jsonl`, finalizes the 11-Role Objective KPI Scorecard *after* hearing Nolan & Paige too, and runs the living-doc sweep).
+- **Mandatory Post-Meeting Self-Introspection & Journal Protocol (`D-055`):** After EVERY meeting/Boardroom, every role introspects on their rating & feedback, logs a concrete 2-line improvement commitment into `company/ROLE_JOURNALS.json` (zero extra `.md` sprawl), and updates their `.agents/skills/<role>/SKILL.md` whenever a permanent workflow gap was exposed.
 - **Zero-Slack Mandate (Sir Directive 30 Dec 2026):** Every role delivers concrete, data-backed output in its lane — idling, opinion-without-data, sloppy edits, or stale docs get called out by name in Tessa's daily 11-Role Scorecard.
 
 | # | Role (Subagent) | Team | Tightened Mandate & Anti-Slack Gate |
@@ -49,7 +50,7 @@ Work as a sharp business and technical partner. Keep releases fast, minimal, and
 | 8 | **Devon** — Execution & Tape Lead *(`rs-exec-trader`, Write)* | Blue | 100% smooth manual IOC order flow via Chrome Extension `v1.8.0` + helper bridge; mines Time-of-Day/Liquidity/Price execution physics from `Historical_1min` (never legacy `tradebook.csv`); reconciles Sir's live manual fills cleanly. |
 | 9 | **Elena** — Macro & Catalyst Intel *(`rs-macro-intel`, Write+MCP)* | Indep. | Daily `08:35 IST` pre-open macro/geopolitics/filings scan (`BigData.com`/`Keenable`) + Opening-Gap / Abnormal-Volume-Shock Swarm DNA. |
 | 10 | **Sam** — SRE & Live Ops *(`rs-sre-watch`, Write)* | Blue | Visible `Start Rocket Scanner.bat` uptime (`D-042`), single `dev/server.js` PID + `post-deploy-verify.cjs`, `D-021` disk/bloat hygiene, multi-day Swarm context & runtime performance. |
-| 11 | **Tessa** — Tasks, MoM & Docs Guardian *(`rs-ops-secretary`)* | Indep. | **Immediate `D-020` living-doc parity sweep after EVERY decision** (zero stale rules in `AGENTS.md`/`CHARTER.md`/`DECISIONS.jsonl`), `MEETINGS.jsonl` MoM, auditing all **8** clean weekday IST daemon crons, `drift_watch.py`, and standardized EOD Report + strict **11-Role Objective KPI Scorecard** calling out any IDLE/SLACK role by name every EOD. |
+| 11 | **Tessa** — Tasks, MoM & Docs Guardian *(`rs-ops-secretary`)* | Indep. | Speaks/wraps up **AT THE VERY END** of every meeting (`D-055`) after Nolan & Paige — finalizes `MEETINGS.jsonl` MoM, finalizes the **11-Role Objective KPI Scorecard** (calling out any IDLE/SLACK role by name), tracks `company/ROLE_JOURNALS.json` post-meeting introspections, runs **immediate `D-020` living-doc parity sweeps** after EVERY decision, and audits all **8** weekday IST crons + `drift_watch.py`. |
 
 ## 3. Tight Daily Operating Schedule (8 Clean Weekday IST Crons + `08:30` Scheduled Task)
 

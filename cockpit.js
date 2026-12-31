@@ -1354,8 +1354,8 @@
     const lp = $('perfLegacyHost'), pc = $('perfContent'); if (lp && pc) lp.appendChild(pc);
   }
 
-  // search box: Founder grid + the engine's search (drives Open Positions / Latest Session filtering)
-  let searchTimer = null, srvSearchTimer = null;
+  // search box: Founder grid + Universe Swarm ONLY (decoupled from #fSearch so Positions & Today's Trades rows are never hidden)
+  let srvSearchTimer = null;
   function search(immediate) {
     state.page.offset = 0;
     const clr = $('searchClear'), si = $('searchInput');
@@ -1365,12 +1365,6 @@
     clearTimeout(srvSearchTimer);
     if (immediate) fetchCockpit();
     else srvSearchTimer = setTimeout(fetchCockpit, 150); // server-side search across the full universe
-    const s = $('searchInput'), f = $('fSearch');
-    if (s && f) {
-      f.value = s.value;
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => { try { window.scheduleApplyFilters(); } catch (_) { /* ignore */ } }, 120);
-    }
   }
   function clearSearch() {
     const s = $('searchInput');

@@ -405,12 +405,47 @@
     } catch (_) {}
   }
 
-  function saveManualStampsLocal() {
+  function saveManualStampsLocal(skipPush) {
+    const clean = st.manualStamps.map(s => ({ id: s.id, dp: s.dp, cir: s.cir, sym: s.sym || null, ts: s.ts || Date.now() }));
     try {
       localStorage.setItem(STAMPS_KEY, JSON.stringify({
         date: istDateStr(),
-        stamps: st.manualStamps.map(s => ({ id: s.id, dp: s.dp, cir: s.cir, sym: s.sym || null, ts: s.ts || Date.now() })),
+        stamps: clean,
       }));
+    } catch (_) {}
+    if (!skipPush) pushManualStampsToServer(clean);
+  }
+
+  function pushManualStampsToServer(clean) {
+    try {
+      const payload = Array.isArray(clean) ? clean : st.manualStamps.map(s => ({ id: s.id, dp: s.dp, cir: s.cir, sym: s.sym || null, ts: s.ts || Date.now() }));
+      fetch(HELPER + '/api/swarm-stamps', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: istDateStr(), stamps: payload }),
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  async function syncManualStampsFromServer() {
+    if (st._stampsSynced) return;
+    st._stampsSynced = true;
+    try {
+      const r = await fetch(HELPER + '/api/swarm-stamps', { cache: 'no-store' });
+      if (!r.ok) return;
+      const j = await r.json();
+      const today = istDateStr();
+      const srvArr = Array.isArray(j)
+        ? j
+        : (j && (!j.date || j.date === today) && Array.isArray(j.stamps) ? j.stamps : null);
+      if (!Array.isArray(srvArr)) return;
+      const valid = srvArr.filter(s => s && Number.isFinite(s.dp) && Number.isFinite(s.cir));
+      if (valid.length > 0) {
+        st.manualStamps = valid;
+        saveManualStampsLocal(true);
+      } else if (st.manualStamps.length > 0) {
+        pushManualStampsToServer();
+      }
     } catch (_) {}
   }
 
@@ -666,7 +701,7 @@
       fetch(HELPER + '/api/watchlist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbols: [...st.watchlist] }),
+        body: JSON.stringify({ symbols: [...st.watchlist], meta: st.watchMeta }),
       }).catch(() => {});
     } catch (_) {}
   }
@@ -681,10 +716,25 @@
       const arr = Array.isArray(j) ? j : (Array.isArray(j && j.symbols) ? j.symbols : (Array.isArray(j && j.watchlist) ? j.watchlist : null));
       if (!Array.isArray(arr)) return;
       const cleaned = arr.map(normSym).filter(Boolean);
+      const today = istDateStr();
+      let metaChanged = false;
+      if (j && j.meta && typeof j.meta === 'object' && !Array.isArray(j.meta)) {
+        for (const [k, v] of Object.entries(j.meta)) {
+          const s = normSym(k);
+          if (s && v && v.date === today && !st.watchMeta[s]) {
+            st.watchMeta[s] = v;
+            metaChanged = true;
+          }
+        }
+        if (metaChanged) saveWatchMetaLocal();
+      }
       if (cleaned.length > 0) {
         st.watchlist = new Set(cleaned);
         saveWatchlistLocal();
         updateWatchlistUi();
+        if (Object.keys(st.watchMeta).length > 0 && (!j || !j.meta || Object.keys(j.meta).length < Object.keys(st.watchMeta).length)) {
+          pushWatchlistToServer();
+        }
       } else if (st.watchlist.size > 0) {
         pushWatchlistToServer();
       }
@@ -764,7 +814,15 @@
         if (inp.value && inp.value.trim()) renderSearchDropdown(inp.value.trim().toLowerCase());
       });
       inp.addEventListener('keydown', e => {
-        if (e.key === 'Escape') hideSearchDropdown();
+        if (e.key === 'Escape') {
+          hideSearchDropdown();
+        } else if (e.key === 'Enter') {
+          const topSym = st._lastSearchTopSym;
+          if (topSym) {
+            e.preventDefault();
+            selectSearchStock(topSym);
+          }
+        }
       });
       document.addEventListener('mousedown', e => {
         const d = $('swarmSearchDrop');
@@ -786,6 +844,7 @@
     const drop = ensureSearchDropdown();
     if (!drop) return;
     if (!q || !st.swarmDots.length) {
+      st._lastSearchTopSym = null;
       drop.classList.add('hidden');
       drop.innerHTML = '';
       return;
@@ -802,6 +861,7 @@
     const cmp = (a, b) => ((b.flow5mCr || 0) - (a.flow5mCr || 0)) || ((b.turnCr || 0) - (a.turnCr || 0));
     prefix.sort(cmp); contains.sort(cmp); secMatch.sort(cmp);
     const hits = prefix.concat(contains, secMatch).slice(0, 8);
+    st._lastSearchTopSym = hits.length ? hits[0].sym : null;
     if (!hits.length) {
       drop.classList.add('hidden');
       drop.innerHTML = '';
@@ -2230,17 +2290,37 @@
   const COMET_LIVE_TTL_MS = 30000; // 30s strict freshness; ZERO sticky latch for already-fired comets
   const COMET_FIRING_VEL_PCT = 0.25; // Must be actively accelerating right now
 
-  // Classify Live Rocket 1:1 with active Swarm filter pills + Scope (ZERO separate hardcoded flow gate fighting pills!)
+  function isActiveBuyZoneHit(d, nowMs) {
+    if (!d || !passesSwarmFilters(d)) return false;
+    const now = nowMs || Date.now();
+    for (let i = 0; i < st.manualStamps.length; i++) {
+      const ms = st.manualStamps[i];
+      if (!ms || ms.sym !== d.sym) continue;
+      if ((ms._hitXAt && (now - ms._hitXAt) < 15000) || (ms._hitYAt && (now - ms._hitYAt) < 15000)) return true;
+    }
+    if (st.watchlist.has(d.sym)) {
+      const tr = st.trailCache.get(d.sym);
+      const bz = tr ? getCachedTrailBuyZone(d, tr, now) : null;
+      if (bz) {
+        const velW = Number.isFinite(d.velPct) ? d.velPct : 0;
+        const risingX = Number.isFinite(d.prevDayPct) ? (d.dayPct >= d.prevDayPct && (d.dayPct > d.prevDayPct || velW > 0)) : (velW > 0);
+        const risingY = Number.isFinite(d.prevCir) ? (d.cir >= d.prevCir && (d.cir > d.prevCir || velW > 0)) : (velW > 0);
+        const hitX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc) && Number.isFinite(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.12 && risingX;
+        const hitY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc) && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.012 && risingY;
+        if (hitX || hitY) return true;
+      }
+    }
+    return false;
+  }
+
+  // Unified Live Rocket classifier: 1:1 with `🚀 Rockets` filter pill (`isRocketOrComet`) ∩ `matchesSwarmVisible(d)`, floating active upward `⚡ BUY ZONE` hits to the front!
   function classifyLiveComet(d) {
     if (!d || !matchesSwarmVisible(d)) return null;
-    const dp = Number.isFinite(d.dayPct) ? d.dayPct : 0;
-    const vel = Number.isFinite(d.velPct) ? d.velPct : 0;
-    if (dp <= 0.5 || vel < COMET_FIRING_VEL_PCT) return null;
+    if (isActiveBuyZoneHit(d, Date.now())) return 'bz';
+    if (!isRocketOrComet(d)) return null;
     const vp = Number.isFinite(d.vwapPct) ? d.vwapPct : 0;
     const cir = Number.isFinite(d.cir) ? d.cir : 0;
-    if (vp >= 0 && cir >= 0.70) return 'hod';
-    if (vp < 0 && vel >= 0.35) return 'dip';
-    return null;
+    return (vp >= 0 && cir >= 0.70) ? 'hod' : 'rocket';
   }
 
   function liveCometScore(d) {
@@ -2249,8 +2329,9 @@
     const f5 = Math.max(0, Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0);
     const vel = Math.max(0, Number.isFinite(d.velPct) ? d.velPct : 0);
     const cir = Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
-    // Prioritize ▲ HOD breakouts first, then ↺ DIP institutional rebounds, ranked by live 5m ₹Flow + velocity
-    return (kind === 'hod' ? 100 : 0) + Math.log1p(f5 * 10) * 6.0 + Math.min(2.5, vel) * 3.0 + cir * 1.5;
+    // Float active upward ⚡ BUY ZONE hits first (+500), then ▲ HOD rockets (+100), then ↗ Rockets (+50), ranked by live 5m ₹Flow + velocity
+    const tier = kind === 'bz' ? 500 : (kind === 'hod' ? 100 : 50);
+    return tier + Math.log1p(f5 * 10) * 6.0 + Math.min(2.5, vel) * 3.0 + cir * 1.5;
   }
 
   function isActivelyFiringComet(d) {
@@ -2322,63 +2403,53 @@
       return `<button type="button" onclick="window.RSPond.spotlightSector('${jsAttr(w.sector)}')" onmouseenter="window.RSPond.hoverSpotlight('sector','${jsAttr(w.sector)}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(w.sector)} without zooming (${w.cnt} surging stocks, avg ${pctStr(w.avgDay)}) · Click again or Esc to clear">🌊 ${esc(w.sector.slice(0, 14))} (${w.cnt})</button>`;
     }).join('');
 
-    // STRICTLY INSTITUTIONAL COMETS ONLY: ▲ HOD Breakouts first, then ↺ Heavy-Flow Dip Rebounds (ZERO <₹50L/5m noise!)
+    // Unified Live Rockets + Active Upward ⚡ BUY ZONE hits (1:1 with 🚀 Rockets pill & active filters)
     const picked = [];
     const seen = new Set();
-    const firingBreakaways = [];
-    for (const c of (st.comets || [])) {
-      if (!c || !c.sym || seen.has(c.sym)) continue;
-      const d = st.swarmBySym.get(c.sym);
+    const candidates = [];
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const d = st.swarmDots[i];
+      if (!d || seen.has(d.sym)) continue;
       const kind = classifyLiveComet(d);
-      if (!d || !kind) continue;
-      seen.add(c.sym);
-      firingBreakaways.push({
+      if (!kind) continue;
+      seen.add(d.sym);
+      candidates.push({
         sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir,
         vwapPct: d.vwapPct, relDayPct: d.relDayPct, flow5mCr: d.flow5mCr || 0,
-        kind, score: liveCometScore(d), isBreakaway: true,
+        kind, score: liveCometScore(d), isBreakaway: Boolean(d.cometHot === 1 || st.cometAtBySym.has(d.sym)),
       });
     }
-    firingBreakaways.sort((a, b) => b.score - a.score);
-    for (const c of firingBreakaways) {
-      picked.push(c);
-      if (picked.length >= 5) break;
-    }
-
-    if (picked.length < 5 && st.swarmDots.length) {
-      const firingNow = st.swarmDots
-        .filter(d => d && !seen.has(d.sym) && isActivelyFiringComet(d))
-        .sort((a, b) => liveCometScore(b) - liveCometScore(a));
-      for (const d of firingNow) {
-        seen.add(d.sym);
-        picked.push({
-          sym: d.sym, dayPct: d.dayPct, vel: d.velPct, cir: d.cir,
-          vwapPct: d.vwapPct, relDayPct: d.relDayPct, flow5mCr: d.flow5mCr || 0,
-          kind: classifyLiveComet(d), isBreakaway: Boolean(d.cometHot === 1),
-        });
-        if (picked.length >= 5) break;
-      }
+    candidates.sort((a, b) => b.score - a.score);
+    for (let i = 0; i < candidates.length && picked.length < 5; i++) {
+      picked.push(candidates[i]);
     }
 
     const isRel = st.swarmScaleMode === 'rel';
     const cHtml = picked.map(c => {
       const symSafe = String(c.sym || '').replace(/[^A-Z0-9._&-]/gi, '');
       const isSpot = spot && spot.type === 'sym' && spot.value === c.sym;
+      const isBz = c.kind === 'bz';
       const isHod = c.kind === 'hod';
       const cls = isSpot
         ? 'px-2 py-0.5 rounded bg-cyan-500/40 border border-cyan-200 ring-1 ring-cyan-200/90 text-white font-bold shadow-sm shadow-cyan-400/50 cursor-pointer transition-all'
-        : isHod
-          ? 'px-2 py-0.5 rounded bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300 text-cyan-100 font-bold shadow-sm shadow-cyan-500/30 cursor-pointer transition-all'
-          : 'px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 cursor-pointer transition-all';
+        : isBz
+          ? 'px-2 py-0.5 rounded bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/80 text-emerald-100 font-bold shadow-sm shadow-emerald-500/30 cursor-pointer transition-all'
+          : isHod
+            ? 'px-2 py-0.5 rounded bg-cyan-500/25 hover:bg-cyan-500/40 border border-cyan-300 text-cyan-100 font-bold shadow-sm shadow-cyan-500/30 cursor-pointer transition-all'
+            : 'px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 cursor-pointer transition-all';
       const flowTier = c.flow5mCr >= 5.0 ? '₹5Cr+' : c.flow5mCr >= 2.0 ? '₹2Cr+' : c.flow5mCr >= 0.50 ? '₹50L+' : (c.flow5mCr > 0 ? `₹${Math.round(c.flow5mCr * 100)}L` : '');
-      const tagHtml = isHod
-        ? '<span class="text-[9px] text-emerald-300 font-bold">▲HOD</span>'
-        : '<span class="text-[9px] text-amber-300 font-bold">↺DIP</span>';
+      const tagHtml = isBz
+        ? '<span class="text-[9px] text-emerald-200 font-bold">⚡BZ</span>'
+        : isHod
+          ? '<span class="text-[9px] text-emerald-300 font-bold">▲HOD</span>'
+          : '<span class="text-[9px] text-amber-300 font-bold">↗RKT</span>';
       const metricHtml = isRel
         ? `<span class="text-sky-300">${pctStr(c.relDayPct)}</span> <span class="text-[9px] text-obs-t3">vs tape</span>`
         : `<span class="text-emerald-300">${pctStr(c.dayPct)}</span>`;
       const tipFlow = c.flow5mCr > 0 ? `₹${c.flow5mCr.toFixed(2)}Cr/5m` : '—';
       const flowHtml = flowTier ? ` <span class="text-[9px] text-cyan-300/90">${flowTier}</span>` : '';
-      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · ${isHod ? 'HOD Breakout (>VWAP)' : 'Dip Rebound (<VWAP)'} · 5m Flow ${tipFlow} · VWAP ${pctStr(c.vwapPct)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${isHod ? '🚀' : '⚡'} ${esc(c.sym)} ${metricHtml} ${tagHtml}${flowHtml}</button>`;
+      const modeLbl = isBz ? 'Active Upward Buy Zone Hit' : (isHod ? 'HOD Rocket (>VWAP)' : 'Rocket / Breakaway Comet');
+      return `<button type="button" onclick="window.RSPond.focusComet('${symSafe}')" onmouseenter="window.RSPond.hoverSpotlight('sym','${symSafe}')" onmouseleave="window.RSPond.clearHoverSpotlight()" class="${cls}" title="Hover to spotlight · Click to lock ${esc(c.sym)} (zero zoom) · ${modeLbl} · 5m Flow ${tipFlow} · VWAP ${pctStr(c.vwapPct)} · CIR ${Math.round((c.cir || 0) * 100)}% · Vel ${pctStr(c.vel)} · Click again or Esc to clear">${isBz ? '⚡' : '🚀'} ${esc(c.sym)} ${metricHtml} ${tagHtml}${flowHtml}</button>`;
     }).join('');
     const clearSpotHtml = spot
       ? `<button type="button" onclick="window.RSPond.clearSwarmSpotlight()" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 text-[10px] cursor-pointer transition-all" title="Clear spotlight (Esc)">✕ Clear</button>`
@@ -4495,6 +4566,14 @@
   function setSwarmScope(scp) {
     if (!['all', 'tradeable', 'watch'].includes(scp)) return;
     st.swarmScope = scp;
+    if (scp === 'watch' && st.search) {
+      st.search = '';
+      st._lastSearchTopSym = null;
+      const si = $('searchInput'), clr = $('searchClear');
+      if (si && si.value) si.value = '';
+      if (clr) { clr.classList.add('hidden'); clr.classList.remove('inline-flex'); }
+      hideSearchDropdown();
+    }
     saveSwarmPrefsLocal();
     recomputeSwarmTargets();
     updateSwarmColorButtons();
@@ -4669,6 +4748,7 @@
   // Auto-open Universe Swarm as the DEFAULT view on page load (Tradeable + Hide UC ON, zero extra click!)
   const bootDefaultSwarm = () => {
     syncWatchlistFromServer();
+    syncManualStampsFromServer();
     if ($('pondVizHost') && st.mode === 'pond') setMode('pond');
   };
   if (document.readyState === 'loading') {
