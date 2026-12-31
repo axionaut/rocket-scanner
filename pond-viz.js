@@ -310,6 +310,19 @@
     if (inTR && !d._trFirstMs) d._trFirstMs = t;
     d._trWasInTR = inTR;
     d._trLastTickMs = t;
+    if (Number.isFinite(d.cir)) {
+      if (Number.isFinite(d.prevCir)) {
+        const rawDelta = d.cir - d.prevCir;
+        d._cirDelta = Number.isFinite(d._cirDelta) ? (d._cirDelta * 0.65 + rawDelta * 0.35) : rawDelta;
+      }
+      if (!Number.isFinite(d._recentPeakCir) || d.cir >= d._recentPeakCir) {
+        d._recentPeakCir = d.cir;
+        d._recentPeakCirMs = t;
+      } else if (d._recentPeakCirMs && (t - d._recentPeakCirMs) > 600000) {
+        d._recentPeakCir = Math.max(d.cir, d._recentPeakCir - 0.005);
+      }
+      d._peakCir = d._recentPeakCir;
+    }
   }
 
   function passesSwarmFilters(d) {
@@ -2793,11 +2806,15 @@
       : `<span class="text-obs-t3">${peersCnt === 1 ? '1 Solo' : '0 Solo'}</span>`;
     const hasRet5d = Number.isFinite(d.ret5d) && d.ret5d > -900;
     const hasPrevCir = Number.isFinite(d.prevCIR) && d.prevCIR >= 0;
+    const is5dScar = hasRet5d && hasPrevCir && d.ret5d <= -10 && d.prevCIR <= 20;
     const ctxParts = [];
-    if (hasRet5d) ctxParts.push(`<span class="${d.ret5d >= 0 ? 'text-emerald-300' : 'text-red-300'}">${pctStr(d.ret5d)}</span>`);
-    if (hasPrevCir) ctxParts.push(`<span class="text-obs-t1">${Math.round(d.prevCIR)}%</span>`);
+    if (hasRet5d) ctxParts.push(`<span class="${is5dScar ? 'text-rose-400 font-bold' : (d.ret5d >= 0 ? 'text-emerald-300' : 'text-red-300')}">${pctStr(d.ret5d)}</span>`);
+    if (hasPrevCir) ctxParts.push(`<span class="${is5dScar ? 'text-rose-300 font-bold' : 'text-obs-t1'}">${Math.round(d.prevCIR)}%</span>`);
+    const scarBadge = is5dScar
+      ? ' <span class="inline-block whitespace-nowrap px-1 py-0.5 rounded text-[9px] font-bold bg-rose-500/25 text-rose-300 border border-rose-400/60">⚠ 5D SCAR</span>'
+      : '';
     const ctx5dRowHtml = ctxParts.length
-      ? `<div class="text-obs-t3">5D / PrevCIR</div><div class="text-right font-semibold">${ctxParts.join(' <span class="text-obs-t3">·</span> ')}</div>`
+      ? `<div class="${is5dScar ? 'text-rose-300 font-semibold' : 'text-obs-t3'}">5D / PrevCIR</div><div class="text-right font-semibold">${ctxParts.join(' <span class="text-obs-t3">·</span> ')}${scarBadge}</div>`
       : '';
     tip.innerHTML = `
       <div class="flex items-start justify-between gap-2 mb-1">
@@ -3142,6 +3159,38 @@
 
       // Outer Gold Ring = Held Positions (+ Pulsing Peak), Cyan/Sky Halo Ring = Watchlisted
       const isWatched = st.watchlist.has(d.sym);
+      // Subtle Live Direction Cue (↗ Climbing emerald vs ↙ Rolling-Off coral) on active dots (base r >= 4.5, Held, Watched, or Top-Right)
+      if (d.r >= 4.5 || d.held || isWatched || isInTopRight(d)) {
+        const vel = Number.isFinite(d.velPct) ? d.velPct : 0;
+        const peakDrop = (Number.isFinite(d._recentPeakCir) && Number.isFinite(d.cir)) ? (d._recentPeakCir - d.cir) : 0;
+        const cirRollingOff = (peakDrop >= 0.06 && Number.isFinite(d.cir) && d.cir >= 0.60) || Boolean((d.peakFlags || 0) & 8);
+        const isRollingOff = vel <= -0.15 || cirRollingOff;
+        const isClimbing = !isRollingOff && vel >= 0.15;
+        if (isClimbing || isRollingOff) {
+          const ang = isClimbing ? (-Math.PI / 4) : (3 * Math.PI / 4);
+          const mag = isClimbing ? (Math.abs(vel) * 9) : Math.max(Math.abs(vel) * 9, peakDrop * 40);
+          const len = Math.min(13, 6 + Math.min(7, mag));
+          const r0 = drawR + (d.held || isWatched ? 3.5 : 1.5);
+          const x0 = sx + Math.cos(ang) * r0;
+          const y0 = sy + Math.sin(ang) * r0;
+          const x1 = sx + Math.cos(ang) * (r0 + len);
+          const y1 = sy + Math.sin(ang) * (r0 + len);
+          const chev = 3.8;
+          ctx.save();
+          ctx.strokeStyle = isClimbing ? 'rgba(52,211,153,0.92)' : 'rgba(251,113,133,0.92)';
+          ctx.lineWidth = 1.6;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.moveTo(x1 + Math.cos(ang + 2.55) * chev, y1 + Math.sin(ang + 2.55) * chev);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x1 + Math.cos(ang - 2.55) * chev, y1 + Math.sin(ang - 2.55) * chev);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
       if (isSpotlit) {
         ctx.beginPath();
         ctx.arc(sx, sy, drawR + 1.8, 0, Math.PI * 2);
