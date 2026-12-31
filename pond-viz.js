@@ -301,11 +301,15 @@
 
   function updateTopRightDwell(d, nowMs) {
     if (!d) return;
-    if (isInTopRight(d)) {
-      if (!d._trEnterMs) d._trEnterMs = nowMs || Date.now();
-    } else {
-      d._trEnterMs = 0;
+    const t = nowMs || Date.now();
+    const inTR = isInTopRight(d);
+    if (d._trLastTickMs && d._trWasInTR) {
+      const dt = Math.max(0, Math.min(120000, t - d._trLastTickMs));
+      d._trCumMs = (d._trCumMs || 0) + dt;
     }
+    if (inTR && !d._trFirstMs) d._trFirstMs = t;
+    d._trWasInTR = inTR;
+    d._trLastTickMs = t;
   }
 
   function passesSwarmFilters(d) {
@@ -2062,6 +2066,7 @@
       const ret5d = Number.isFinite(row[20]) ? row[20] : -999;
       const prevCIR = Number.isFinite(row[21]) ? row[21] : -1;
       const peakFlags = Number.isFinite(row[22]) ? row[22] : 0;
+      const trDwellMin = Number.isFinite(row[23]) ? row[23] : null;
       const sym = j.syms[idx];
       if (!sym) continue;
       let d = st.swarmBySym.get(sym);
@@ -2073,7 +2078,7 @@
           idx, sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel, burstPct: 0, tradeable: !!trd,
           bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
           hDriftDayAbs, hDriftDayRel, hDrift30,
-          gapPct, sectorPeers, ret5d, prevCIR, peakFlags,
+          gapPct, sectorPeers, ret5d, prevCIR, peakFlags, trDwellMin,
           relDayPct: dayPct, relVwapPct: vwapPct,
           r: rad, held: heldSet.has(sym),
           x: w * 0.5 + Math.cos(ha) * 140,
@@ -2095,6 +2100,7 @@
         d.cometHot = cometHot; d.flow5mCr = flow5mCr; d.relVol = relVol;
         d.hDriftDayAbs = hDriftDayAbs; d.hDriftDayRel = hDriftDayRel; d.hDrift30 = hDrift30;
         d.gapPct = gapPct; d.sectorPeers = sectorPeers; d.ret5d = ret5d; d.prevCIR = prevCIR; d.peakFlags = peakFlags;
+        if (trDwellMin !== null) d.trDwellMin = trDwellMin;
       }
       updateTopRightDwell(d, Date.now());
       st.swarmByIdx[idx] = d;
@@ -2165,6 +2171,7 @@
           if (Number.isFinite(row[17])) d.ret5d = row[17];
           if (Number.isFinite(row[18])) d.prevCIR = row[18];
           if (Number.isFinite(row[19])) d.peakFlags = row[19];
+          if (row.length >= 21 && Number.isFinite(row[20])) d.trDwellMin = row[20];
         } else if (row.length >= 17) {
           if (Number.isFinite(row[15])) d.sectorPeers = row[15];
           if (Number.isFinite(row[16])) d.peakFlags = row[16];
@@ -2269,6 +2276,7 @@
         const ret5d = Number.isFinite(row[20]) ? row[20] : -999;
         const prevCIR = Number.isFinite(row[21]) ? row[21] : -1;
         const peakFlags = Number.isFinite(row[22]) ? row[22] : 0;
+        const trDwellMin = Number.isFinite(row[23]) ? row[23] : null;
         let d = st.swarmBySym.get(sym);
         const rad = flowRadiusFor(flow5mCr);
         if (!d) {
@@ -2278,7 +2286,7 @@
             sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel5, burstPct: 0, tradeable: !!trd,
             bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
             hDriftDayAbs, hDriftDayRel, hDrift30,
-            gapPct, sectorPeers, ret5d, prevCIR, peakFlags,
+            gapPct, sectorPeers, ret5d, prevCIR, peakFlags, trDwellMin,
             relDayPct: dayPct, relVwapPct: vwapPct,
             r: rad, held: heldSet.has(sym),
             x: w * 0.5 + Math.cos(ha) * 140,
@@ -2323,6 +2331,7 @@
           d.ret5d = ret5d;
           d.prevCIR = prevCIR;
           d.peakFlags = peakFlags;
+          if (trDwellMin !== null) d.trDwellMin = trDwellMin;
           d.r = rad;
           d.held = heldSet.has(sym);
         }
@@ -2728,49 +2737,47 @@
       : (hDrift <= -0.45 && h30 >= 0.35)
         ? ' <span class="px-1 py-0.5 rounded text-[9px] bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">↺ Turning</span>'
         : '');
-    // Top-Right Dwell: prefer server trDwellMin/trSince, fallback to exact Top-Right live/trail tracker
+    // Top-Right Dwell (cumulative minutes spent in Top-Right through the day): prefer server trDwellMin/trSince, fallback to cumulative trail/live tracker
     const inTR = isInTopRight(d);
     let trDwellHtml = '<span class="text-obs-t3">—</span>';
     const srvDwell = (Number.isFinite(d.trDwellMin) ? d.trDwellMin : (trailEntry && Number.isFinite(trailEntry.trDwellMin) ? trailEntry.trDwellMin : null));
     const rawSince = d.trSince || (trailEntry && trailEntry.trSince) || '';
-    const srvSince = (typeof rawSince === 'number' || /^\d{10,}$/.test(String(rawSince).trim()))
-      ? istHHMM(Number(rawSince))
+    const srvFirst = (typeof rawSince === 'number' || /^\d{10,}$/.test(String(rawSince).trim()))
+      ? (Number(rawSince) > 0 ? istHHMM(Number(rawSince)) : '')
       : String(rawSince);
+    const dwellCls = inTR ? 'text-emerald-300 font-semibold' : 'text-sky-300/80 font-semibold';
     if (srvDwell !== null) {
       if (srvDwell > 0) {
         const mTxt = Math.round(srvDwell) + 'm';
-        trDwellHtml = `<span class="text-emerald-300 font-semibold">${mTxt}${srvSince ? ` <span class="text-obs-t3 font-normal">(since ${esc(srvSince)})</span>` : ''}</span>`;
+        trDwellHtml = `<span class="${dwellCls}">${mTxt}${srvFirst ? ` <span class="text-obs-t3 font-normal">(1st ${esc(srvFirst)})</span>` : ''}</span>`;
       } else if (inTR) {
-        const sinceFb = d._trEnterMs ? istHHMM(d._trEnterMs) : istHHMM(Date.now());
-        trDwellHtml = `<span class="text-emerald-300 font-semibold">&lt;1m <span class="text-obs-t3 font-normal">(since ${sinceFb})</span></span>`;
+        const firstFb = srvFirst || (d._trFirstMs ? istHHMM(d._trFirstMs) : istHHMM(Date.now()));
+        trDwellHtml = `<span class="text-emerald-300 font-semibold">&lt;1m <span class="text-obs-t3 font-normal">(1st ${esc(firstFb)})</span></span>`;
       }
-    } else if (inTR) {
-      let sinceTxt = '';
-      let dwellMin = 0;
+    } else {
+      let firstTxt = '';
+      let barDwellMin = 0;
       const pts = trailEntry && Array.isArray(trailEntry.pts) ? trailEntry.pts : null;
       if (pts && pts.length) {
-        let startIdx = -1;
-        for (let i = pts.length - 1; i >= 0; i--) {
+        let trBars = 0;
+        for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
-          if (p && Number(p[0]) > 0 && Number(p[1]) >= 0.75) startIdx = i;
-          else break;
-        }
-        if (startIdx >= 0 && pts[startIdx][2]) {
-          sinceTxt = String(pts[startIdx][2]);
-          const mm = /^(\d{2}):(\d{2})/.exec(sinceTxt);
-          if (mm) {
-            const sMin = parseInt(mm[1], 10) * 60 + parseInt(mm[2], 10);
-            dwellMin = Math.max(1, istMins - sMin);
+          if (p && Number(p[0]) > 0 && Number(p[1]) >= 0.75) {
+            trBars++;
+            if (!firstTxt && p[2]) firstTxt = String(p[2]);
           }
         }
+        barDwellMin = trBars * 5;
       }
-      if (!sinceTxt) {
-        const enterMs = d._trEnterMs || Date.now();
-        sinceTxt = istHHMM(enterMs);
-        dwellMin = Math.floor((Date.now() - enterMs) / 60000);
+      const liveDwellMin = d._trCumMs ? Math.floor(d._trCumMs / 60000) : 0;
+      if (!firstTxt && d._trFirstMs) firstTxt = istHHMM(d._trFirstMs);
+      const cumMin = Math.max(barDwellMin, liveDwellMin);
+      if (cumMin > 0) {
+        trDwellHtml = `<span class="${dwellCls}">${cumMin}m${firstTxt ? ` <span class="text-obs-t3 font-normal">(1st ${esc(firstTxt)})</span>` : ''}</span>`;
+      } else if (inTR) {
+        const firstFb = firstTxt || istHHMM(Date.now());
+        trDwellHtml = `<span class="text-emerald-300 font-semibold">&lt;1m <span class="text-obs-t3 font-normal">(1st ${esc(firstFb)})</span></span>`;
       }
-      const mTxt = dwellMin >= 1 ? `${dwellMin}m` : '<1m';
-      trDwellHtml = `<span class="text-emerald-300 font-semibold">${mTxt} <span class="text-obs-t3 font-normal">(since ${esc(sinceTxt)})</span></span>`;
     }
     const relRowHtml = isRel
       ? `<div class="text-obs-t3">vs Tape Median</div><div class="text-right font-semibold text-sky-300">${pctStr(d.relDayPct)}</div>
