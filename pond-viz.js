@@ -336,7 +336,40 @@
   }
 
   const WATCHLIST_KEY = 'rs_swarm_watchlist_v1';
+  const FILTERS_KEY = 'rs_swarm_filters_v1';
   const normSym = s => String(s || '').trim().toUpperCase();
+
+  function loadSwarmPrefsLocal() {
+    try {
+      const raw = localStorage.getItem(FILTERS_KEY);
+      if (!raw) return;
+      const j = JSON.parse(raw);
+      if (!j || typeof j !== 'object') return;
+      if (['tradeable', 'all', 'watch'].includes(j.swarmScope)) st.swarmScope = j.swarmScope;
+      if (j.filters && typeof j.filters === 'object') {
+        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'cir80', 'topRight']) {
+          if (typeof j.filters[k] === 'boolean') st.swarmFilters[k] = j.filters[k];
+        }
+      }
+      if (typeof j.chimeOn === 'boolean') st.chimeOn = j.chimeOn;
+    } catch (_) {}
+  }
+
+  function saveSwarmPrefsLocal() {
+    try {
+      localStorage.setItem(FILTERS_KEY, JSON.stringify({
+        swarmScope: st.swarmScope,
+        filters: {
+          hideUc: !!st.swarmFilters.hideUc,
+          min2Cr: !!st.swarmFilters.min2Cr,
+          aboveVwap: !!st.swarmFilters.aboveVwap,
+          cir80: !!st.swarmFilters.cir80,
+          topRight: !!st.swarmFilters.topRight,
+        },
+        chimeOn: !!st.chimeOn,
+      }));
+    } catch (_) {}
+  }
 
   function loadWatchlistLocal() {
     try {
@@ -509,6 +542,7 @@
   }
 
   loadWatchlistLocal();
+  loadSwarmPrefsLocal();
 
   function matchesSwarmVisible(d) {
     if (!d) return false;
@@ -1527,6 +1561,7 @@
       const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.cir80 || flt.topRight || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
+    syncChimeButton();
     renderSwarmLegend();
   }
 
@@ -1724,14 +1759,18 @@
     } catch (_) {}
   }
 
+  function syncChimeButton() {
+    const b = $('btnSwarmChime');
+    if (!b) return;
+    b.textContent = st.chimeOn ? '🔔 Chime: ON' : '🔕 Chime: OFF';
+    b.className = 'px-2 py-0.5 rounded border cursor-pointer transition-all ' +
+      (st.chimeOn ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'border-obs-border bg-obs-bg text-obs-t3 hover:text-obs-t1');
+  }
+
   function toggleChime() {
     st.chimeOn = !st.chimeOn;
-    const b = $('btnSwarmChime');
-    if (b) {
-      b.textContent = st.chimeOn ? '🔔 Chime: ON' : '🔕 Chime: OFF';
-      b.className = 'px-2 py-0.5 rounded border cursor-pointer transition-all ' +
-        (st.chimeOn ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200' : 'border-obs-border bg-obs-bg text-obs-t3 hover:text-obs-t1');
-    }
+    saveSwarmPrefsLocal();
+    syncChimeButton();
     if (st.chimeOn) playCometChime();
   }
 
@@ -3441,6 +3480,7 @@
   function setSwarmScope(scp) {
     if (!['all', 'tradeable', 'watch'].includes(scp)) return;
     st.swarmScope = scp;
+    saveSwarmPrefsLocal();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
     renderCometStrip();
@@ -3464,6 +3504,7 @@
   function toggleSwarmFilter(key) {
     if (!st.swarmFilters || !(key in st.swarmFilters)) return;
     st.swarmFilters[key] = !st.swarmFilters[key];
+    saveSwarmPrefsLocal();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
     renderCometStrip();
@@ -3489,6 +3530,7 @@
     st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, cir80: false, topRight: false };
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
+    saveSwarmPrefsLocal();
     updateSectorFilterPill();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
