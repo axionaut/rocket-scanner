@@ -75,6 +75,7 @@
     swarmScope: 'tradeable', // 'tradeable' (default) | 'all' | 'watch'
     watchlist: new Set(),    // user-starred tickers (persisted in localStorage + /api/watchlist)
     watchlistSynced: false,
+    _lastWatchTrailSyncAt: 0,
     swarmFilters: {
       hideUc: true,          // default ON: excludes ucRoom > -900 && ucRoom <= 0.3 (when bandPct > 0)
       min2Cr: false,         // flow5mCr >= 2.0 (Vera +47% W/T jump)
@@ -417,7 +418,10 @@
     const s = normSym(sym);
     if (!s) return;
     if (st.watchlist.has(s)) st.watchlist.delete(s);
-    else st.watchlist.add(s);
+    else {
+      st.watchlist.add(s);
+      ensureSwarmTrail(s);
+    }
     saveWatchlistLocal();
     pushWatchlistToServer();
     updateWatchlistUi(s);
@@ -2269,6 +2273,28 @@
     finally { st.swarmFetching = false; }
   }
 
+  // Gently keep intraday breadcrumb trails hydrated for visible Watchlist ∪ Held dots (capped at 25, staggered max 4/tick, ~40s refresh)
+  function hydrateWatchTrails(nowMs) {
+    if (st.mode !== 'pond' || st.subView !== 'swarm' || st.activeTab !== 'grid' || document.hidden) return;
+    const now = nowMs || Date.now();
+    if (now - (st._lastWatchTrailSyncAt || 0) < 4000) return;
+    st._lastWatchTrailSyncAt = now;
+    if (!st.swarmDots.length) return;
+    let checked = 0, fetched = 0;
+    for (let i = 0; i < st.swarmDots.length && checked < 25; i++) {
+      const d = st.swarmDots[i];
+      if (!d || (!d.held && !st.watchlist.has(d.sym))) continue;
+      if (!matchesSwarmVisible(d)) continue;
+      checked++;
+      const cur = st.trailCache.get(d.sym);
+      if (!cur || (!cur.loading && (now - cur.ts) >= 40000)) {
+        ensureSwarmTrail(d.sym);
+        fetched++;
+        if (fetched >= 4) break;
+      }
+    }
+  }
+
   // On-demand full-day harmonic breadcrumb trail fetcher (09:20 -> now, 30s client cache, zero ambient spiderweb!)
   function ensureSwarmTrail(sym) {
     if (!sym) return null;
@@ -3139,65 +3165,88 @@
       }
     }
 
-    // Elevated institutional z-layers: ₹50L–₹2Cr -> ≥₹2Cr -> Held/Hot on very top!
+    // Elevated institutional z-layers: ₹50L–₹2Cr -> ≥₹2Cr -> Watch/Held Trails -> Held/Watch/Hot dots on very top!
+    hydrateWatchTrails(nowMs);
+    const padX = 44, padY = 38;
+    const innerW = w - padX * 2, innerH = h - padY * 2;
+    const isRelT = st.swarmScaleMode === 'rel';
+    const medDayT = isRelT ? (st.relTape.medianDayPct || 0) : 0;
+    const toTrailScreen = (dp, cir) => {
+      const xDay = Math.max(-10, Math.min(10, dp - medDayT));
+      const wx = padX + ((xDay + 10) / 20) * innerW;
+      const wy = padY + (1 - Math.max(0, Math.min(1, cir))) * innerH;
+      return [(wx - cam.ox) * cam.z, (wy - cam.oy) * cam.z];
+    };
+    const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary) => {
+      if (!dot || !Array.isArray(pts) || pts.length < 1) return;
+      const nP = pts.length;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 1; i < nP; i++) {
+        const [x0, y0] = toTrailScreen(pts[i - 1][0], pts[i - 1][1]);
+        const [x1, y1] = toTrailScreen(pts[i][0], pts[i][1]);
+        const frac = i / nP;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.strokeStyle = `rgba(${rgb},${((0.14 + 0.78 * frac) * alphaScale).toFixed(2)})`;
+        ctx.lineWidth = (isPrimary ? 1.1 : 0.9) + (isPrimary ? 1.9 : 1.4) * frac;
+        ctx.stroke();
+      }
+      // Connect final breadcrumb smoothly to live dot position
+      const [lx, ly] = toTrailScreen(pts[nP - 1][0], pts[nP - 1][1]);
+      ctx.beginPath();
+      ctx.moveTo(lx, ly);
+      ctx.lineTo(dot.sx, dot.sy);
+      ctx.strokeStyle = `rgba(${rgb},${(0.92 * alphaScale).toFixed(2)})`;
+      ctx.lineWidth = isPrimary ? 2.8 : 2.1;
+      ctx.stroke();
+      // Crisp start anchor dot + timestamp micro-label (e.g. 09:20)
+      const [sx0, sy0] = toTrailScreen(pts[0][0], pts[0][1]);
+      ctx.beginPath();
+      ctx.arc(sx0, sy0, isPrimary ? 3.0 : 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${rgb},${(0.65 * alphaScale).toFixed(2)})`;
+      ctx.fill();
+      if (isPrimary || !hotSym) {
+        ctx.font = '600 9px "DM Mono", ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(${rgb},${(0.80 * alphaScale).toFixed(2)})`;
+        ctx.fillText(pts[0][2] || '09:20', sx0, sy0 - 6);
+      }
+      ctx.restore();
+    };
+
     if (!spot) {
       for (let i = 0; i < instMidList.length; i++) drawDot(instMidList[i], false, false);
       for (let i = 0; i < instTopList.length; i++) drawDot(instTopList[i], false, false);
+      // Always-on intraday trails for visible Watchlist ∪ Held dots (gold = Held, cyan/sky = Watchlist)
+      const ambientScale = hotSym ? 0.38 : 0.82;
+      let drawnWatchTrails = 0;
+      for (let i = 0; i < heldTopList.length && drawnWatchTrails < 25; i++) {
+        const wd = heldTopList[i];
+        if (!wd || wd.sym === hotSym) continue;
+        if (!wd.held && !st.watchlist.has(wd.sym)) continue;
+        const wtr = st.trailCache.get(wd.sym);
+        if (wtr && Array.isArray(wtr.pts) && wtr.pts.length >= 1) {
+          const wRgb = wd.held ? '251,191,36' : '56,189,248';
+          drawBreadcrumbTrail(wd, wtr.pts, wRgb, ambientScale, false);
+          drawnWatchTrails++;
+        }
+      }
       for (let i = 0; i < heldTopList.length; i++) drawDot(heldTopList[i], false, false);
     }
 
-    // Zero-Spaghetti Full-Day Harmonic Breadcrumb Trail (09:20 -> now) ONLY for Hovered or Pinned dot!
+    // Active Hovered / Pinned Full-Day Harmonic Breadcrumb Trail (always pops cleanly on top!)
     if (hotSym) {
       const tr = st.trailCache.get(hotSym);
       const hotDot = st.swarmBySym.get(hotSym);
-      if (tr && Array.isArray(tr.pts) && tr.pts.length >= 2 && hotDot) {
-        const padX = 44, padY = 38;
-        const innerW = w - padX * 2, innerH = h - padY * 2;
-        const isRelT = st.swarmScaleMode === 'rel';
-        const medDayT = isRelT ? (st.relTape.medianDayPct || 0) : 0;
-        const toScreen = (dp, cir) => {
-          const xDay = Math.max(-10, Math.min(10, dp - medDayT));
-          const wx = padX + ((xDay + 10) / 20) * innerW;
-          const wy = padY + (1 - Math.max(0, Math.min(1, cir))) * innerH;
-          return [(wx - cam.ox) * cam.z, (wy - cam.oy) * cam.z];
-        };
+      if (tr && Array.isArray(tr.pts) && tr.pts.length >= 1 && hotDot) {
         const hd = activeHDrift(hotDot);
-        const rgb = hd >= 0.45 ? '52,211,153' : hd <= -0.45 ? '248,113,113' : '56,189,248';
-        const pts = tr.pts;
-        const nP = pts.length;
-        ctx.save();
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        for (let i = 1; i < nP; i++) {
-          const [x0, y0] = toScreen(pts[i - 1][0], pts[i - 1][1]);
-          const [x1, y1] = toScreen(pts[i][0], pts[i][1]);
-          const frac = i / nP;
-          ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
-          ctx.strokeStyle = `rgba(${rgb},${(0.14 + 0.78 * frac).toFixed(2)})`;
-          ctx.lineWidth = 1.1 + 1.9 * frac;
-          ctx.stroke();
-        }
-        // Connect final breadcrumb smoothly to live dot position
-        const [lx, ly] = toScreen(pts[nP - 1][0], pts[nP - 1][1]);
-        ctx.beginPath();
-        ctx.moveTo(lx, ly);
-        ctx.lineTo(hotDot.sx, hotDot.sy);
-        ctx.strokeStyle = `rgba(${rgb},0.92)`;
-        ctx.lineWidth = 2.8;
-        ctx.stroke();
-        // Crisp start anchor dot + timestamp micro-label (e.g. 09:20)
-        const [sx0, sy0] = toScreen(pts[0][0], pts[0][1]);
-        ctx.beginPath();
-        ctx.arc(sx0, sy0, 3.0, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${rgb},0.65)`;
-        ctx.fill();
-        ctx.font = '600 9px "DM Mono", ui-monospace, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = `rgba(${rgb},0.80)`;
-        ctx.fillText(pts[0][2] || '09:20', sx0, sy0 - 6);
-        ctx.restore();
+        const rgb = hotDot.held
+          ? '251,191,36'
+          : (hd >= 0.45 ? '52,211,153' : hd <= -0.45 ? '248,113,113' : '56,189,248');
+        drawBreadcrumbTrail(hotDot, tr.pts, rgb, 1.0, true);
       }
     }
 
