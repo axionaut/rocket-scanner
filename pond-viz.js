@@ -82,6 +82,7 @@
       aboveVwap: false,      // vwapPct >= 0 (#1 best pill)
       cir80: false,          // cir >= 0.80
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
+      rockets: false,        // active Breakaway Comet or Rocket Day Drift (>= 0.45)
     },
     sectorSort: 'dayPct',    // 'dayPct' (default) | 'flow5m' | 'hodCnt'
     trailCache: new Map(),   // sym -> { ts, loading, pts: [[dayPct, cir, hhmm], ...] } (30s TTL)
@@ -93,6 +94,7 @@
     swarmGrid: new Map(),   // spatial hash cellKey -> [dot, ...]
     swarmHoverSym: null,
     swarmPinSym: null,
+    swarmTipDrag: null,     // { sym, left, top } manual drag position for pinned tooltip (canvas-relative)
     swarmSpotlight: null,      // null | { type: 'sym'|'sector', value: string } (locked click spotlight, zero zoom)
     swarmHoverSpotlight: null, // null | { type: 'sym'|'sector', value: string } (instant hover spotlight on ribbon pills)
     _lastCometStripAt: 0,
@@ -325,6 +327,11 @@
     }
   }
 
+  function isRocketOrComet(d) {
+    if (!d) return false;
+    return Boolean(d.cometHot === 1 || st.cometAtBySym.has(d.sym) || activeHDrift(d) >= 0.45);
+  }
+
   function passesSwarmFilters(d) {
     if (!d) return false;
     const flt = st.swarmFilters;
@@ -334,6 +341,7 @@
     if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
     if (flt.cir80 && !(Number.isFinite(d.cir) && d.cir >= 0.80)) return false;
     if (flt.topRight && !isInTopRight(d)) return false;
+    if (flt.rockets && !isRocketOrComet(d)) return false;
     return true;
   }
 
@@ -364,7 +372,7 @@
       if (!j || typeof j !== 'object') return;
       if (['tradeable', 'all', 'watch'].includes(j.swarmScope)) st.swarmScope = j.swarmScope;
       if (j.filters && typeof j.filters === 'object') {
-        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'cir80', 'topRight']) {
+        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'cir80', 'topRight', 'rockets']) {
           if (typeof j.filters[k] === 'boolean') st.swarmFilters[k] = j.filters[k];
         }
       }
@@ -382,6 +390,7 @@
           aboveVwap: !!st.swarmFilters.aboveVwap,
           cir80: !!st.swarmFilters.cir80,
           topRight: !!st.swarmFilters.topRight,
+          rockets: !!st.swarmFilters.rockets,
         },
         chimeOn: !!st.chimeOn,
       }));
@@ -693,6 +702,7 @@
           <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
           <button type="button" data-swarm-flt="cir80" onclick="window.RSPond.toggleSwarmFilter('cir80')" title="Keep only strong Close-In-Range ≥ 80%" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">CIR ≥ 80%</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
+          <button type="button" id="btnSwarmFiltRockets" data-swarm-flt="rockets" onclick="window.RSPond.toggleSwarmFilter('rockets')" title="Isolate active Rockets & Breakaway Comets (live Comet or Rocket Day Drift)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">🚀 Rockets</button>
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
         </div>
         <div class="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
@@ -749,6 +759,46 @@
         }
       });
       sCanvas.addEventListener('click', onSwarmClick);
+    }
+    const sTip = $('swarmTooltip');
+    if (sTip) {
+      sTip.addEventListener('pointerdown', ev => {
+        if (!st.swarmPinSym) return;
+        if (ev.button !== 0) return;
+        const handle = ev.target && ev.target.closest ? ev.target.closest('#swarmTooltipDragHandle') : null;
+        if (!handle) return;
+        if (ev.target.closest('button, a, input, select')) return;
+        ev.preventDefault();
+        const canvas = $('swarmVizCanvas');
+        const canvasTop = canvas ? canvas.offsetTop : 0;
+        const cw = st.swarmCanvasW || (canvas ? canvas.clientWidth : 960) || 960;
+        const ch = st.swarmCanvasH || (canvas ? canvas.clientHeight : 580) || 580;
+        const pad = 12;
+        const tw = sTip.offsetWidth || 288;
+        const th = sTip.offsetHeight || 398;
+        const maxLeft = Math.max(pad, cw - tw - pad);
+        const maxTop = Math.max(pad, ch - th - pad);
+        const startX = ev.clientX, startY = ev.clientY;
+        const origLeft = parseFloat(sTip.style.left) || pad;
+        const origTop = (parseFloat(sTip.style.top) || (canvasTop + pad)) - canvasTop;
+        const pinSym = st.swarmPinSym;
+        const onMove = me => {
+          if (st.swarmPinSym !== pinSym) { onUp(); return; }
+          const nextLeft = Math.max(pad, Math.min(maxLeft, origLeft + (me.clientX - startX)));
+          const nextTop = Math.max(pad, Math.min(maxTop, origTop + (me.clientY - startY)));
+          sTip.style.left = Math.round(nextLeft) + 'px';
+          sTip.style.top = Math.round(canvasTop + nextTop) + 'px';
+          st.swarmTipDrag = { sym: pinSym, left: nextLeft, top: nextTop };
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
     }
     window.addEventListener('resize', () => { resizeSwarmCanvas(); });
     window.addEventListener('beforeunload', stopSwarmStream);
@@ -1576,7 +1626,7 @@
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
       const flt = st.swarmFilters;
-      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.cir80 || flt.topRight || !!st.sectorFilter || !!st.swarmLegendFilter;
+      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.cir80 || flt.topRight || flt.rockets || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
     syncChimeButton();
@@ -1699,10 +1749,31 @@
   }
 
   function getSwarmBounds() {
-    if (isTopRightZoomActive()) {
-      return { xMin: 0, xMax: 10, yMin: 0.75, yMax: 1.0, topRightZoom: true };
-    }
-    return { xMin: -10, xMax: 10, yMin: 0, yMax: 1.0, topRightZoom: false };
+    const notWatch = st.swarmScope !== 'watch';
+    const trOn = Boolean(notWatch && st.swarmFilters && st.swarmFilters.topRight);
+    const cir80On = Boolean(notWatch && st.swarmFilters && st.swarmFilters.cir80);
+    const xMin = trOn ? 0 : -10;
+    const xMax = 10;
+    const yMin = cir80On ? 0.80 : (trOn ? 0.75 : 0);
+    const yMax = 1.0;
+    return { xMin, xMax, yMin, yMax, topRightZoom: trOn, cirZoom: cir80On || trOn, cir80Zoom: cir80On };
+  }
+
+  function toSwarmTrailScreen(dp, cir) {
+    const w = st.swarmCanvasW || 960;
+    const h = st.swarmCanvasH || 580;
+    const padX = 44, padY = 38;
+    const innerW = w - padX * 2, innerH = h - padY * 2;
+    const bT = getSwarmBounds();
+    const xSpanT = Math.max(0.01, bT.xMax - bT.xMin);
+    const ySpanT = Math.max(0.01, bT.yMax - bT.yMin);
+    const medDayT = st.swarmScaleMode === 'rel' ? (st.relTape.medianDayPct || 0) : 0;
+    const cam = st.swarmCam;
+    const xDay = Math.max(bT.xMin, Math.min(bT.xMax, dp - medDayT));
+    const yCir = Math.max(bT.yMin, Math.min(bT.yMax, Number.isFinite(cir) ? cir : 0.5));
+    const wx = padX + ((xDay - bT.xMin) / xSpanT) * innerW;
+    const wy = padY + (1 - ((yCir - bT.yMin) / ySpanT)) * innerH;
+    return [(wx - cam.ox) * cam.z, (wy - cam.oy) * cam.z];
   }
 
   function computeSwarmDotTarget(d, padX, padY, innerW, innerH) {
@@ -2468,7 +2539,9 @@
         st.swarmSpotlight = null;
         renderCometStrip();
       }
-      st.swarmPinSym = (st.swarmPinSym === hit) ? null : hit;
+      const nextPin = (st.swarmPinSym === hit) ? null : hit;
+      if (st.swarmTipDrag && st.swarmTipDrag.sym !== nextPin) st.swarmTipDrag = null;
+      st.swarmPinSym = nextPin;
       st.swarmHoverSym = hit;
       if (st.swarmPinSym) renderSwarmTooltip(st.swarmPinSym);
       else hideSwarmTooltip();
@@ -2478,6 +2551,7 @@
       } else {
         st.swarmPinSym = null;
         st.swarmHoverSym = null;
+        st.swarmTipDrag = null;
         hideSwarmTooltip();
       }
     }
@@ -2485,6 +2559,7 @@
 
   function hideSwarmTooltip() {
     if (st.miniChartTimer) { clearTimeout(st.miniChartTimer); st.miniChartTimer = null; }
+    if (!st.swarmPinSym) st.swarmTipDrag = null;
     const tip = $('swarmTooltip');
     if (tip) tip.classList.add('hidden');
   }
@@ -2817,7 +2892,7 @@
       ? `<div class="${is5dScar ? 'text-rose-300 font-semibold' : 'text-obs-t3'}">5D / PrevCIR</div><div class="text-right font-semibold">${ctxParts.join(' <span class="text-obs-t3">·</span> ')}${scarBadge}</div>`
       : '';
     tip.innerHTML = `
-      <div class="flex items-start justify-between gap-2 mb-1">
+      <div id="swarmTooltipDragHandle" class="flex items-start justify-between gap-2 mb-1 ${isPinned ? 'cursor-move select-none' : ''}"${isPinned ? ' title="Drag to move card"' : ''}>
         <div>
           <div class="flex items-center gap-1.5 flex-wrap">
             <span class="text-sm font-bold text-obs-t1">${esc(d.sym)}</span>
@@ -2854,17 +2929,83 @@
       ${renderIocBlock(d.sym, d.held, isPinned)}
     `;
     tip.classList.remove('hidden');
-    const pad = 12, tw = 288, th = isPinned ? 398 : 302;
+    positionSwarmTooltip(d, isPinned);
+  }
+
+  function positionSwarmTooltip(d, isPinned) {
+    const tip = $('swarmTooltip');
+    if (!tip || !d) return;
+    const canvas = $('swarmVizCanvas');
+    const canvasTop = canvas ? canvas.offsetTop : 0;
+    const cw = st.swarmCanvasW || (canvas ? canvas.clientWidth : 960) || 960;
+    const ch = st.swarmCanvasH || (canvas ? canvas.clientHeight : 580) || 580;
+    const pad = 12;
+    const tw = tip.offsetWidth || 288;
+    const th = tip.offsetHeight || (isPinned ? 398 : 302);
+    const maxLeft = Math.max(pad, cw - tw - pad);
+    const maxTop = Math.max(pad, ch - th - pad);
+    const clampX = v => Math.max(pad, Math.min(maxLeft, v));
+    const clampY = v => Math.max(pad, Math.min(maxTop, v));
+
+    if (isPinned && st.swarmTipDrag && st.swarmTipDrag.sym === d.sym) {
+      const dl = clampX(st.swarmTipDrag.left);
+      const dt = clampY(st.swarmTipDrag.top);
+      tip.style.left = Math.round(dl) + 'px';
+      tip.style.top = Math.round(canvasTop + dt) + 'px';
+      return;
+    }
+
     const sx = fin(d.sx) ? d.sx : d.x;
     const sy = fin(d.sy) ? d.sy : d.y;
     const sr = fin(d.sr) ? d.sr : d.r;
-    let left = sx + sr + 14, top = sy - 32;
-    if (left + tw > st.swarmCanvasW - pad) left = sx - sr - tw - 14;
-    if (left < pad) left = pad;
-    if (top + th > st.swarmCanvasH - pad) top = st.swarmCanvasH - th - pad;
-    if (top < pad) top = pad;
-    tip.style.left = Math.round(left) + 'px';
-    tip.style.top = Math.round(top) + 'px';
+
+    // Collect rendered trail points + segment midpoints in canvas screen-space so card avoids covering trails
+    const trailPts = [];
+    const tr = st.trailCache.get(d.sym);
+    if (tr && Array.isArray(tr.pts) && tr.pts.length >= 1) {
+      let prev = null;
+      for (let i = 0; i < tr.pts.length; i++) {
+        const pt = toSwarmTrailScreen(tr.pts[i][0], tr.pts[i][1]);
+        trailPts.push(pt);
+        if (prev) {
+          trailPts.push([prev[0] * 0.75 + pt[0] * 0.25, prev[1] * 0.75 + pt[1] * 0.25]);
+          trailPts.push([(prev[0] + pt[0]) * 0.5, (prev[1] + pt[1]) * 0.5]);
+          trailPts.push([prev[0] * 0.25 + pt[0] * 0.75, prev[1] * 0.25 + pt[1] * 0.75]);
+        }
+        prev = pt;
+      }
+      if (prev) {
+        trailPts.push([(prev[0] + sx) * 0.5, (prev[1] + sy) * 0.5]);
+      }
+    }
+
+    // 6 candidate rectangles strictly inside canvas bounds: Right, Left, TL, TR, BL, BR
+    const candidates = [
+      { x: clampX(sx + sr + 16), y: clampY(sy - 32) },
+      { x: clampX(sx - sr - tw - 16), y: clampY(sy - 32) },
+      { x: pad, y: pad },
+      { x: maxLeft, y: pad },
+      { x: pad, y: maxTop },
+      { x: maxLeft, y: maxTop },
+    ];
+
+    const m = 10;
+    let best = candidates[0], bestScore = Infinity;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      const x0 = c.x - m, y0 = c.y - m, x1 = c.x + tw + m, y1 = c.y + th + m;
+      let score = 0;
+      if (sx >= x0 - sr && sx <= x1 + sr && sy >= y0 - sr && sy <= y1 + sr) score += 10000;
+      for (let j = 0; j < trailPts.length; j++) {
+        const px = trailPts[j][0], py = trailPts[j][1];
+        if (px >= x0 && px <= x1 && py >= y0 && py <= y1) score += 100;
+      }
+      const dist = Math.hypot((c.x + tw * 0.5) - sx, (c.y + th * 0.5) - sy);
+      score += dist / 10000;
+      if (score < bestScore) { bestScore = score; best = c; }
+    }
+    tip.style.left = Math.round(best.x) + 'px';
+    tip.style.top = Math.round(canvasTop + best.y) + 'px';
   }
 
   function drawSwarmFrame(ts) {
@@ -2952,11 +3093,13 @@
           : (pct > 0 ? '+' : '') + (isFrac ? pct.toFixed(1) : Math.round(pct)) + '%';
         ctx.fillText(lbl, sx, h - 7);
       }
-      // Horizontal Y lines: full CIR (25/50/75%) or expanded Top-Right CIR (75/80/85/90/95/100%)
+      // Horizontal Y lines: full CIR (25/50/75%), Top-Right CIR (75..100%), or CIR>=80% zoom (80..100%)
       ctx.textAlign = 'left';
-      const yGuides = b.topRightZoom
-        ? [[0.75, '75%'], [0.80, '80%'], [0.85, '85%'], [0.90, '90%'], [0.95, '95%'], [1.00, '100%']]
-        : [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']];
+      const yGuides = b.cir80Zoom
+        ? [[0.80, '80%'], [0.85, '85%'], [0.90, '90%'], [0.95, '95%'], [1.00, '100%']]
+        : (b.topRightZoom
+          ? [[0.75, '75%'], [0.80, '80%'], [0.85, '85%'], [0.90, '90%'], [0.95, '95%'], [1.00, '100%']]
+          : [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']]);
       for (const [yn, ylbl] of yGuides) {
         const sy = yNormToScreenY(yn);
         if (sy < 18 || sy > h - 18) continue;
@@ -2999,21 +3142,25 @@
         ctx.restore();
       }
 
-      // Faint Quadrant Watermarks (Top-Right zoom shows ONLY HOD BREAKOUT ↗)
+      // Faint Quadrant Watermarks (Top-Right zoom shows ONLY HOD BREAKOUT ↗; CIR>=80% hides bottom watermarks)
       if (cam.z < 1.35) {
         ctx.save();
         ctx.font = '700 13px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'right';
         ctx.fillStyle = 'rgba(52,211,153,0.16)';
         ctx.fillText('HOD BREAKOUT ↗', w - padX, 30);
-        if (!b.topRightZoom) {
+        if (!b.cirZoom) {
           ctx.fillStyle = 'rgba(251,191,36,0.14)';
           ctx.fillText('PULLBACK / DIP ↘', w - padX, h - 30);
+        }
+        if (!b.topRightZoom) {
           ctx.textAlign = 'left';
           ctx.fillStyle = 'rgba(56,189,248,0.14)';
           ctx.fillText('↖ REBOUND', padX, 30);
-          ctx.fillStyle = 'rgba(248,113,113,0.15)';
-          ctx.fillText('↙ WASHOUT', padX, h - 30);
+          if (!b.cirZoom) {
+            ctx.fillStyle = 'rgba(248,113,113,0.15)';
+            ctx.fillText('↙ WASHOUT', padX, h - 30);
+          }
         }
         ctx.restore();
       }
@@ -3314,20 +3461,7 @@
 
     // Elevated institutional z-layers: ₹50L–₹2Cr -> ≥₹2Cr -> Watch/Held Trails -> Held/Watch/Hot dots on very top!
     hydrateWatchTrails(nowMs);
-    const padX = 44, padY = 38;
-    const innerW = w - padX * 2, innerH = h - padY * 2;
-    const bT = getSwarmBounds();
-    const xSpanT = Math.max(0.01, bT.xMax - bT.xMin);
-    const ySpanT = Math.max(0.01, bT.yMax - bT.yMin);
-    const isRelT = st.swarmScaleMode === 'rel';
-    const medDayT = isRelT ? (st.relTape.medianDayPct || 0) : 0;
-    const toTrailScreen = (dp, cir) => {
-      const xDay = Math.max(bT.xMin, Math.min(bT.xMax, dp - medDayT));
-      const yCir = Math.max(bT.yMin, Math.min(bT.yMax, Number.isFinite(cir) ? cir : 0.5));
-      const wx = padX + ((xDay - bT.xMin) / xSpanT) * innerW;
-      const wy = padY + (1 - ((yCir - bT.yMin) / ySpanT)) * innerH;
-      return [(wx - cam.ox) * cam.z, (wy - cam.oy) * cam.z];
-    };
+    const toTrailScreen = toSwarmTrailScreen;
     const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary) => {
       if (!dot || !Array.isArray(pts) || pts.length < 1) return;
       const nP = pts.length;
@@ -3604,10 +3738,11 @@
     if (!st.swarmFilters || !(key in st.swarmFilters)) return;
     st.swarmFilters[key] = !st.swarmFilters[key];
     saveSwarmPrefsLocal();
-    if (key === 'topRight') recomputeSwarmTargets();
+    if (key === 'topRight' || key === 'cir80') recomputeSwarmTargets();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
     renderCometStrip();
+    if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
   }
 
   function setSectorSort(mode) {
@@ -3627,7 +3762,7 @@
   }
 
   function resetSwarmFilters() {
-    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, cir80: false, topRight: false };
+    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, cir80: false, topRight: false, rockets: false };
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
     saveSwarmPrefsLocal();
@@ -3733,6 +3868,7 @@
       clearTerminalIocStatus(st.swarmPinSym);
       st.swarmPinSym = null;
       st.swarmHoverSym = null;
+      st.swarmTipDrag = null;
       if (st.swarmSpotlight && st.swarmSpotlight.type === 'sym') {
         st.swarmSpotlight = null;
         renderCometStrip();

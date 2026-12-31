@@ -1,10 +1,11 @@
-# Active Task: Deployed v2191 / Operational
+# Active Task: Deployed v2192 / Operational
 
-Rocket Scanner v2191 deployed at 2026-12-31 11:30 IST. System operational and in sync with origin/master.
+Rocket Scanner v2192 deployed at 2026-12-31 11:43 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2192:** Trail-aware draggable dot card + CIR>=80% full-height zoom + Rockets/Comets filter pill
 - **v2191:** Live emerald/coral direction micro-arrows on Swarm dots + 5D SCAR dot-card warning
 - **v2190:** Full-day 09:15-15:30 morning dot trails (MAX_TRAIL_BARS=96 + morning backfill fix)
 - **v2189:** Cumulative daily Top-Right Dwell with intraday bar rehydration
