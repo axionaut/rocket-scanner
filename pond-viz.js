@@ -78,7 +78,7 @@
     _lastWatchTrailSyncAt: 0,
     swarmFilters: {
       hideUc: true,          // default ON: excludes ucRoom > -900 && ucRoom <= 0.3 (when bandPct > 0)
-      min2Cr: false,         // flow5mCr >= 2.0 (Vera +47% W/T jump)
+      min2Cr: false,         // Dynamic Hot Flow: flow5mCr >= max(₹40L, live P85) & Market-Adj RelVol >= 2.5x
       aboveVwap: false,      // vwapPct >= 0 (#1 best pill)
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
       rockets: false,        // active Breakaway Comet or Rocket Day Drift (>= 0.45)
@@ -86,6 +86,9 @@
     sectorSort: 'dayPct',    // 'dayPct' (default) | 'flow5m' | 'hodCnt'
     trailCache: new Map(),   // sym -> { ts, loading, pts: [[dayPct, cir, hhmm], ...] } (30s TTL)
     relTape: { medianDayPct: 0, medianCir: 0.5, medianVwapPct: 0, ready: false, lastAt: 0 },
+    liveFlowP85: 0.40,       // live 85th percentile of tradeable flow5mCr (>0), refreshed <= every 5s
+    liveMedRv: 1.0,          // live median of tradeable relVol (>0), refreshed <= every 5s
+    _lastDynFlowAt: 0,
     swarmDots: [],          // array of dot objects
     swarmBySym: new Map(),  // sym -> dot
     swarmByIdx: [],         // integer idx -> dot (for 350ms dirty-delta SSE)
@@ -336,7 +339,17 @@
     const flt = st.swarmFilters;
     if (flt.hideUc && isDotUcLocked(d)) return false;
     const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
-    if (flt.min2Cr && !(f5 >= 2.0)) return false;
+    if (flt.min2Cr) {
+      const minFlow = Math.max(0.40, Number.isFinite(st.liveFlowP85) ? st.liveFlowP85 : 0.40);
+      if (!(f5 >= minFlow)) return false;
+      const rawRv = (Number.isFinite(d.liveRv) && d.liveRv > 0)
+        ? d.liveRv
+        : ((Number.isFinite(d.relVol) && d.relVol > 0) ? d.relVol : null);
+      if (rawRv !== null) {
+        const medRv = Math.max(0.25, Number.isFinite(st.liveMedRv) && st.liveMedRv > 0 ? st.liveMedRv : 1.0);
+        if ((rawRv / medRv) < 2.5) return false;
+      }
+    }
     if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
     if (flt.topRight && !isInTopRight(d)) return false;
     if (flt.rockets && !isRocketOrComet(d)) return false;
@@ -695,7 +708,7 @@
           <button type="button" id="btnSwarmScopeWatch" data-swarm-scp="watch" onclick="window.RSPond.setSwarmScope('watch')" title="Show only Watchlisted stocks" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">★ Watch</button>
           <span class="text-obs-t3 ml-1">Filter:</span>
           <button type="button" data-swarm-flt="hideUc" onclick="window.RSPond.toggleSwarmFilter('hideUc')" title="Exclude stocks pinned near Upper Circuit (ucRoom ≤ 0.3%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Hide UC</button>
-          <button type="button" data-swarm-flt="min2Cr" onclick="window.RSPond.toggleSwarmFilter('min2Cr')" title="Institutional ≥₹2Cr/5m flow (+47% W/T jump)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">≥₹2Cr/5m</button>
+          <button type="button" id="btnSwarmFiltHotFlow" data-swarm-flt="min2Cr" onclick="window.RSPond.toggleSwarmFilter('min2Cr')" title="Dynamic Flow: ≥₹40L/5m (Live P85, ₹40L floor) &amp; Market-Adj RelVol ≥ 2.5×" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">⚡ Hot Flow</button>
           <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
           <button type="button" id="btnSwarmFiltRockets" data-swarm-flt="rockets" onclick="window.RSPond.toggleSwarmFilter('rockets')" title="Isolate active Rockets & Breakaway Comets (live Comet or Rocket Day Drift)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">🚀 Rockets</button>
@@ -1625,8 +1638,18 @@
       const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.topRight || flt.rockets || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
+    updateHotFlowTitle();
     syncChimeButton();
     renderSwarmLegend();
+  }
+
+  function updateHotFlowTitle() {
+    const btn = $('btnSwarmFiltHotFlow');
+    if (!btn) return;
+    const effFlow = Math.max(0.40, Number.isFinite(st.liveFlowP85) ? st.liveFlowP85 : 0.40);
+    const flowTxt = effFlow >= 1.0 ? ('₹' + effFlow.toFixed(2) + 'Cr') : ('₹' + Math.round(effFlow * 100) + 'L');
+    const medRv = Number.isFinite(st.liveMedRv) && st.liveMedRv > 0 ? st.liveMedRv : 1.0;
+    btn.title = `Dynamic Flow: ≥${flowTxt}/5m (Live P85, ₹40L floor) & Market-Adj RelVol ≥ 2.5× (live med ${medRv.toFixed(1)}×)`;
   }
 
   function toggleSwarmLegend(key) {
@@ -1729,7 +1752,36 @@
     const medDay = med(dayArr);
     const medCir = med(cirArr);
     const medVwap = med(vwArr);
-    st.relTape = { medianDayPct: medDay, medianCir: medCir, medianVwapPct: medVwap, ready: true, lastAt: Date.now() };
+    const nowTs = Date.now();
+    st.relTape = { medianDayPct: medDay, medianCir: medCir, medianVwapPct: medVwap, ready: true, lastAt: nowTs };
+
+    // Refresh live cross-sectional Dynamic Flow baselines (P85 flow5mCr + median RelVol) at most once every 5s
+    if (!st._lastDynFlowAt || (nowTs - st._lastDynFlowAt) >= 5000) {
+      st._lastDynFlowAt = nowTs;
+      const flowArr = [];
+      const rvArr = [];
+      for (let i = 0; i < pool.length; i++) {
+        const d = pool[i];
+        if (Number.isFinite(d.flow5mCr) && d.flow5mCr > 0) flowArr.push(d.flow5mCr);
+        const rv = (Number.isFinite(d.liveRv) && d.liveRv > 0)
+          ? d.liveRv
+          : ((Number.isFinite(d.relVol) && d.relVol > 0) ? d.relVol : 0);
+        if (rv > 0) rvArr.push(rv);
+      }
+      if (flowArr.length) {
+        flowArr.sort((a, b) => a - b);
+        st.liveFlowP85 = flowArr[Math.min(flowArr.length - 1, Math.floor(flowArr.length * 0.85))];
+      } else {
+        st.liveFlowP85 = 0.40;
+      }
+      if (rvArr.length) {
+        rvArr.sort((a, b) => a - b);
+        st.liveMedRv = med(rvArr);
+      } else {
+        st.liveMedRv = 1.0;
+      }
+      updateHotFlowTitle();
+    }
 
     for (let i = 0; i < dots.length; i++) {
       const d = dots[i];
