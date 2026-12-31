@@ -1432,8 +1432,19 @@
     '#a3e635', '#94a3b8'
   ];
 
+  const SWARM_SECTOR_RGB = SWARM_SECTOR_PALETTE.map(hex => {
+    const h = hex.replace('#', '');
+    return `${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)}`;
+  });
+
   function sectorColorFor(secIdx) {
     return SWARM_SECTOR_PALETTE[(secIdx || 0) % SWARM_SECTOR_PALETTE.length];
+  }
+
+  function dotTrailRgb(d) {
+    if (!d) return '56,189,248';
+    const idx = Math.abs(d.secIdx || 0) % SWARM_SECTOR_RGB.length;
+    return SWARM_SECTOR_RGB[idx] || '56,189,248';
   }
 
   function resizeSwarmCanvas() {
@@ -3221,7 +3232,7 @@
     if (!spot) {
       for (let i = 0; i < instMidList.length; i++) drawDot(instMidList[i], false, false);
       for (let i = 0; i < instTopList.length; i++) drawDot(instTopList[i], false, false);
-      // Always-on intraday trails for visible Watchlist ∪ Held dots (gold = Held, cyan/sky = Watchlist)
+      // Always-on intraday trails for visible Watchlist ∪ Held dots (matched 1:1 to each dot's own color)
       const ambientScale = hotSym ? 0.38 : 0.82;
       let drawnWatchTrails = 0;
       for (let i = 0; i < heldTopList.length && drawnWatchTrails < 25; i++) {
@@ -3230,8 +3241,7 @@
         if (!wd.held && !st.watchlist.has(wd.sym)) continue;
         const wtr = st.trailCache.get(wd.sym);
         if (wtr && Array.isArray(wtr.pts) && wtr.pts.length >= 1) {
-          const wRgb = wd.held ? '251,191,36' : '56,189,248';
-          drawBreadcrumbTrail(wd, wtr.pts, wRgb, ambientScale, false);
+          drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false);
           drawnWatchTrails++;
         }
       }
@@ -3244,8 +3254,8 @@
       const hotDot = st.swarmBySym.get(hotSym);
       if (tr && Array.isArray(tr.pts) && tr.pts.length >= 1 && hotDot) {
         const hd = activeHDrift(hotDot);
-        const rgb = hotDot.held
-          ? '251,191,36'
+        const rgb = (hotDot.held || st.watchlist.has(hotDot.sym))
+          ? dotTrailRgb(hotDot)
           : (hd >= 0.45 ? '52,211,153' : hd <= -0.45 ? '248,113,113' : '56,189,248');
         drawBreadcrumbTrail(hotDot, tr.pts, rgb, 1.0, true);
       }
