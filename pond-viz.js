@@ -538,14 +538,19 @@
       const d = st.swarmBySym.get(ms.sym);
       if (!d || !Number.isFinite(d.dayPct) || !Number.isFinite(d.cir)) continue;
       const dp = d.dayPct, cir = d.cir;
-      const nearX = Math.abs(dp - ms.dp) <= 0.12;
-      const crossX = Number.isFinite(ms._prevDp) && ((ms._prevDp - ms.dp) * (dp - ms.dp) < 0);
-      const nearY = Math.abs(cir - ms.cir) <= 0.012;
-      const crossY = Number.isFinite(ms._prevCir) && ((ms._prevCir - ms.cir) * (cir - ms.cir) < 0);
+      const vel = Number.isFinite(d.velPct) ? d.velPct : 0;
+      const hasPrevDp = Number.isFinite(ms._prevDp);
+      const hasPrevCir = Number.isFinite(ms._prevCir);
+      const notDownX = !hasPrevDp || dp >= ms._prevDp;
+      const notDownY = !hasPrevCir || cir >= ms._prevCir;
+      const upCrossX = hasPrevDp && ms._prevDp < ms.dp && dp >= ms.dp;
+      const upNearX = Math.abs(dp - ms.dp) <= 0.12 && notDownX && ((hasPrevDp && dp > ms._prevDp) || vel > 0);
+      const upCrossY = hasPrevCir && ms._prevCir < ms.cir && cir >= ms.cir;
+      const upNearY = Math.abs(cir - ms.cir) <= 0.012 && notDownY && ((hasPrevCir && cir > ms._prevCir) || vel > 0);
       ms._prevDp = dp;
       ms._prevCir = cir;
-      const hitX = nearX || crossX;
-      const hitY = nearY || crossY;
+      const hitX = upCrossX || upNearX;
+      const hitY = upCrossY || upNearY;
       if (hitX) ms._hitXAt = now;
       if (hitY) ms._hitYAt = now;
       if ((hitX || hitY) && st.chimeOn && (now - (ms._chimeAt || 0)) >= 300000) {
@@ -4168,8 +4173,11 @@
         if (!wtr || !Array.isArray(wtr.pts) || wtr.pts.length < 2) continue;
         const bz = getCachedTrailBuyZone(wd, wtr, nowMs);
         if (!bz) continue;
-        const hitX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc) && Number.isFinite(wd.dayPct) && Math.abs(wd.dayPct - bz.xPoc) <= 0.12;
-        const hitY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc) && Number.isFinite(wd.cir) && Math.abs(wd.cir - bz.yPoc) <= 0.012;
+        const velW = Number.isFinite(wd.velPct) ? wd.velPct : 0;
+        const risingX = Number.isFinite(wd.prevDayPct) ? (wd.dayPct >= wd.prevDayPct && (wd.dayPct > wd.prevDayPct || velW > 0)) : (velW > 0);
+        const risingY = Number.isFinite(wd.prevCir) ? (wd.cir >= wd.prevCir && (wd.cir > wd.prevCir || velW > 0)) : (velW > 0);
+        const hitX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc) && Number.isFinite(wd.dayPct) && Math.abs(wd.dayPct - bz.xPoc) <= 0.12 && risingX;
+        const hitY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc) && Number.isFinite(wd.cir) && Math.abs(wd.cir - bz.yPoc) <= 0.012 && risingY;
         if (!hitX && !hitY) continue;
 
         ctx.save();
