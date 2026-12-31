@@ -193,7 +193,16 @@
     st.rows = all;
     st.bySym = merged;
     st.heldRows = all.filter(r => r.held);
+    if (st.swarmDots.length) {
+      const heldSetNow = new Set(st.heldRows.map(r => normSym(r && r.symbol)).filter(Boolean));
+      for (let i = 0; i < st.swarmDots.length; i++) {
+        st.swarmDots[i].held = heldSetNow.has(st.swarmDots[i].sym);
+      }
+    }
     if (st.mode === 'pond') {
+      updateSwarmColorButtons();
+      updateSwarmCountLabel();
+      if (st.swarmScope === 'watch') renderCometStrip();
       if (st.subView === 'sectors') renderSectorsView();
       else if (st.subView === 'runway') renderRunwayView();
       if (window.CK && typeof window.CK.syncWatch === 'function') {
@@ -379,6 +388,15 @@
     return st.watchlist.has(normSym(sym));
   }
 
+  function getHeldSymSet() {
+    const s = new Set();
+    for (let i = 0; i < st.heldRows.length; i++) {
+      const sym = normSym(st.heldRows[i] && st.heldRows[i].symbol);
+      if (sym) s.add(sym);
+    }
+    return s;
+  }
+
   function updateWatchlistUi(touchedSym) {
     updateSwarmColorButtons();
     updateSwarmCountLabel();
@@ -493,7 +511,7 @@
     const q = st.search;
     if (q && !d.sym.toLowerCase().includes(q) && !(st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q)) return false;
     const watched = st.watchlist.has(d.sym);
-    if (st.swarmScope === 'watch' && !watched) return false;
+    if (st.swarmScope === 'watch' && !watched && !d.held) return false;
     if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held && !watched) return false;
     if (!passesSwarmFilters(d)) return false;
     if (!matchesSwarmLegend(d)) return false;
@@ -577,7 +595,7 @@
         st.swarmFilters.cir80 = false;
         st.swarmFilters.topRight = false;
       }
-      if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym)) {
+      if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym) && !d.held) {
         st.swarmScope = (d.tradeable || d.held) ? 'tradeable' : 'all';
       } else if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held && !st.watchlist.has(d.sym)) {
         st.swarmScope = 'all';
@@ -1466,7 +1484,12 @@
     }
     const watchBtn = $('btnSwarmScopeWatch');
     if (watchBtn) {
-      watchBtn.textContent = st.watchlist.size > 0 ? `★ Watch (${st.watchlist.size})` : '★ Watch';
+      const heldSet = getHeldSymSet();
+      const union = new Set(st.watchlist);
+      heldSet.forEach(s => union.add(s));
+      const total = union.size;
+      watchBtn.textContent = total > 0 ? `★ Watch (${total})` : '★ Watch';
+      watchBtn.title = `Watchlist (${st.watchlist.size} starred + ${heldSet.size} held)`;
     }
     document.querySelectorAll('.swarm-scp-btn').forEach(btn => {
       const scp = btn.getAttribute('data-swarm-scp');
@@ -1533,7 +1556,7 @@
     for (let i = 0; i < st.swarmDots.length; i++) {
       const d = st.swarmDots[i];
       if (!d) continue;
-      if (watchOnly && !st.watchlist.has(d.sym)) continue;
+      if (watchOnly && !st.watchlist.has(d.sym) && !d.held) continue;
       if (tradeableOnly && !d.tradeable && !d.held && !st.watchlist.has(d.sym)) continue;
       const si = d.secIdx;
       let g = secAgg.get(si);
@@ -1922,7 +1945,7 @@
       st.swarmFilters.cir80 = false;
       st.swarmFilters.topRight = false;
     }
-    if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym)) {
+    if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym) && !d.held) {
       st.swarmScope = (d.tradeable || d.held) ? 'tradeable' : 'all';
     } else if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held && !st.watchlist.has(d.sym)) {
       st.swarmScope = 'all';
@@ -2892,7 +2915,7 @@
       let alpha;
       if (dimmed) {
         alpha = 0.10;
-      } else if (isSpotlit || isHot || d.held || isFreshComet || isFlashing || q) {
+      } else if (isSpotlit || isHot || d.held || st.watchlist.has(d.sym) || isFreshComet || isFlashing || q) {
         alpha = 1.0;
       } else {
         alpha = flowAlphaFor(f5);
