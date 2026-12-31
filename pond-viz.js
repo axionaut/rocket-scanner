@@ -104,6 +104,8 @@
     cometFlashBySym: new Map(), // sym -> ts (6s high-contrast radar flash + bold callout on every comet trigger / chime)
     wavefronts: [],         // top surging sectors
     chimeOn: true,
+    frozenClose: false,     // true when backend serves frozen market-close Swarm snapshot outside 09:00-15:30 IST
+    frozenDate: null,       // 'YYYY-MM-DD' of frozen close session
   };
 
   function hashAngle(str) {
@@ -1434,9 +1436,26 @@
     }
   }
 
+  function formatFrozenDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    if (!m) return '';
+    const mo = parseInt(m[2], 10);
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    if (mo < 1 || mo > 12) return '';
+    return `${m[3]} ${months[mo - 1]}`;
+  }
+
   function updatePhaseBadge() {
     const el = $('swarmPhaseBadge');
     if (!el) return;
+    if (st.frozenClose) {
+      const dStr = formatFrozenDate(st.frozenDate);
+      el.textContent = dStr ? `CLOSE · ${dStr}` : 'CLOSE';
+      el.className = 'px-1.5 py-0.5 rounded border text-[9.5px] font-semibold bg-amber-500/10 border-amber-400/35 text-amber-200';
+      el.title = dStr ? `Swarm frozen at ${dStr} market close` : 'Swarm frozen at market close';
+      return;
+    }
+    el.title = '';
     const ist = new Date(Date.now() + 19800000);
     const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
     if (mins >= 555 && mins < 585) {
@@ -1723,6 +1742,8 @@
 
   function applySwarmInit(j) {
     if (!j || !Array.isArray(j.rows) || !Array.isArray(j.syms)) return;
+    st.frozenClose = !!j.frozenClose;
+    st.frozenDate = j.frozenDate || null;
     st.swarmSectors = Array.isArray(j.sectors) ? j.sectors : [];
     st.swarmCount = j.rows.length;
 
@@ -1810,6 +1831,14 @@
 
   function applySwarmDelta(j) {
     if (!j || typeof j !== 'object') return;
+    if ('frozenClose' in j) {
+      const prevFrozen = st.frozenClose;
+      const prevDate = st.frozenDate;
+      st.frozenClose = !!j.frozenClose;
+      if ('frozenDate' in j) st.frozenDate = j.frozenDate || null;
+      else if (!st.frozenClose) st.frozenDate = null;
+      if (prevFrozen !== st.frozenClose || prevDate !== st.frozenDate) updatePhaseBadge();
+    }
     const w = st.swarmCanvasW || 960, h = st.swarmCanvasH || 580;
     const padX = 44, padY = 38;
     const innerW = w - padX * 2, innerH = h - padY * 2;
@@ -1920,6 +1949,8 @@
       if (!r.ok) return;
       const j = await r.json();
       if (!j || !Array.isArray(j.rows)) return;
+      st.frozenClose = !!j.frozenClose;
+      st.frozenDate = j.frozenDate || null;
       st.swarmSectors = Array.isArray(j.sectors) ? j.sectors : [];
       st.swarmCount = j.rows.length;
 

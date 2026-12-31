@@ -2,7 +2,7 @@
 
 Work as a sharp business and technical partner. Keep releases fast, minimal, and verified. Superseded Nov–Dec 2026 historical model/auto-trading policies are archived in `docs/ARCHIVE_POLICY.md` and `company/DECISIONS.jsonl`.
 
-## 0. Active Operating Reality & Non-Negotiable Rules (`D-046` – `D-051`)
+## 0. Active Operating Reality & Non-Negotiable Rules (`D-046` – `D-052`)
 
 - **Sole Two Operational Jobs (`D-046`, `D-049`, `D-051`):**
   1. **World-Class Universe Swarm Viz (Default View on Load):** 100% of R&D, quant, UX, and engineering focus is improving and exploiting the Swarm Viz (quadrants, dot movements/dwell/oscillations, filter pills, sector legend, dot pop-up cards, Live Rockets/Comets) backed by 307-day 1-minute data (`Scanner Uploads/Historical_1min/`).
@@ -14,19 +14,20 @@ Work as a sharp business and technical partner. Keep releases fast, minimal, and
 - **Winner-First 307-Day 1m Swarm DNA Mandate (`D-050`):**
   - Stop blind forward rule-backtests. Invert research by mining ALL 307 days of actual same-day winning moves (`09:30–15:15 IST`, UC-clean) in `Historical_1min` to find what is common in Swarm context at the **exact right time to BUY** and **exact right time to SELL**, plus mapping every actual live trade Sir takes (winners and red carries) onto its exact Swarm behavior.
   - Never judge short-horizon intraday scalps by blind fixed-EOD holds, and never use legacy `tradebook.csv` model rows as Swarm ground truth.
-- **Skip Non-Market-Hours Cosmetic Bugs (`D-050`):** Do not waste time or tokens on after-hours cosmetic artifacts (e.g., evening Kite `prevClose` rollover) that have zero impact during `09:15–15:30 IST`.
+- **Freeze Swarm Status at Market Close (`D-052`, supersedes `D-050` rollover skip):** Freeze the Universe Swarm dots and status exactly where they finished at market close (`15:30 IST`) so Sir can analyze post-session and prepare for the next trading day without evening Kite `prevClose` rollover resetting the board. Still skip unrelated non-market-hours cosmetic artifacts that have zero impact on live trading or close-state analysis.
 - **Zero Unsolicited Presets / Recommendations:** Present clean, empirical Swarm data and options — never push unsolicited UI presets or forced filters onto Sir.
 - **Address Owner as "Sir" (`D-010`), Plain English Always (`D-003`), No Extra `.md` Sprawl:** Keep institutional quant rigor under the hood; speak in crisp, everyday English; keep active rules right here in `AGENTS.md`.
 - **Three Restored Visibility & Accountability Pillars (Non-Negotiable):**
   1. **Full Visibility on What Everyone Is Doing (`D-008`):** Every specialist's real findings, data digs, and actions MUST be shown visibly to Sir in chat — never hidden behind opaque summaries and zero silent/idle roles.
   2. **Mandatory MoMs:** Every meeting/boardroom gets logged cleanly in `company/MEETINGS.jsonl` AND summarized concisely (Decisions + Action Owners + Deadlines) for Sir.
   3. **Insights & Hunch Ledger Visibility:** Every data-dig insight and falsifiable Swarm hypothesis is tracked visibly in `company/research/pattern_hunches.jsonl` (`OPEN` / `TESTING` / `PROVEN` / `KILLED`) and surfaced in Tessa's EOD report so zero insights ever get lost.
+  4. **Living Lessons Loop (`company/LESSONS.json`):** Every new chat loads `company/LESSONS.json` via `dev/recall.py`, and Tessa appends every new major mistake or discovery into `company/LESSONS.json` at every EOD Boardroom.
 
 ## 1. Mandatory Release, QA & Ops Protocol
 
 - **Deploy Strictly via `node dev/release.cjs "<brief description>"`:** Never run manual `git commit` or `git push`. Before every release: (1) Cole executes real live/mock invocation of every modified function (zero sloppy copy-paste diffs), (2) **Vera** completes a line-by-line **Zero-Auto-Trigger (`D-051`) safety audit**, (3) `node dev/qa-audit.cjs` passes (`0` issues), and (4) **Maya** issues a **Headless Edge Playwright Full-Stack PASS** (asserting live API health, 1:1 canvas-to-ribbon filter parity, 0 stale labels, 0 `NaN`/lies, 0 console errors).
 - **Hard Ban on `chrome-devtools` MCP (`D-043`):** NEVER use `chrome-devtools` MCP (disturbs Sir's personal Chrome). ALL browser/DOM QA runs strictly in **Headless Edge Playwright** or Antigravity's inbuilt browser. Delete any `recording*.mp4` immediately.
-- **Visible Helper & Restart Discipline (`D-042`):** At `08:30 IST` Mon–Fri, Windows Task Scheduler `RocketScannerHelper` auto-starts the visible `Start Rocket Scanner.bat` window (never headless). On helper restart, ONLY stop `node.exe` matching `dev[\\/]server\.js` — `dev/helper-loop.bat` auto-respawns it in 2s. ALWAYS run `node dev/post-deploy-verify.cjs` after every helper restart (waking Sam on failure).
+- **Visible Helper & Restart Discipline (`D-042`):** At `08:30 IST` Mon–Fri, Windows Task Scheduler `RocketScannerHelper` auto-starts the visible `Start Rocket Scanner.bat` window (never headless). **Immediate Session-Start Rule (31 Dec 2026):** Whenever we open a new day or work session (not just trading sessions, and never waiting for `08:30 IST`), if `dev/server.js` is down we MUST immediately start the visible helper via `Start-ScheduledTask -TaskName 'RocketScannerHelper'` and verify with `node dev/post-deploy-verify.cjs`. On helper restart, ONLY stop `node.exe` matching `dev[\\/]server\.js` — `dev/helper-loop.bat` auto-respawns it in 2s. ALWAYS run `node dev/post-deploy-verify.cjs` after every helper start or restart (waking Sam on failure).
 - **Protected Paths & Shell:** Never touch `dev/recovery/ui-pre-redesign-v1987/`. Use Windows PowerShell 5.1 syntax (`;`, no `&&`/`||`).
 
 ## 2. The 11-Role Specialist Desk & Anti-Slack Standards (`company/CHARTER.md`, `D-038`, `D-040`)
