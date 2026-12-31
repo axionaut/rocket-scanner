@@ -515,9 +515,8 @@
     const q = st.search;
     if (q && !d.sym.toLowerCase().includes(q) && !(st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q)) return false;
     const isWatchOrHeld = st.watchlist.has(d.sym) || !!d.held;
-    if (st.swarmScope === 'watch') return isWatchOrHeld;
-    if (isWatchOrHeld) return matchesSwarmLegend(d);
-    if (st.swarmScope === 'tradeable' && !d.tradeable) return false;
+    if (st.swarmScope === 'watch') return isWatchOrHeld && matchesSwarmLegend(d);
+    if (st.swarmScope === 'tradeable' && !d.tradeable && !isWatchOrHeld) return false;
     if (!passesSwarmFilters(d)) return false;
     if (!matchesSwarmLegend(d)) return false;
     return true;
@@ -3203,7 +3202,7 @@
         ctx.moveTo(x0, y0);
         ctx.lineTo(x1, y1);
         ctx.strokeStyle = `rgba(${rgb},${((0.14 + 0.78 * frac) * alphaScale).toFixed(2)})`;
-        ctx.lineWidth = (isPrimary ? 1.1 : 0.9) + (isPrimary ? 1.9 : 1.4) * frac;
+        ctx.lineWidth = (isPrimary ? 1.1 : 0.7) + (isPrimary ? 1.9 : 0.9) * frac;
         ctx.stroke();
       }
       // Connect final breadcrumb smoothly to live dot position
@@ -3212,15 +3211,15 @@
       ctx.moveTo(lx, ly);
       ctx.lineTo(dot.sx, dot.sy);
       ctx.strokeStyle = `rgba(${rgb},${(0.92 * alphaScale).toFixed(2)})`;
-      ctx.lineWidth = isPrimary ? 2.8 : 2.1;
+      ctx.lineWidth = isPrimary ? 2.8 : 1.4;
       ctx.stroke();
-      // Crisp start anchor dot + timestamp micro-label (e.g. 09:20)
+      // Crisp start anchor dot + timestamp micro-label (highlighted only when hovered/selected)
       const [sx0, sy0] = toTrailScreen(pts[0][0], pts[0][1]);
       ctx.beginPath();
-      ctx.arc(sx0, sy0, isPrimary ? 3.0 : 2.3, 0, Math.PI * 2);
+      ctx.arc(sx0, sy0, isPrimary ? 3.0 : 1.8, 0, Math.PI * 2);
       ctx.fillStyle = `rgba(${rgb},${(0.65 * alphaScale).toFixed(2)})`;
       ctx.fill();
-      if (isPrimary || !hotSym) {
+      if (isPrimary) {
         ctx.font = '600 9px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = `rgba(${rgb},${(0.80 * alphaScale).toFixed(2)})`;
@@ -3232,8 +3231,8 @@
     if (!spot) {
       for (let i = 0; i < instMidList.length; i++) drawDot(instMidList[i], false, false);
       for (let i = 0; i < instTopList.length; i++) drawDot(instTopList[i], false, false);
-      // Always-on intraday trails for visible Watchlist ∪ Held dots (matched 1:1 to each dot's own color)
-      const ambientScale = hotSym ? 0.38 : 0.82;
+      // Subtle resting intraday trails for visible Watchlist ∪ Held dots; full highlight ONLY when hovered/selected
+      const ambientScale = hotSym ? 0.15 : 0.28;
       let drawnWatchTrails = 0;
       for (let i = 0; i < heldTopList.length && drawnWatchTrails < 25; i++) {
         const wd = heldTopList[i];

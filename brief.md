@@ -1,10 +1,11 @@
-# Active Task: Deployed v2184 / Operational
+# Active Task: Deployed v2185 / Operational
 
-Rocket Scanner v2184 deployed at 2026-12-31 09:59 IST. System operational and in sync with origin/master.
+Rocket Scanner v2185 deployed at 2026-12-31 10:03 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2185:** Subtle resting trails with hover highlight + strict discovery filters in Tradeable/All (filter-free in Watchlist only)
 - **v2184:** Match Watchlist and Held trail colors to each dot color
 - **v2183:** Watchlist and Held dots bypass discovery filters
 - **v2182:** Always-on intraday trails for Watchlist and Held Swarm dots
