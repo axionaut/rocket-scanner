@@ -638,6 +638,7 @@
       } else if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held && !st.watchlist.has(d.sym)) {
         st.swarmScope = 'all';
       }
+      recomputeSwarmTargets();
       updateSwarmColorButtons();
       updateSwarmCountLabel();
     }
@@ -1676,14 +1677,30 @@
     }
   }
 
+  function isTopRightZoomActive() {
+    return Boolean(st.swarmFilters && st.swarmFilters.topRight && st.swarmScope !== 'watch');
+  }
+
+  function getSwarmBounds() {
+    if (isTopRightZoomActive()) {
+      return { xMin: 0, xMax: 10, yMin: 0.75, yMax: 1.0, topRightZoom: true };
+    }
+    return { xMin: -10, xMax: 10, yMin: 0, yMax: 1.0, topRightZoom: false };
+  }
+
   function computeSwarmDotTarget(d, padX, padY, innerW, innerH) {
-    // Unified Canvas: X = Day % (or Day % - Median Tradeable Day % in Relative), Y = Raw Day Range (CIR 0%..100%) ALWAYS
+    // Unified Canvas: X = Day % (or vs Tape Median), Y = Raw Day Range (CIR); expands 100% to Top-Right (0..+10% x 75..100%) when Top-Right filter is ON outside Watch scope
+    const b = getSwarmBounds();
+    const xSpan = Math.max(0.01, b.xMax - b.xMin);
+    const ySpan = Math.max(0.01, b.yMax - b.yMin);
     const isRel = st.swarmScaleMode === 'rel';
     const rawDay = Number.isFinite(d.dayPct) ? d.dayPct : 0;
     const xDay = isRel ? (rawDay - (st.relTape.medianDayPct || 0)) : rawDay;
-    const clampedDay = Math.max(-10, Math.min(10, xDay));
-    const nx = (clampedDay + 10) / 20;
-    const ny = 1 - Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
+    const clampedDay = Math.max(b.xMin, Math.min(b.xMax, xDay));
+    const rawCir = Number.isFinite(d.cir) ? d.cir : 0.5;
+    const clampedCir = Math.max(b.yMin, Math.min(b.yMax, rawCir));
+    const nx = (clampedDay - b.xMin) / xSpan;
+    const ny = 1 - ((clampedCir - b.yMin) / ySpan);
     d.tx = padX + nx * innerW + d.jx * 4;
     d.ty = padY + ny * innerH + d.jy * 4;
   }
@@ -2004,6 +2021,7 @@
     } else if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held && !st.watchlist.has(d.sym)) {
       st.swarmScope = 'all';
     }
+    recomputeSwarmTargets();
     updateSwarmCountLabel();
     updateSwarmColorButtons();
     st.swarmSpotlight = { type: 'sym', value: cleanSym };
@@ -2849,35 +2867,48 @@
     {
       const padX = 44, padY = 38;
       const innerW = w - padX * 2, innerH = h - padY * 2;
+      const b = getSwarmBounds();
+      const xSpan = Math.max(0.01, b.xMax - b.xMin);
+      const ySpan = Math.max(0.01, b.yMax - b.yMin);
       const worldXToScreen = wx => (wx - cam.ox) * cam.z;
       const worldYToScreen = wy => (wy - cam.oy) * cam.z;
-      const xMaxAbs = 10;
-      const pctToScreenX = pct => worldXToScreen(padX + ((pct + xMaxAbs) / (xMaxAbs * 2)) * innerW);
-      const yNormToScreenY = yn => worldYToScreen(padY + (1 - yn) * innerH);
+      const pctToScreenX = pct => worldXToScreen(padX + ((pct - b.xMin) / xSpan) * innerW);
+      const yNormToScreenY = yn => worldYToScreen(padY + (1 - ((yn - b.yMin) / ySpan)) * innerH);
 
-      // Red-left (Down < 0%) / Green-right (Up > 0%) subtle canvas background split anchored to 0%
-      const zeroX = Math.max(0, Math.min(w, pctToScreenX(0)));
-      if (zeroX > 0) {
-        const gRed = ctx.createLinearGradient(0, 0, zeroX, 0);
-        gRed.addColorStop(0, 'rgba(239, 68, 68, 0.14)');
-        gRed.addColorStop(1, 'rgba(239, 68, 68, 0.03)');
-        ctx.fillStyle = gRed;
-        ctx.fillRect(0, 0, zeroX, h);
-      }
-      if (zeroX < w) {
-        const gGrn = ctx.createLinearGradient(zeroX, 0, w, 0);
+      // Red-left (Down < 0%) / Green-right (Up > 0%) subtle canvas background split anchored to 0% (pure green gradient in Top-Right zoom)
+      if (b.topRightZoom) {
+        const gGrn = ctx.createLinearGradient(0, 0, w, 0);
         gGrn.addColorStop(0, 'rgba(16, 185, 129, 0.03)');
-        gGrn.addColorStop(1, 'rgba(16, 185, 129, 0.15)');
+        gGrn.addColorStop(1, 'rgba(16, 185, 129, 0.16)');
         ctx.fillStyle = gGrn;
-        ctx.fillRect(zeroX, 0, w - zeroX, h);
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        const zeroX = Math.max(0, Math.min(w, pctToScreenX(0)));
+        if (zeroX > 0) {
+          const gRed = ctx.createLinearGradient(0, 0, zeroX, 0);
+          gRed.addColorStop(0, 'rgba(239, 68, 68, 0.14)');
+          gRed.addColorStop(1, 'rgba(239, 68, 68, 0.03)');
+          ctx.fillStyle = gRed;
+          ctx.fillRect(0, 0, zeroX, h);
+        }
+        if (zeroX < w) {
+          const gGrn = ctx.createLinearGradient(zeroX, 0, w, 0);
+          gGrn.addColorStop(0, 'rgba(16, 185, 129, 0.03)');
+          gGrn.addColorStop(1, 'rgba(16, 185, 129, 0.15)');
+          ctx.fillStyle = gGrn;
+          ctx.fillRect(zeroX, 0, w - zeroX, h);
+        }
       }
 
       // Compute visible X range for dynamic ticks
-      const visMin = (((cam.ox - padX) / innerW) * (xMaxAbs * 2)) - xMaxAbs;
-      const visMax = ((((cam.ox + w / cam.z) - padX) / innerW) * (xMaxAbs * 2)) - xMaxAbs;
+      const visMin = b.xMin + (((cam.ox - padX) / innerW) * xSpan);
+      const visMax = b.xMin + ((((cam.ox + w / cam.z) - padX) / innerW) * xSpan);
       const spanX = Math.max(0.5, visMax - visMin);
-      const tickStep = spanX <= 2 ? 0.5 : spanX <= 6 ? 1 : spanX <= 12 ? 2 : 5;
-      const firstTick = Math.ceil(visMin / tickStep) * tickStep;
+      const tickStep = b.topRightZoom && cam.z <= 1.05
+        ? 2.5
+        : (spanX <= 2 ? 0.5 : spanX <= 6 ? 1 : spanX <= 12 ? 2 : 5);
+      const firstTick = Math.max(b.xMin, Math.ceil(visMin / tickStep) * tickStep);
+      const lastTick = Math.min(b.xMax, visMax) + 0.001;
 
       ctx.strokeStyle = 'rgba(100,116,139,0.16)';
       ctx.lineWidth = 1;
@@ -2885,23 +2916,26 @@
       ctx.font = '600 10px "DM Mono", ui-monospace, monospace';
       ctx.textAlign = 'center';
       const isRel = st.swarmScaleMode === 'rel';
-      for (let pct = firstTick; pct <= visMax + 0.001; pct += tickStep) {
+      for (let pct = firstTick; pct <= lastTick; pct += tickStep) {
         const sx = pctToScreenX(pct);
         if (sx < 18 || sx > w - 18) continue;
         ctx.strokeStyle = Math.abs(pct) < 0.01 ? (isRel ? 'rgba(56,189,248,0.42)' : 'rgba(148,163,184,0.32)') : 'rgba(100,116,139,0.15)';
         ctx.beginPath(); ctx.moveTo(sx, 22); ctx.lineTo(sx, h - 22); ctx.stroke();
         ctx.fillStyle = Math.abs(pct) < 0.01 ? (isRel ? 'rgba(125,211,252,0.85)' : 'rgba(203,213,225,0.68)') : 'rgba(148,163,184,0.48)';
+        const isFrac = Math.abs(pct - Math.round(pct)) > 0.01;
         const lbl = Math.abs(pct) < 0.01
           ? (isRel ? 'TAPE MEDIAN' : '0%')
-          : (pct > 0 ? '+' : '') + (tickStep < 1 ? pct.toFixed(1) : Math.round(pct)) + '%';
+          : (pct > 0 ? '+' : '') + (isFrac ? pct.toFixed(1) : Math.round(pct)) + '%';
         ctx.fillText(lbl, sx, h - 7);
       }
-      // Horizontal Y lines: Raw Day Range (CIR 0%..100%) ALWAYS
+      // Horizontal Y lines: full CIR (25/50/75%) or expanded Top-Right CIR (75/80/85/90/95/100%)
       ctx.textAlign = 'left';
-      const yGuides = [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']];
+      const yGuides = b.topRightZoom
+        ? [[0.75, '75%'], [0.80, '80%'], [0.85, '85%'], [0.90, '90%'], [0.95, '95%'], [1.00, '100%']]
+        : [[0.25, '25%'], [0.50, '50%'], [0.75, '75%']];
       for (const [yn, ylbl] of yGuides) {
         const sy = yNormToScreenY(yn);
-        if (sy < 22 || sy > h - 22) continue;
+        if (sy < 18 || sy > h - 18) continue;
         ctx.strokeStyle = Math.abs(yn - 0.50) < 0.01 ? 'rgba(148,163,184,0.24)' : 'rgba(100,116,139,0.12)';
         ctx.beginPath(); ctx.moveTo(28, sy); ctx.lineTo(w - 12, sy); ctx.stroke();
         ctx.fillStyle = 'rgba(148,163,184,0.44)';
@@ -2909,50 +2943,54 @@
       }
       ctx.setLineDash([]);
 
-      // Tape Reference Crosshairs: vertical TAPE MEDIAN (medianDayPct in Abs, 0% in Rel) + horizontal MEDIAN CIR
+      // Tape Reference Crosshairs: vertical TAPE MEDIAN + horizontal MEDIAN CIR (drawn only when inside active bounds)
       if (st.relTape && st.relTape.ready) {
-        const medXVal = isRel ? 0 : Math.max(-10, Math.min(10, st.relTape.medianDayPct || 0));
-        const medCirVal = Math.max(0, Math.min(1, Number.isFinite(st.relTape.medianCir) ? st.relTape.medianCir : 0.5));
-        const mx = pctToScreenX(medXVal);
-        const my = yNormToScreenY(medCirVal);
+        const rawMedX = isRel ? 0 : (st.relTape.medianDayPct || 0);
+        const rawMedCir = Number.isFinite(st.relTape.medianCir) ? st.relTape.medianCir : 0.5;
+        const showMedX = !isRel && rawMedX >= b.xMin && rawMedX <= b.xMax;
+        const showMedY = rawMedCir >= b.yMin && rawMedCir <= b.yMax;
+        const mx = pctToScreenX(rawMedX);
+        const my = yNormToScreenY(rawMedCir);
         ctx.save();
         ctx.strokeStyle = 'rgba(56,189,248,0.26)';
         ctx.lineWidth = 1;
         ctx.setLineDash([3, 4]);
-        if (!isRel && mx >= 28 && mx <= w - 16) {
+        if (showMedX && mx >= 28 && mx <= w - 16) {
           ctx.beginPath(); ctx.moveTo(mx, 22); ctx.lineTo(mx, h - 22); ctx.stroke();
         }
-        if (my >= 22 && my <= h - 22) {
+        if (showMedY && my >= 22 && my <= h - 22) {
           ctx.beginPath(); ctx.moveTo(28, my); ctx.lineTo(w - 12, my); ctx.stroke();
         }
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(125,211,252,0.58)';
         ctx.font = '600 9px "DM Mono", ui-monospace, monospace';
-        if (!isRel && mx >= 28 && mx <= w - 88) {
+        if (showMedX && mx >= 28 && mx <= w - 88) {
           ctx.textAlign = 'left';
           ctx.fillText(`TAPE MEDIAN (${pctStr(st.relTape.medianDayPct)})`, mx + 5, 32);
         }
-        if (my >= 28 && my <= h - 26) {
+        if (showMedY && my >= 28 && my <= h - 26) {
           ctx.textAlign = 'right';
-          ctx.fillText(`MEDIAN CIR ${Math.round(medCirVal * 100)}%`, w - 14, my - 4);
+          ctx.fillText(`MEDIAN CIR ${Math.round(rawMedCir * 100)}%`, w - 14, my - 4);
         }
         ctx.restore();
       }
 
-      // Faint 4-Quadrant Watermarks (opacity ~0.14 so they never compete with live dots)
+      // Faint Quadrant Watermarks (Top-Right zoom shows ONLY HOD BREAKOUT ↗)
       if (cam.z < 1.35) {
         ctx.save();
         ctx.font = '700 13px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'right';
         ctx.fillStyle = 'rgba(52,211,153,0.16)';
         ctx.fillText('HOD BREAKOUT ↗', w - padX, 30);
-        ctx.fillStyle = 'rgba(251,191,36,0.14)';
-        ctx.fillText('PULLBACK / DIP ↘', w - padX, h - 30);
-        ctx.textAlign = 'left';
-        ctx.fillStyle = 'rgba(56,189,248,0.14)';
-        ctx.fillText('↖ REBOUND', padX, 30);
-        ctx.fillStyle = 'rgba(248,113,113,0.15)';
-        ctx.fillText('↙ WASHOUT', padX, h - 30);
+        if (!b.topRightZoom) {
+          ctx.fillStyle = 'rgba(251,191,36,0.14)';
+          ctx.fillText('PULLBACK / DIP ↘', w - padX, h - 30);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = 'rgba(56,189,248,0.14)';
+          ctx.fillText('↖ REBOUND', padX, 30);
+          ctx.fillStyle = 'rgba(248,113,113,0.15)';
+          ctx.fillText('↙ WASHOUT', padX, h - 30);
+        }
         ctx.restore();
       }
     }
@@ -3222,12 +3260,16 @@
     hydrateWatchTrails(nowMs);
     const padX = 44, padY = 38;
     const innerW = w - padX * 2, innerH = h - padY * 2;
+    const bT = getSwarmBounds();
+    const xSpanT = Math.max(0.01, bT.xMax - bT.xMin);
+    const ySpanT = Math.max(0.01, bT.yMax - bT.yMin);
     const isRelT = st.swarmScaleMode === 'rel';
     const medDayT = isRelT ? (st.relTape.medianDayPct || 0) : 0;
     const toTrailScreen = (dp, cir) => {
-      const xDay = Math.max(-10, Math.min(10, dp - medDayT));
-      const wx = padX + ((xDay + 10) / 20) * innerW;
-      const wy = padY + (1 - Math.max(0, Math.min(1, cir))) * innerH;
+      const xDay = Math.max(bT.xMin, Math.min(bT.xMax, dp - medDayT));
+      const yCir = Math.max(bT.yMin, Math.min(bT.yMax, Number.isFinite(cir) ? cir : 0.5));
+      const wx = padX + ((xDay - bT.xMin) / xSpanT) * innerW;
+      const wy = padY + (1 - ((yCir - bT.yMin) / ySpanT)) * innerH;
       return [(wx - cam.ox) * cam.z, (wy - cam.oy) * cam.z];
     };
     const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary) => {
@@ -3481,6 +3523,7 @@
     if (!['all', 'tradeable', 'watch'].includes(scp)) return;
     st.swarmScope = scp;
     saveSwarmPrefsLocal();
+    recomputeSwarmTargets();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
     renderCometStrip();
@@ -3505,6 +3548,7 @@
     if (!st.swarmFilters || !(key in st.swarmFilters)) return;
     st.swarmFilters[key] = !st.swarmFilters[key];
     saveSwarmPrefsLocal();
+    if (key === 'topRight') recomputeSwarmTargets();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
     renderCometStrip();
@@ -3531,6 +3575,7 @@
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
     saveSwarmPrefsLocal();
+    recomputeSwarmTargets();
     updateSectorFilterPill();
     updateSwarmColorButtons();
     updateSwarmCountLabel();

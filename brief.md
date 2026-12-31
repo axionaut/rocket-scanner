@@ -1,10 +1,11 @@
-# Active Task: Deployed v2187 / Operational
+# Active Task: Deployed v2188 / Operational
 
-Rocket Scanner v2187 deployed at 2026-12-31 10:24 IST. System operational and in sync with origin/master.
+Rocket Scanner v2188 deployed at 2026-12-31 10:46 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2188:** Full-canvas Top-Right zoom (0%..+10% x 75%..100% CIR) + D-054 doc update
 - **v2187:** Persist Swarm scope, filter pills, and chime state across reloads
 - **v2186:** Format Top-Right Dwell trSince timestamp as IST HH:MM
 - **v2185:** Subtle resting trails with hover highlight + strict discovery filters in Tradeable/All (filter-free in Watchlist only)
