@@ -573,6 +573,47 @@
     return { mode, xPoc, xCross, yPoc, yCross, minDp, maxDp, minCirC, maxCirC, lastCirC, anchorDp, anchorCir };
   }
 
+  // Live-path trails are dense (tick-level). All derived numbers (Buy/Sell Zones, Quad Time, whip/geometry vetoes, TR dwell)
+  // run on a time-bucketed subsample of the SAME path at the legacy cadence (1m < 09:30, 5m after) so crossing counts,
+  // "1 pt = 5 min" dwell math and last-3-pts vetoes keep their calibrated meaning. First pt per bucket = bucket-open value.
+  function bucketTrailPts(pts) {
+    if (!Array.isArray(pts) || pts.length < 2) return Array.isArray(pts) ? pts : [];
+    const out = [];
+    let lastB = -1;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!p) continue;
+      const s = String(p[2] || '');
+      const m = s.length >= 5 ? (Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5))) : NaN;
+      if (!Number.isFinite(m)) { out.push(p); continue; }
+      const b = m < 570 ? m : Math.floor(m / 5) * 5;
+      if (b === lastB) continue;
+      lastB = b;
+      out.push(p);
+    }
+    return out;
+  }
+  function trailZonePts(tr) {
+    if (!tr) return null;
+    if (Array.isArray(tr.zPts)) return tr.zPts;
+    return Array.isArray(tr.pts) ? tr.pts : null;
+  }
+  // Append the dot's current live position to its cached trail (client-side real-time recording between server refreshes).
+  function appendLiveTrailTip(d, tr, nowMs) {
+    if (!d || !tr || !Array.isArray(tr.pts) || !tr.pts.length || !fin(d.dayPct) || !fin(d.cir)) return;
+    const last = tr.pts[tr.pts.length - 1];
+    const sec = Math.floor(((nowMs + 19800000) % 86400000) / 1000);
+    const mins = Math.floor(sec / 60);
+    if (mins < 555 || mins >= 930) return; // 09:15-15:30 IST only (D-052 freeze)
+    const lastSec = Number.isFinite(Number(last[3])) ? Number(last[3]) : -1;
+    const dt = lastSec >= 0 ? sec - lastSec : 999;
+    if (dt < 2) return;
+    if (dt < 60 && Math.abs(d.dayPct - last[0]) < 0.03 && Math.abs(d.cir - last[1]) < 0.01) return;
+    const hhmm = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+    tr.pts.push([Math.round(d.dayPct * 100) / 100, Math.round(d.cir * 1000) / 1000, hhmm, sec]);
+    if (tr.pts.length > 1500) tr.pts.splice(0, tr.pts.length - 1500);
+  }
+
   function hasBuyZonePts(tr) {
     return Boolean(tr && ((Array.isArray(tr.allPts) && tr.allPts.length >= 2) || (Array.isArray(tr.pts) && tr.pts.length >= 2)));
   }
@@ -580,7 +621,7 @@
   function getCachedTrailBuyZone(dot, tr, nowMs) {
     const srcPts = (tr && Array.isArray(tr.allPts) && tr.allPts.length >= 2)
       ? tr.allPts
-      : (tr && Array.isArray(tr.pts) ? tr.pts : null);
+      : trailZonePts(tr);
     if (!dot || !srcPts || srcPts.length < 2) return null;
     const now = nowMs || Date.now();
     if (tr._buyZoneAt && (now - tr._buyZoneAt) < 5000 && tr._buyZonePtsLen === srcPts.length) {
@@ -2356,7 +2397,7 @@
     );
     let isWhipOrDown = false;
     const tr = st.trailCache.get(d.sym);
-    const tPts = (tr && Array.isArray(tr.pts)) ? tr.pts : null;
+    const tPts = trailZonePts(tr);
     if (tPts && tPts.length >= 2) {
       const recent = tPts.slice(-3);
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -3061,16 +3102,21 @@
       candidates.sort((a, b) => (b.flow5mCr || 0) - (a.flow5mCr || 0));
       for (let i = 0; i < candidates.length && priority.length < 80; i++) pushIf(candidates[i]);
     }
+    for (let i = 0; i < priority.length; i++) {
+      const d = priority[i];
+      const trE = d && st.trailCache.get(d.sym);
+      if (trE && !trE.loading) appendLiveTrailTip(d, trE, now);
+    }
     const hasMissing = priority.some(d => d && !st.trailCache.has(d.sym));
-    const cadence = hasMissing ? 1200 : 4000;
+    const cadence = hasMissing ? 1200 : 2000;
     if (now - (st._lastWatchTrailSyncAt || 0) < cadence) return;
     st._lastWatchTrailSyncAt = now;
     let fetched = 0;
-    const batchMax = hasMissing ? 10 : 6;
+    const batchMax = hasMissing ? 10 : 12;
     for (let i = 0; i < priority.length; i++) {
       const d = priority[i];
       const cur = st.trailCache.get(d.sym);
-      if (!cur || (!cur.loading && (now - cur.ts) >= 40000)) {
+      if (!cur || (!cur.loading && (now - cur.ts) >= 10000)) {
         ensureSwarmTrail(d.sym);
         fetched++;
         if (fetched >= batchMax) break;
@@ -3083,7 +3129,7 @@
     if (!sym) return null;
     const now = Date.now();
     const cur = st.trailCache.get(sym);
-    if (cur && (cur.loading || (now - cur.ts) < 30000)) return cur;
+    if (cur && (cur.loading || (now - cur.ts) < 10000)) return cur;
     const entry = {
       ts: now, loading: true,
       pts: cur && Array.isArray(cur.pts) ? cur.pts : [],
@@ -3092,6 +3138,7 @@
       prevDays: cur && Array.isArray(cur.prevDays) ? cur.prevDays : [],
       buyDate: cur ? (cur.buyDate || null) : null,
       allPts: cur && Array.isArray(cur.allPts) ? cur.allPts : [],
+      zPts: cur && Array.isArray(cur.zPts) ? cur.zPts : undefined,
       buys: cur && Array.isArray(cur.buys) ? cur.buys : [],
       sells: cur && Array.isArray(cur.sells) ? cur.sells : [],
       signals: cur && Array.isArray(cur.signals) ? cur.signals : [],
@@ -3128,7 +3175,8 @@
             const dpts = entry.prevDays[di].pts;
             for (let pi = 0; pi < dpts.length; pi++) flat.push(dpts[pi]);
           }
-          for (let pi = 0; pi < entry.pts.length; pi++) flat.push(entry.pts[pi]);
+          entry.zPts = bucketTrailPts(entry.pts);
+          for (let pi = 0; pi < entry.zPts.length; pi++) flat.push(entry.zPts[pi]);
           entry.allPts = flat;
           if (Array.isArray(j.buys)) entry.buys = j.buys;
           if (Array.isArray(j.sells)) entry.sells = j.sells;
@@ -3608,7 +3656,7 @@
         return { urPct, brPct, ulPct, blPct, neverBl };
       }
     }
-    const pts = (tr && Array.isArray(tr.pts)) ? tr.pts : null;
+    const pts = trailZonePts(tr);
     if (!pts || !pts.length) return null;
     let urC = 0, brC = 0, ulC = 0, blC = 0, tot = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -3718,14 +3766,14 @@
     } else {
       let firstTxt = '';
       let barDwellMin = 0;
-      const pts = trailEntry && Array.isArray(trailEntry.pts) ? trailEntry.pts : null;
+      const pts = trailZonePts(trailEntry);
       if (pts && pts.length) {
         let trBars = 0;
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
           if (p && Number(p[0]) > 0 && Number(p[1]) >= 0.75) {
             trBars++;
-            if (!firstTxt && p[2]) firstTxt = String(p[2]);
+            if (!firstTxt && p[2]) firstTxt = String(p[2]).slice(0, 5);
           }
         }
         barDwellMin = trBars * 5;
@@ -4455,14 +4503,22 @@
         ctx.restore();
       }
 
-      // Today's session trail (09:15 -> Live): bright solid glowing trail
-      for (let i = 1; i < nP; i++) {
-        const [x0, y0] = toTrailScreen(pts[i - 1][0], pts[i - 1][1]);
-        const [x1, y1] = toTrailScreen(pts[i][0], pts[i][1]);
-        const frac = i / nP;
+      // Today's session trail (09:15 -> Live): bright solid glowing trail.
+      // Dense live path: segments batched into <=24 alpha/width bands (one stroke per band) to keep 80-trail frames cheap.
+      const nBands = Math.max(1, Math.min(24, nP - 1));
+      const perBand = (nP - 1) / nBands;
+      for (let bI = 0; bI < nBands; bI++) {
+        const iFrom = 1 + Math.floor(bI * perBand);
+        const iTo = bI === nBands - 1 ? nP - 1 : Math.floor((bI + 1) * perBand);
+        if (iTo < iFrom) continue;
+        const frac = iTo / nP;
+        const [x0, y0] = toTrailScreen(pts[iFrom - 1][0], pts[iFrom - 1][1]);
         ctx.beginPath();
         ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
+        for (let i = iFrom; i <= iTo; i++) {
+          const [x1, y1] = toTrailScreen(pts[i][0], pts[i][1]);
+          ctx.lineTo(x1, y1);
+        }
         ctx.strokeStyle = `rgba(${rgb},${((0.14 + 0.78 * frac) * alphaScale).toFixed(2)})`;
         ctx.lineWidth = (isPrimary ? 1.1 : 0.7) + (isPrimary ? 1.9 : 0.9) * frac;
         ctx.stroke();
