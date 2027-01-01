@@ -1,10 +1,11 @@
-# Active Task: Deployed v2209 / Operational
+# Active Task: Deployed v2210 / Operational
 
-Rocket Scanner v2209 deployed at 2027-01-01 10:52 IST. System operational and in sync with origin/master.
+Rocket Scanner v2210 deployed at 2027-01-01 10:58 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2210:** Upgrade > VWAP filter pill to VWAP >= +1% rising (Vel5m >= 0%)
 - **v2209:** True upward Buy Zone line-crossing detection with 10s emerald glow hold
 - **v2208:** Remove redundant Rockets filter pill and manual Stamp button from Swarm toolbar
 - **v2207:** Dynamic ±0.01% arm/trail GTT tuner, live helper P&L/toArm, Extension v1.8.1, No Gap↓ & 5D>=0% Swarm filters

@@ -82,7 +82,7 @@
     swarmFilters: {
       hideUc: true,          // default ON: excludes ucRoom > -900 && ucRoom <= 0.3 (when bandPct > 0)
       min2Cr: false,         // Dynamic Hot Flow: flow5mCr >= max(₹40L, live P85) & Market-Adj RelVol >= 2.5x
-      aboveVwap: false,      // vwapPct >= 0 (#1 best pill)
+      aboveVwap: false,      // vwapPct >= +1.0% & rising/flat (Vel5m >= 0%)
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
       noGapDown: false,      // exclude opening gap-down stocks (gapPct < 0)
       pos5d: false,          // exclude negative 5-day return stocks (ret5d < 0)
@@ -387,7 +387,7 @@
         }
       }
     }
-    if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
+    if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 1.0 && (!Number.isFinite(d.velPct) || d.velPct >= 0))) return false;
     if (flt.topRight && !isInTopRight(d)) return false;
     if (flt.noGapDown && Number.isFinite(d.gapPct) && d.gapPct < 0) return false;
     if (flt.pos5d && Number.isFinite(d.ret5d) && d.ret5d > -900 && d.ret5d < 0) return false;
@@ -1051,7 +1051,7 @@
           <span class="text-obs-t3 ml-0.5">Filter:</span>
           <button type="button" data-swarm-flt="hideUc" onclick="window.RSPond.toggleSwarmFilter('hideUc')" title="Exclude stocks pinned near Upper Circuit (ucRoom ≤ 0.3%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Hide UC</button>
           <button type="button" id="btnSwarmFiltHotFlow" data-swarm-flt="min2Cr" onclick="window.RSPond.toggleSwarmFilter('min2Cr')" title="Dynamic Flow: ≥₹40L/5m (Live P85, ₹40L floor) &amp; Market-Adj RelVol ≥ 2.5×" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">⚡ Hot Flow</button>
-          <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
+          <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks ≥ +1.0% above intraday VWAP and rising/flat (Vel5m ≥ 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">VWAP ≥ +1% ↗</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
           <button type="button" data-swarm-flt="noGapDown" onclick="window.RSPond.toggleSwarmFilter('noGapDown')" title="Exclude stocks that opened gap-down (gapPct &lt; 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">No Gap↓</button>
           <button type="button" data-swarm-flt="pos5d" onclick="window.RSPond.toggleSwarmFilter('pos5d')" title="Exclude stocks with negative 5-day return (5D &lt; 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">5D ≥ 0%</button>
