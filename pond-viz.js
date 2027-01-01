@@ -2326,23 +2326,38 @@
   const COMET_FIRING_VEL_PCT = 0.25; // Must be actively accelerating right now
   const WATCH_BZ_GLOW_MS = 10000; // 10s emerald glow & Live Rockets hold on true upward Buy Zone crossing
 
+  function isBuyZoneTracked(sym) {
+    if (!sym) return false;
+    return st.watchlist.has(sym) || sym === st.swarmPinSym || sym === st.swarmHoverSym;
+  }
+
   function evalWatchBuyZoneHit(d, bz, nowMs) {
     if (!d || !bz) return { activeX: false, activeY: false, freshHit: false };
     const now = nowMs || Date.now();
-    const velW = Number.isFinite(d.velPct) ? d.velPct : 0;
-    const risingX = Number.isFinite(d.prevDayPct) ? (d.dayPct >= d.prevDayPct && (d.dayPct > d.prevDayPct || velW > 0)) : (velW > 0);
-    const risingY = Number.isFinite(d.prevCir) ? (d.cir >= d.prevCir && (d.cir > d.prevCir || velW > 0)) : (velW > 0);
-    const hasX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc);
-    const hasY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc);
-    const crossX = hasX && Number.isFinite(d.prevDayPct) && Number.isFinite(d.dayPct) && d.prevDayPct < bz.xPoc && d.dayPct >= bz.xPoc;
-    const proxX = hasX && Number.isFinite(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.12 && risingX;
-    const crossY = hasY && Number.isFinite(d.prevCir) && Number.isFinite(d.cir) && d.prevCir < bz.yPoc && d.cir >= bz.yPoc;
-    const proxY = hasY && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.012 && risingY;
     let rec = st.watchBzHitState.get(d.sym);
     if (!rec) {
-      rec = { hitXAt: 0, hitYAt: 0, xPoc: bz.xPoc, yPoc: bz.yPoc };
+      rec = { hitXAt: 0, hitYAt: 0, xPoc: bz.xPoc, yPoc: bz.yPoc, lastDayPct: null, lastCir: null };
       st.watchBzHitState.set(d.sym, rec);
     }
+    const velW = Number.isFinite(d.velPct) ? d.velPct : 0;
+    const prevDp = Number.isFinite(rec.lastDayPct) ? rec.lastDayPct : d.prevDayPct;
+    const prevC = Number.isFinite(rec.lastCir) ? rec.lastCir : d.prevCir;
+    const risingX = Number.isFinite(prevDp) ? (d.dayPct >= prevDp && (d.dayPct > prevDp || velW > 0)) : (velW > 0);
+    const risingY = Number.isFinite(prevC) ? (d.cir >= prevC && (d.cir > prevC || velW > 0)) : (velW > 0);
+    const hasX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc);
+    const hasY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc);
+    const crossX = hasX && Number.isFinite(d.dayPct) && (
+      (Number.isFinite(rec.lastDayPct) && rec.lastDayPct < bz.xPoc && d.dayPct >= bz.xPoc) ||
+      (Number.isFinite(d.prevDayPct) && d.prevDayPct < bz.xPoc && d.dayPct >= bz.xPoc)
+    );
+    const proxX = hasX && Number.isFinite(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.12 && risingX;
+    const crossY = hasY && Number.isFinite(d.cir) && (
+      (Number.isFinite(rec.lastCir) && rec.lastCir < bz.yPoc && d.cir >= bz.yPoc) ||
+      (Number.isFinite(d.prevCir) && d.prevCir < bz.yPoc && d.cir >= bz.yPoc)
+    );
+    const proxY = hasY && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.012 && risingY;
+    if (Number.isFinite(d.dayPct)) rec.lastDayPct = d.dayPct;
+    if (Number.isFinite(d.cir)) rec.lastCir = d.cir;
     const freshX = crossX || proxX;
     const freshY = crossY || proxY;
     if (freshX) { rec.hitXAt = now; rec.xPoc = bz.xPoc; }
@@ -2360,7 +2375,7 @@
       if (!ms || ms.sym !== d.sym) continue;
       if ((ms._hitXAt && (now - ms._hitXAt) < 15000) || (ms._hitYAt && (now - ms._hitYAt) < 15000)) return true;
     }
-    if (st.watchlist.has(d.sym)) {
+    if (isBuyZoneTracked(d.sym)) {
       const tr = st.trailCache.get(d.sym);
       const bz = tr ? getCachedTrailBuyZone(d, tr, now) : null;
       if (bz) {
@@ -2738,6 +2753,13 @@
           if (Number.isFinite(row[16])) d.peakFlags = row[16];
         }
         d.r = flowRadiusFor(d.flow5mCr);
+        if (isBuyZoneTracked(d.sym) && passesSwarmFilters(d)) {
+          const trNow = st.trailCache.get(d.sym);
+          if (trNow && Array.isArray(trNow.pts) && trNow.pts.length >= 2) {
+            const bzNow = getCachedTrailBuyZone(d, trNow, Date.now());
+            if (bzNow) evalWatchBuyZoneHit(d, bzNow, Date.now());
+          }
+        }
         if (st.relTape.ready) {
           d.relDayPct = (Number.isFinite(d.dayPct) ? d.dayPct : 0) - (st.relTape.medianDayPct || 0);
           d.relVwapPct = (Number.isFinite(d.vwapPct) ? d.vwapPct : d.dayPct) - (st.relTape.medianVwapPct || 0);
@@ -4356,11 +4378,11 @@
       }
     }
 
-    // Watchlist Auto ◎ BUY ZONE Axis-Hit Emerald Alerts + 5-min Cooldown Chime (visible even when NOT hovered!)
-    if (st.watchlist.size > 0 && visibleDots.length > 0) {
+    // Watchlist + Hovered/Pinned Auto ◎ BUY ZONE Axis-Hit Emerald Flash (10s) + 5-min Cooldown Chime
+    if ((st.watchlist.size > 0 || st.swarmPinSym || st.swarmHoverSym) && visibleDots.length > 0) {
       for (let i = 0; i < visibleDots.length; i++) {
         const wd = visibleDots[i];
-        if (!wd || !st.watchlist.has(wd.sym)) continue;
+        if (!wd || !isBuyZoneTracked(wd.sym)) continue;
         if (!passesSwarmFilters(wd)) continue;
         const wtr = st.trailCache.get(wd.sym);
         if (!wtr || !Array.isArray(wtr.pts) || wtr.pts.length < 2) continue;
@@ -4371,9 +4393,12 @@
         const activeY = bzHit.activeY;
         if (!activeX && !activeY) continue;
 
+        const pulse = 0.5 + 0.5 * Math.sin(ts * 0.012);
         ctx.save();
-        ctx.strokeStyle = 'rgba(52,211,153,0.85)';
-        ctx.lineWidth = 1.8;
+        ctx.shadowColor = 'rgba(52,211,153,0.95)';
+        ctx.shadowBlur = 6 + pulse * 10;
+        ctx.strokeStyle = `rgba(52,211,153,${(0.55 + pulse * 0.45).toFixed(2)})`;
+        ctx.lineWidth = 1.8 + pulse * 1.4;
         ctx.setLineDash([6, 3]);
         if (activeX && Number.isFinite(bz.minCirC) && Number.isFinite(bz.maxCirC)) {
           const [lx, lyTop] = toTrailScreen(bz.xPoc, bz.maxCirC);
@@ -4400,12 +4425,12 @@
           ctx.beginPath();
           ctx.arc(gx, gy, 7 + ph * 18, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(52,211,153,${(1 - ph) * 0.90})`;
-          ctx.lineWidth = 2.0;
+          ctx.lineWidth = 2.0 + pulse * 0.8;
           ctx.stroke();
           ctx.beginPath();
           ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
           ctx.strokeStyle = '#34d399';
-          ctx.lineWidth = 2.0;
+          ctx.lineWidth = 2.0 + pulse * 0.8;
           ctx.stroke();
           ctx.beginPath();
           ctx.arc(gx, gy, 2.7, 0, Math.PI * 2);
@@ -4426,7 +4451,7 @@
           if (st.chimeOn) playCometChime();
           logBuyZoneHit({
             sym: wd.sym,
-            source: 'watch_auto',
+            source: st.watchlist.has(wd.sym) ? 'watch_auto' : 'focus_auto',
             mode: bz.mode,
             hitPx: Number.isFinite(wd.ltp) ? wd.ltp : 0,
             hitDp: wd.dayPct,
