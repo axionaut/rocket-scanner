@@ -1141,6 +1141,7 @@
       sCanvas.addEventListener('mousedown', ev => { if (!st.crosshairMode) onDragStart('swarm', sCanvas, ev); });
       sCanvas.addEventListener('mousemove', ev => { if (!onDragMove('swarm', sCanvas, ev)) onSwarmMove(ev); });
       sCanvas.addEventListener('mouseup', ev => { if (!st.crosshairMode) onDragEnd('swarm', sCanvas, ev); });
+      sCanvas.addEventListener('mouseleave', ev => { if (st.drag && st.drag.view === 'swarm') onDragEnd('swarm', sCanvas, ev); });
       sCanvas.addEventListener('dblclick', () => { if (!st.crosshairMode) resetZoom('swarm'); });
       sCanvas.addEventListener('wheel', ev => onCanvasWheel('swarm', sCanvas, ev), { passive: false });
       sCanvas.addEventListener('contextmenu', ev => {
@@ -1296,7 +1297,8 @@
     const rect = canvas.getBoundingClientRect();
     const x = ev.clientX - rect.left;
     const y = ev.clientY - rect.top;
-    st.drag = { view, x0: x, y0: y, x1: x, y1: y, moved: false };
+    const cam0 = st.swarmCam;
+    st.drag = { view, x0: x, y0: y, x1: x, y1: y, moved: false, ox0: cam0 ? cam0.tox : 0, oy0: cam0 ? cam0.toy : 0 };
   }
 
   function onDragMove(view, canvas, ev) {
@@ -1304,9 +1306,22 @@
     const rect = canvas.getBoundingClientRect();
     st.drag.x1 = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
     st.drag.y1 = Math.max(0, Math.min(rect.height, ev.clientY - rect.top));
-    if (Math.hypot(st.drag.x1 - st.drag.x0, st.drag.y1 - st.drag.y0) > 6) {
+    if (!st.drag.moved && Math.hypot(st.drag.x1 - st.drag.x0, st.drag.y1 - st.drag.y0) > 6) {
       st.drag.moved = true;
       hideSwarmTooltip();
+    }
+    if (st.drag.moved) {
+      // Sir 1 Jan 2027: drag PANS the view (Ctrl+wheel zooms). Clamped to world bounds; no-op at 1x.
+      const cam = st.swarmCam;
+      if (cam) {
+        const w = st.swarmCanvasW || rect.width;
+        const h = st.swarmCanvasH || rect.height;
+        cam.tox = st.drag.ox0 - (st.drag.x1 - st.drag.x0) / cam.z;
+        cam.toy = st.drag.oy0 - (st.drag.y1 - st.drag.y0) / cam.z;
+        clampCam(cam, w, h);
+        cam.ox = cam.tox; cam.oy = cam.toy;
+      }
+      canvas.style.cursor = 'grabbing';
     }
     return st.drag.moved;
   }
@@ -1315,31 +1330,11 @@
     if (!st.drag || st.drag.view !== view) return;
     const d = st.drag;
     st.drag = null;
-    const rect = canvas.getBoundingClientRect();
-    const x1 = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
-    const y1 = Math.max(0, Math.min(rect.height, ev.clientY - rect.top));
-    const bw = Math.abs(x1 - d.x0);
-    const bh = Math.abs(y1 - d.y0);
-    if (Math.max(bw, bh) > 12) {
-      st.suppressClickUntil = Date.now() + 220;
-      const w = st.swarmCanvasW || rect.width;
-      const h = st.swarmCanvasH || rect.height;
-      const cam = st.swarmCam;
-      const sxMin = Math.min(d.x0, x1);
-      const syMin = Math.min(d.y0, y1);
-      const wxMin = cam.ox + sxMin / cam.z;
-      const wyMin = cam.oy + syMin / cam.z;
-      const worldW = Math.max(12, bw / cam.z);
-      const worldH = Math.max(12, bh / cam.z);
-      const nextZ = Math.min(14, Math.min(w / worldW, h / worldH));
-      const worldCx = wxMin + worldW * 0.5;
-      const worldCy = wyMin + worldH * 0.5;
-      cam.tz = nextZ;
-      cam.tox = worldCx - (w / nextZ) * 0.5;
-      cam.toy = worldCy - (h / nextZ) * 0.5;
-      clampCam(cam, w, h);
-      updateResetZoomBtn();
-    }
+    // Drag = pan (applied live in onDragMove). Only suppress the click-to-pin when an actual pan happened.
+    if (d.moved) st.suppressClickUntil = Date.now() + 220;
+    const cam = st.swarmCam;
+    canvas.style.cursor = (cam && cam.tz > 1.02) ? 'grab' : '';
+    updateResetZoomBtn();
   }
 
   function onCanvasWheel(view, canvas, ev) {
@@ -1366,7 +1361,7 @@
   }
 
   function drawRubberBand(ctx, view) {
-    if (!st.drag || st.drag.view !== view || !st.drag.moved) return;
+    if (!st.drag || st.drag.view !== view || !st.drag.moved || !st.drag.legacyBand) return; // pan mode: no rubber band
     const x = Math.min(st.drag.x0, st.drag.x1);
     const y = Math.min(st.drag.y0, st.drag.y1);
     const rw = Math.abs(st.drag.x1 - st.drag.x0);
@@ -3799,6 +3794,25 @@
       ? getCachedTrailBuyZone(d, trailEntry, Date.now())
       : null;
     const sellZoneInfo = d.held ? evalHeldSellZoneHit(d, szBz, Date.now()) : { active: false, reason: '' };
+    // Sir 1 Jan 2027: UC/LC circuit band in hover/pinned card (client-only, derived from SSE bandPct + ltp/dayPct; never NaN, hidden if unknown)
+    let circuitRowHtml = '';
+    if (d.bandPct === 0) {
+      circuitRowHtml = `<div class="text-obs-t3">Circuit</div><div class="text-right text-obs-t2">No Band</div>`;
+    } else if (fin(d.bandPct) && d.bandPct > 0 && d.bandPct < 100 && fin(d.ltp) && d.ltp > 0 && fin(d.dayPct) && (1 + d.dayPct / 100) > 0.01) {
+      const pc = d.ltp / (1 + d.dayPct / 100);
+      const ucPx = Math.round(pc * (1 + d.bandPct / 100) * 20) / 20;
+      const lcPx = Math.round(pc * (1 - d.bandPct / 100) * 20) / 20;
+      if (fin(ucPx) && fin(lcPx) && ucPx > 0 && lcPx > 0) {
+        const ucDist = ((ucPx - d.ltp) / d.ltp) * 100;
+        const lcDist = ((lcPx - d.ltp) / d.ltp) * 100;
+        const ucLocked = ucDist <= 0.05;
+        const lcLocked = lcDist >= -0.05;
+        const lockTag = ucLocked
+          ? ' <span class="px-1 rounded bg-rose-500/25 border border-rose-400/60 text-rose-200 font-bold">UC-LOCKED</span>'
+          : (lcLocked ? ' <span class="px-1 rounded bg-sky-500/25 border border-sky-400/60 text-sky-200 font-bold">LC-LOCKED</span>' : '');
+        circuitRowHtml = `<div class="text-obs-t3">Circuit ${d.bandPct}%</div><div class="text-right text-obs-t1">UC ₹${ucPx.toFixed(2)} <span class="text-emerald-300">(+${Math.max(0, ucDist).toFixed(2)}%)</span> · LC ₹${lcPx.toFixed(2)} <span class="text-rose-300">(−${Math.abs(Math.min(0, lcDist)).toFixed(2)}%)</span>${lockTag}</div>`;
+      }
+    }
     const peersCnt = Number.isFinite(d.sectorPeers) ? Math.max(0, Math.round(d.sectorPeers)) : 0;
     const peersHtml = peersCnt >= 2
       ? `<span class="text-emerald-300 font-semibold">${peersCnt}▲ surging</span>`
@@ -3895,6 +3909,7 @@
         ${renderQuadBudgetRow(trailEntry, st.microMap.get(d.sym)?.data)}
         ${watchSinceRowHtml}
         <div class="text-obs-t3">Sector Peers</div><div class="text-right">${peersHtml}</div>
+        ${circuitRowHtml}
         ${ctx5dRowHtml}
         <div class="text-obs-t3">Turnover</div><div class="text-right text-obs-t1">₹${d.turnCr.toFixed(2)} Cr</div>
       </div>

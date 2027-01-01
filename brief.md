@@ -1,10 +1,11 @@
-# Active Task: Deployed v2219 / Operational
+# Active Task: Deployed v2220 / Operational
 
-Rocket Scanner v2219 deployed at 2027-01-01 13:18 IST. System operational and in sync with origin/master.
+Rocket Scanner v2220 deployed at 2027-01-01 14:15 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2220:** Smart D-058 dynamic GTT tuner (+0.01% profit / -0.01% loss, arm-vs-trail + 30m post-sell override -> +0.65%/-0.28%), GTT sell detection & cleanup fix, drag-to-pan Swarm canvas, UC/LC hover card row
 - **v2219:** Swarm trails = dots' own real-time recorded live path (server livePath recorder + dense trail pts, banded fade, 10s refresh); zones/QuadTime use same path
 - **v2218:** Add 1m 4-Quadrant Time-Budget micro-bar (UR/BR/UL/BL + BL 0% / UR RESIDENT) and remove 1m Tape row truncation
 - **v2217:** Consolidate single-source-of-truth 1m Buy/Sell flashes, kill +1.31% legacy GTT leak, P&L-aware Sell Zone

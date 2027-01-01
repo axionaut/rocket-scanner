@@ -1,5 +1,5 @@
-const BUILD_TS='2027-01-01 13:18 IST'; // release build date (IST)
-const APP_VERSION=2219;
+const BUILD_TS='2027-01-01 14:15 IST'; // release build date (IST)
+const APP_VERSION=2220;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8873,13 +8873,15 @@ async function loadProfitLockStatus(){
     const aPct=Number(j.dynamicGtt.armPct);
     const tPct=Number(j.dynamicGtt.trailPct);
     if(Number.isFinite(aPct)&&Number.isFinite(tPct)){
-      const nextP=j.dynamicGtt.activeParam||'arm';
+      const lastParam=j.dynamicGtt.activeParam||'arm';
       const lastP=j.dynamicGtt.lastSellProfitPct;
+      const lastReason=j.dynamicGtt.lastReason||'';
       const lastTxt=Number.isFinite(Number(lastP))?` · last sell: ${Number(lastP)>=0?'+':''}${Number(lastP).toFixed(2)}%`:'';
-      window._rsDynamicGtt={armPct:aPct,trailPct:tPct,activeParam:nextP,lastSellProfitPct:lastP??null};
+      const reasonTxt=lastReason?` · ${lastReason}`:` · smart (${lastParam})`;
+      window._rsDynamicGtt={armPct:aPct,trailPct:tPct,activeParam:lastParam,lastReason:lastReason||null,lastSellProfitPct:lastP??null};
       if(badge){
         badge.textContent=`Trail GTT +${aPct.toFixed(2)}% / -${tPct.toFixed(2)}%`;
-        badge.title=`Green-Winner Trail GTT (D-057 dynamic): arms at +${aPct.toFixed(2)}% above cost, trails -${tPct.toFixed(2)}% upward only · next tune: ${nextP}${lastTxt} · Never overwrites any manual Zerodha GTT · Zero Auto-Buy / Zero Auto-Sell IOC`;
+        badge.title=`Green-Winner Trail GTT (D-058 smart dynamic): arms at +${aPct.toFixed(2)}% above cost, trails -${tPct.toFixed(2)}% upward only${reasonTxt}${lastTxt} · Never overwrites any manual Zerodha GTT · Zero Auto-Buy / Zero Auto-Sell IOC`;
       }
     }
   }
