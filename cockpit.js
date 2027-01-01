@@ -1229,7 +1229,7 @@
         const on = sellSpan.textContent.trim() === 'ON';
         $('lblAutoSell').textContent = sellSpan.textContent.trim() || '—';
         $('btnAutoSell').className = on ? BTN_ON : BTN_OFF_SELL;
-        $('btnAutoSell').title = 'Server-side Kite Sell GTT only: arms at +0.60%, trails -0.26% w/ Zerodha default step · Zero Auto-Sell IOC / Zero Loss Trim';
+        $('btnAutoSell').title = 'Server-side Kite Sell GTT only: arms at +0.65%, trails -0.26% w/ Zerodha default step · Zero Auto-Sell IOC / Zero Loss Trim';
       }
       const g = $('goalBtn');
       if (g && $('btnGoal')) {
