@@ -76,6 +76,7 @@
     watchlist: new Set(),    // user-starred tickers (persisted in localStorage + /api/watchlist)
     watchMeta: {},           // sym -> { date, t, min, px, dp, cir } timestamped when starred (today IST)
     watchBzChimeAt: new Map(), // sym -> ts (5-min cooldown per watched stock for auto BUY ZONE chime)
+    watchBzHitState: new Map(), // sym -> { hitXAt, hitYAt, xPoc, yPoc } (10s emerald glow hold on upward Buy Zone crossing)
     watchlistSynced: false,
     _lastWatchTrailSyncAt: 0,
     swarmFilters: {
@@ -2323,6 +2324,33 @@
 
   const COMET_LIVE_TTL_MS = 30000; // 30s strict freshness; ZERO sticky latch for already-fired comets
   const COMET_FIRING_VEL_PCT = 0.25; // Must be actively accelerating right now
+  const WATCH_BZ_GLOW_MS = 10000; // 10s emerald glow & Live Rockets hold on true upward Buy Zone crossing
+
+  function evalWatchBuyZoneHit(d, bz, nowMs) {
+    if (!d || !bz) return { activeX: false, activeY: false, freshHit: false };
+    const now = nowMs || Date.now();
+    const velW = Number.isFinite(d.velPct) ? d.velPct : 0;
+    const risingX = Number.isFinite(d.prevDayPct) ? (d.dayPct >= d.prevDayPct && (d.dayPct > d.prevDayPct || velW > 0)) : (velW > 0);
+    const risingY = Number.isFinite(d.prevCir) ? (d.cir >= d.prevCir && (d.cir > d.prevCir || velW > 0)) : (velW > 0);
+    const hasX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc);
+    const hasY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc);
+    const crossX = hasX && Number.isFinite(d.prevDayPct) && Number.isFinite(d.dayPct) && d.prevDayPct < bz.xPoc && d.dayPct >= bz.xPoc;
+    const proxX = hasX && Number.isFinite(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.12 && risingX;
+    const crossY = hasY && Number.isFinite(d.prevCir) && Number.isFinite(d.cir) && d.prevCir < bz.yPoc && d.cir >= bz.yPoc;
+    const proxY = hasY && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.012 && risingY;
+    let rec = st.watchBzHitState.get(d.sym);
+    if (!rec) {
+      rec = { hitXAt: 0, hitYAt: 0, xPoc: bz.xPoc, yPoc: bz.yPoc };
+      st.watchBzHitState.set(d.sym, rec);
+    }
+    const freshX = crossX || proxX;
+    const freshY = crossY || proxY;
+    if (freshX) { rec.hitXAt = now; rec.xPoc = bz.xPoc; }
+    if (freshY) { rec.hitYAt = now; rec.yPoc = bz.yPoc; }
+    const activeX = hasX && rec.hitXAt > 0 && (now - rec.hitXAt) < WATCH_BZ_GLOW_MS;
+    const activeY = hasY && rec.hitYAt > 0 && (now - rec.hitYAt) < WATCH_BZ_GLOW_MS;
+    return { activeX, activeY, freshHit: freshX || freshY };
+  }
 
   function isActiveBuyZoneHit(d, nowMs) {
     if (!d || !passesSwarmFilters(d)) return false;
@@ -2336,12 +2364,8 @@
       const tr = st.trailCache.get(d.sym);
       const bz = tr ? getCachedTrailBuyZone(d, tr, now) : null;
       if (bz) {
-        const velW = Number.isFinite(d.velPct) ? d.velPct : 0;
-        const risingX = Number.isFinite(d.prevDayPct) ? (d.dayPct >= d.prevDayPct && (d.dayPct > d.prevDayPct || velW > 0)) : (velW > 0);
-        const risingY = Number.isFinite(d.prevCir) ? (d.cir >= d.prevCir && (d.cir > d.prevCir || velW > 0)) : (velW > 0);
-        const hitX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc) && Number.isFinite(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.12 && risingX;
-        const hitY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc) && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.012 && risingY;
-        if (hitX || hitY) return true;
+        const hit = evalWatchBuyZoneHit(d, bz, now);
+        if (hit.activeX || hit.activeY) return true;
       }
     }
     return false;
@@ -4342,18 +4366,16 @@
         if (!wtr || !Array.isArray(wtr.pts) || wtr.pts.length < 2) continue;
         const bz = getCachedTrailBuyZone(wd, wtr, nowMs);
         if (!bz) continue;
-        const velW = Number.isFinite(wd.velPct) ? wd.velPct : 0;
-        const risingX = Number.isFinite(wd.prevDayPct) ? (wd.dayPct >= wd.prevDayPct && (wd.dayPct > wd.prevDayPct || velW > 0)) : (velW > 0);
-        const risingY = Number.isFinite(wd.prevCir) ? (wd.cir >= wd.prevCir && (wd.cir > wd.prevCir || velW > 0)) : (velW > 0);
-        const hitX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc) && Number.isFinite(wd.dayPct) && Math.abs(wd.dayPct - bz.xPoc) <= 0.12 && risingX;
-        const hitY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc) && Number.isFinite(wd.cir) && Math.abs(wd.cir - bz.yPoc) <= 0.012 && risingY;
-        if (!hitX && !hitY) continue;
+        const bzHit = evalWatchBuyZoneHit(wd, bz, nowMs);
+        const activeX = bzHit.activeX;
+        const activeY = bzHit.activeY;
+        if (!activeX && !activeY) continue;
 
         ctx.save();
         ctx.strokeStyle = 'rgba(52,211,153,0.85)';
         ctx.lineWidth = 1.8;
         ctx.setLineDash([6, 3]);
-        if (hitX && Number.isFinite(bz.minCirC) && Number.isFinite(bz.maxCirC)) {
+        if (activeX && Number.isFinite(bz.minCirC) && Number.isFinite(bz.maxCirC)) {
           const [lx, lyTop] = toTrailScreen(bz.xPoc, bz.maxCirC);
           const [, lyBot] = toTrailScreen(bz.xPoc, bz.minCirC);
           ctx.beginPath();
@@ -4361,7 +4383,7 @@
           ctx.lineTo(lx, Math.max(lyTop, lyBot) + 14);
           ctx.stroke();
         }
-        if (hitY && Number.isFinite(bz.minDp) && Number.isFinite(bz.maxDp)) {
+        if (activeY && Number.isFinite(bz.minDp) && Number.isFinite(bz.maxDp)) {
           const [lxL, ly] = toTrailScreen(bz.minDp, bz.yPoc);
           const [lxR] = toTrailScreen(bz.maxDp, bz.yPoc);
           ctx.beginPath();
