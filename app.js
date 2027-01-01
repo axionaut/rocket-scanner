@@ -1,5 +1,5 @@
-const BUILD_TS='2027-01-01 09:41 IST'; // release build date (IST)
-const APP_VERSION=2206;
+const BUILD_TS='2027-01-01 10:35 IST'; // release build date (IST)
+const APP_VERSION=2207;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8867,7 +8867,22 @@ async function loadProfitLockStatus(){
   if(j.ruleReplay)acceptRuleReplay(j.ruleReplay);
   const bySym=new Map();
   for(const p of j.positions){if(p&&p.sym)bySym.set(normSym(p.sym),p);}
-  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),combinedScores:j.combinedScores||{},executionControls:j.executionControls||null,positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},optionChain:j.optionChain||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  PROFIT_LOCK_STATUS={bySym,at:j.asOf||Date.now(),dynamicGtt:j.dynamicGtt||null,combinedScores:j.combinedScores||{},executionControls:j.executionControls||null,positionOutlook:j.positionOutlook||{},eventRisks:j.eventRisks||{},optionChain:j.optionChain||{},lossBudget:j.lossBudget||null,legacyUnwind:j.legacyUnwind||null,opportunitySwap:j.opportunitySwap||null,entryPeaks:Array.isArray(j.entryPeaks)?j.entryPeaks:[],mlotHistory:j.mlotHistory||null,mlotObservations:Array.isArray(j.mlotObservations)?j.mlotObservations:[],bracket:j.bracket||null};
+  if(j.dynamicGtt&&typeof document!=='undefined'){
+    const badge=document.getElementById('lblManualGttBadge');
+    const aPct=Number(j.dynamicGtt.armPct);
+    const tPct=Number(j.dynamicGtt.trailPct);
+    if(Number.isFinite(aPct)&&Number.isFinite(tPct)){
+      const nextP=j.dynamicGtt.activeParam||'arm';
+      const lastP=j.dynamicGtt.lastSellProfitPct;
+      const lastTxt=Number.isFinite(Number(lastP))?` · last sell: ${Number(lastP)>=0?'+':''}${Number(lastP).toFixed(2)}%`:'';
+      window._rsDynamicGtt={armPct:aPct,trailPct:tPct,activeParam:nextP,lastSellProfitPct:lastP??null};
+      if(badge){
+        badge.textContent=`Trail GTT +${aPct.toFixed(2)}% / -${tPct.toFixed(2)}%`;
+        badge.title=`Green-Winner Trail GTT (D-057 dynamic): arms at +${aPct.toFixed(2)}% above cost, trails -${tPct.toFixed(2)}% upward only · next tune: ${nextP}${lastTxt} · Never overwrites any manual Zerodha GTT · Zero Auto-Buy / Zero Auto-Sell IOC`;
+      }
+    }
+  }
   if(j.financialGoal)applyFinancialGoal(j.financialGoal);
   const funding=document.getElementById('fLossFunding');if(funding&&!lossFundingDirty&&document.activeElement!==funding&&Number.isFinite(j.lossBudget?.fundingShare))funding.value=+(j.lossBudget.fundingShare*100).toFixed(2);
   const ob=j.openingBasis&&typeof j.openingBasis==='object'?j.openingBasis:{},day=j.openingBasisDay||null,next={};
@@ -10363,9 +10378,10 @@ function buildOpenPositionsPanel(query=''){
     const diffRs=(avg&&ltp)?+(ltp-avg).toFixed(2):null;
     const daysHeld=getOpenPositionDaysHeld(pos.symbol,qty);
     const gtts=kiteGttsFor(pos.symbol)||[];
+    const _dynArmMult=1+((Number(PROFIT_LOCK_STATUS?.dynamicGtt?.armPct)||0.65)/100);
     openAll.push({
       status:'open',sym:pos.symbol,qty,buyPrice:avg,capital,ltpOrSell:ltp,diffRs,daysHeld,
-      gtts,armPx:avg?+(avg*1.0065).toFixed(2):null,
+      gtts,armPx:avg?+(avg*_dynArmMult).toFixed(2):null,
       charges:null,feePct:null,netPnl:pnlRs,netPnlPct:pnlPct,scannerRow
     });
   });

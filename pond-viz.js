@@ -84,6 +84,8 @@
       aboveVwap: false,      // vwapPct >= 0 (#1 best pill)
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
       rockets: false,        // active Breakaway Comet or Rocket Day Drift (>= 0.45)
+      noGapDown: false,      // exclude opening gap-down stocks (gapPct < 0)
+      pos5d: false,          // exclude negative 5-day return stocks (ret5d < 0)
     },
     sectorSort: 'dayPct',    // 'dayPct' (default) | 'flow5m' | 'hodCnt'
     trailCache: new Map(),   // sym -> { ts, loading, pts: [[dayPct, cir, hhmm], ...] } (30s TTL)
@@ -118,6 +120,7 @@
     wavefronts: [],         // top surging sectors
     chimeOn: true,
     frozenClose: false,     // true when backend serves frozen market-close Swarm snapshot outside 09:00-15:30 IST
+    dynamicGtt: { armPct: 0.65, trailPct: 0.26 }, // live dynamic Green-Winner Trail GTT params (D-053/D-057)
     frozenDate: null,       // 'YYYY-MM-DD' of frozen close session
   };
 
@@ -227,6 +230,25 @@
   }
 
 
+  function syncDynamicGtt(bp) {
+    if (!bp || typeof bp !== 'object') return;
+    const a = Number(bp.armPct);
+    const t = Number(bp.trailPct);
+    if (fin(a) && a > 0) st.dynamicGtt.armPct = a;
+    if (fin(t) && Math.abs(t) > 0) st.dynamicGtt.trailPct = Math.abs(t);
+  }
+
+  function getLiveGttParams() {
+    const w = (typeof window !== 'undefined' && window._rsDynamicGtt && typeof window._rsDynamicGtt === 'object') ? window._rsDynamicGtt : null;
+    const s = st.dynamicGtt || null;
+    const rawArm = (w && fin(Number(w.armPct))) ? Number(w.armPct) : (s && fin(s.armPct) ? s.armPct : 0.65);
+    const rawTrail = (w && fin(Number(w.trailPct))) ? Math.abs(Number(w.trailPct)) : (s && fin(s.trailPct) ? Math.abs(s.trailPct) : 0.26);
+    return {
+      armPct: rawArm > 0 ? rawArm : 0.65,
+      trailPct: rawTrail > 0 ? rawTrail : 0.26,
+    };
+  }
+
   async function fetchPondData(force) {
     if (st.mode !== 'pond') return;
     if (st.fetching) return;
@@ -239,6 +261,8 @@
       ]);
       const jTop = rTop.ok ? await rTop.json() : null;
       const jHeld = rHeld.ok ? await rHeld.json() : null;
+      if (jTop && jTop.bracketParams) syncDynamicGtt(jTop.bracketParams);
+      if (jHeld && jHeld.bracketParams) syncDynamicGtt(jHeld.bracketParams);
       st.lastFetchAt = Date.now();
       ingestRows(jTop && Array.isArray(jTop.stocks) ? jTop.stocks : [], jHeld && Array.isArray(jHeld.stocks) ? jHeld.stocks : []);
     } catch (_) {
@@ -366,6 +390,8 @@
     if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
     if (flt.topRight && !isInTopRight(d)) return false;
     if (flt.rockets && !isRocketOrComet(d)) return false;
+    if (flt.noGapDown && Number.isFinite(d.gapPct) && d.gapPct < 0) return false;
+    if (flt.pos5d && Number.isFinite(d.ret5d) && d.ret5d > -900 && d.ret5d < 0) return false;
     return true;
   }
 
@@ -627,7 +653,7 @@
       if (!j || typeof j !== 'object') return;
       if (['tradeable', 'all', 'watch'].includes(j.swarmScope)) st.swarmScope = j.swarmScope;
       if (j.filters && typeof j.filters === 'object') {
-        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'topRight', 'rockets']) {
+        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'topRight', 'rockets', 'noGapDown', 'pos5d']) {
           if (typeof j.filters[k] === 'boolean') st.swarmFilters[k] = j.filters[k];
         }
       }
@@ -645,6 +671,8 @@
           aboveVwap: !!st.swarmFilters.aboveVwap,
           topRight: !!st.swarmFilters.topRight,
           rockets: !!st.swarmFilters.rockets,
+          noGapDown: !!st.swarmFilters.noGapDown,
+          pos5d: !!st.swarmFilters.pos5d,
         },
         chimeOn: !!st.chimeOn,
       }));
@@ -984,6 +1012,8 @@
         st.swarmFilters.aboveVwap = false;
         st.swarmFilters.topRight = false;
         st.swarmFilters.rockets = false;
+        st.swarmFilters.noGapDown = false;
+        st.swarmFilters.pos5d = false;
       }
       if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym) && !d.held) {
         st.swarmScope = (d.tradeable || d.held) ? 'tradeable' : 'all';
@@ -1009,32 +1039,34 @@
     if (!host || st.mounted) return;
     st.mounted = true;
     host.innerHTML = `
-      <div class="shrink-0 px-3.5 py-1.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <button type="button" data-pond-sub="swarm" onclick="window.RSPond.setSubView('swarm')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">✨ Universe Swarm</button>
-          <button type="button" data-pond-sub="sectors" onclick="window.RSPond.setSubView('sectors')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🪐 Sector Gravity</button>
-          <button type="button" data-pond-sub="runway" onclick="window.RSPond.setSubView('runway')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🛫 Holdings Runway</button>
+      <div class="shrink-0 px-3 py-1.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-1.5">
+        <div class="flex items-center gap-1 flex-wrap">
+          <button type="button" data-pond-sub="swarm" onclick="window.RSPond.setSubView('swarm')" class="pond-sub-btn px-2 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">✨ Universe Swarm</button>
+          <button type="button" data-pond-sub="sectors" onclick="window.RSPond.setSubView('sectors')" class="pond-sub-btn px-2 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🪐 Sector Gravity</button>
+          <button type="button" data-pond-sub="runway" onclick="window.RSPond.setSubView('runway')" class="pond-sub-btn px-2 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🛫 Holdings Runway</button>
           <div id="pondActiveSectorPill" class="hidden inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-cyan-400/60 bg-cyan-500/20 text-cyan-200 font-mono text-[11px]"></div>
         </div>
-        <div id="swarmControlBar" class="flex items-center gap-1.5 flex-wrap font-mono text-[11px]">
-          <span class="text-obs-t3 mr-1"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> stocks</span>
+        <div id="swarmControlBar" class="flex items-center gap-1 flex-wrap font-mono text-[11px]">
+          <span class="text-obs-t3 mr-0.5"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> stocks</span>
           <span class="text-obs-t3">Scope:</span>
           <button type="button" data-swarm-scp="tradeable" onclick="window.RSPond.setSwarmScope('tradeable')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">Tradeable</button>
           <button type="button" data-swarm-scp="all" onclick="window.RSPond.setSwarmScope('all')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">All</button>
           <button type="button" id="btnSwarmScopeWatch" data-swarm-scp="watch" onclick="window.RSPond.setSwarmScope('watch')" title="Show only Watchlisted stocks" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">★ Watch</button>
-          <span class="text-obs-t3 ml-1">Filter:</span>
+          <span class="text-obs-t3 ml-0.5">Filter:</span>
           <button type="button" data-swarm-flt="hideUc" onclick="window.RSPond.toggleSwarmFilter('hideUc')" title="Exclude stocks pinned near Upper Circuit (ucRoom ≤ 0.3%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Hide UC</button>
           <button type="button" id="btnSwarmFiltHotFlow" data-swarm-flt="min2Cr" onclick="window.RSPond.toggleSwarmFilter('min2Cr')" title="Dynamic Flow: ≥₹40L/5m (Live P85, ₹40L floor) &amp; Market-Adj RelVol ≥ 2.5×" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">⚡ Hot Flow</button>
           <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
           <button type="button" id="btnSwarmFiltRockets" data-swarm-flt="rockets" onclick="window.RSPond.toggleSwarmFilter('rockets')" title="Isolate active Rockets & Breakaway Comets (live Comet or Rocket Day Drift)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">🚀 Rockets</button>
+          <button type="button" data-swarm-flt="noGapDown" onclick="window.RSPond.toggleSwarmFilter('noGapDown')" title="Exclude stocks that opened gap-down (gapPct &lt; 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">No Gap↓</button>
+          <button type="button" data-swarm-flt="pos5d" onclick="window.RSPond.toggleSwarmFilter('pos5d')" title="Exclude stocks with negative 5-day return (5D &lt; 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">5D ≥ 0%</button>
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
         </div>
-        <div class="flex items-center gap-1.5 font-mono text-[11px] shrink-0">
-          <button id="btnSwarmCrosshair" type="button" onclick="window.RSPond.toggleCrosshair()" title="Crosshair Stamp mode: click canvas to drop manual pins (click pin to remove, Shift+click or right-click to clear all, Esc to exit)" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⊕ Stamp</button>
-          <button id="btnPondResetZoom" type="button" onclick="window.RSPond.resetZoom()" title="Reset zoom (or double-click / Esc)" class="hidden px-2.5 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 cursor-pointer transition-all">🔍 Reset Zoom</button>
-          <button id="btnPondExpand" type="button" onclick="window.RSPond.toggleExpand()" title="Fill browser viewport (Esc to exit)" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⤢ Expand</button>
-          <button id="btnPondFullscreen" type="button" onclick="window.RSPond.toggleFullscreen()" title="True monitor fullscreen" class="px-2.5 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⛶ Fullscreen</button>
+        <div class="flex items-center gap-1 font-mono text-[11px] shrink-0">
+          <button id="btnSwarmCrosshair" type="button" onclick="window.RSPond.toggleCrosshair()" title="Crosshair Stamp mode: click canvas to drop manual pins (click pin to remove, Shift+click or right-click to clear all, Esc to exit)" class="px-2 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⊕ Stamp</button>
+          <button id="btnPondResetZoom" type="button" onclick="window.RSPond.resetZoom()" title="Reset zoom (or double-click / Esc)" class="hidden px-2 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 cursor-pointer transition-all">🔍 Reset Zoom</button>
+          <button id="btnPondExpand" type="button" onclick="window.RSPond.toggleExpand()" title="Fill browser viewport (Esc to exit)" class="px-2 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⤢ Expand</button>
+          <button id="btnPondFullscreen" type="button" onclick="window.RSPond.toggleFullscreen()" title="True monitor fullscreen" class="px-2 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⛶ Fullscreen</button>
         </div>
       </div>
 
@@ -1445,11 +1477,13 @@
         if (j.status) lastStatus = String(j.status).trim();
         if (j.note) lastNote = String(j.note).trim();
         if (stLow === 'done' || (j.filled > 0 && stLow === 'complete')) {
-          finish('ok', `Filled (${j.filled}/${j.qty})${isSell ? '' : ' · Trail GTT +0.65%'}`, true);
+          const gtt = getLiveGttParams();
+          finish('ok', `Filled (${j.filled}/${j.qty})${isSell ? '' : ` · Trail GTT +${gtt.armPct.toFixed(2)}% / -${gtt.trailPct.toFixed(2)}%`}`, true);
           return;
         }
         if (stLow === 'partial') {
-          finish('ok', `Partial Fill (${j.filled}/${j.qty})${lastNote ? ' · ' + lastNote : ''}${isSell ? '' : ' · Trail GTT +0.65%'}`, true);
+          const gtt = getLiveGttParams();
+          finish('ok', `Partial Fill (${j.filled}/${j.qty})${lastNote ? ' · ' + lastNote : ''}${isSell ? '' : ` · Trail GTT +${gtt.armPct.toFixed(2)}% / -${gtt.trailPct.toFixed(2)}%`}`, true);
           return;
         }
         if (['expired', 'failed', 'rejected', 'cancelled', 'skipped', 'blocked', 'error'].includes(stLow)) {
@@ -1493,7 +1527,8 @@
           if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries({ skipQueuePoll: true, orderId: j.orderId }).catch(() => {});
           pollBridgeStatus(sym, j.orderId, false);
         } else {
-          const okMsg = `SUBMITTED #${j.orderId} · ${j.qty} sh (≤ ₹${j.limitPx} cap) · Trail GTT +0.65%`;
+          const gtt = getLiveGttParams();
+          const okMsg = `SUBMITTED #${j.orderId} · ${j.qty} sh (≤ ₹${j.limitPx} cap) · Trail GTT +${gtt.armPct.toFixed(2)}% / -${gtt.trailPct.toFixed(2)}%`;
           st.iocStatus.set(sym, { state: 'ok', msg: okMsg });
           triggerPostFillRefresh(sym);
           scheduleClearIocStatus(st.iocStatus, sym, okMsg, 12000);
@@ -1640,13 +1675,14 @@
     const buyL5Bad = (buySp !== null && buySp > 0.35) || (buyDep !== null && buyDep < 1.5);
     const buyL5Warn = !buyL5Bad && ((buySp !== null && buySp > 0.15) || (buyDep !== null && buyDep < 3));
     const buyL5Cls = buyL5Bad ? 'text-red-300 font-semibold' : buyL5Warn ? 'text-amber-300 font-semibold' : 'text-emerald-300 font-semibold';
+    const gtt = getLiveGttParams();
     const refPx = fin(plan.ltp) ? plan.ltp : (fin(plan.limitPx) ? plan.limitPx : (st.swarmBySym.get(sym)?.ltp || 0));
-    const armTargetPx = refPx > 0 ? (refPx * 1.0065) : null;
+    const armTargetPx = refPx > 0 ? (refPx * (1 + gtt.armPct / 100)) : null;
     return `
       <div class="mt-2 pt-2 border-t border-obs-border/60 space-y-1.5">
         <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
           <div class="text-obs-t3">L5 Spread / Depth</div><div class="text-right ${buyL5Cls}">${buySp !== null ? buySp.toFixed(2) + '%' : '—'} · ${buyDep !== null ? buyDep + 'x' : '—'}${buyL5Bad ? ' ⚠ THIN' : ''}</div>
-          ${armTargetPx ? `<div class="text-obs-t3">GTT Arm (+0.65%)</div><div class="text-right text-cyan-300 font-semibold">₹${armTargetPx.toFixed(2)}</div>` : ''}
+          ${armTargetPx ? `<div class="text-obs-t3">GTT Arm (+${gtt.armPct.toFixed(2)}% / -${gtt.trailPct.toFixed(2)}%)</div><div class="text-right text-cyan-300 font-semibold">₹${armTargetPx.toFixed(2)}</div>` : ''}
           <div class="text-obs-t3">Band / UC Room</div><div class="text-right text-obs-t1">${bandStr}</div>
           <div class="text-obs-t3">Post-Buy Free Cash</div><div class="text-right text-emerald-300">₹${inr(plan.postBuyFreeCashRs)}</div>
         </div>
@@ -1794,7 +1830,9 @@
       const retPct = (avg && fin(ltp)) ? ((ltp / avg) - 1) * 100 : 0;
       const mtmRs = (avg && fin(ltp) && qty) ? (ltp - avg) * qty : 0;
       totalMtm += mtmRs;
-      const armPct = (avg && fin(r.armPx)) ? ((r.armPx / avg) - 1) * 100 : 0.65;
+      const gtt = getLiveGttParams();
+      const armPct = (avg && fin(r.armPx)) ? ((r.armPx / avg) - 1) * 100 : gtt.armPct;
+      const trailPct = gtt.trailPct;
       const slPct = (avg && fin(r.slPx)) ? ((r.slPx / avg) - 1) * 100 : (fin(r.slPct) ? r.slPct : null);
       const greenArmed = slPct !== null && slPct >= 0;
 
@@ -1815,7 +1853,7 @@
               <span class="text-sm font-bold text-obs-t1 font-mono">${esc(r.symbol)}</span>
               <span class="text-[11px] font-mono text-obs-t3">${qty} sh @ ₹${fin(avg) ? avg.toFixed(2) : '—'}</span>
               <button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(r.sector || 'Other')}','swarm')" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-bg hover:bg-cyan-500/15 text-obs-t2 hover:text-cyan-200 border border-obs-border hover:border-cyan-400/40 cursor-pointer" title="Filter ${esc(r.sector || 'Other')} in Universe Swarm">${esc(r.sector || 'Other')}</button>
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${greenArmed ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/40' : retPct >= armPct ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-400/40' : 'bg-obs-bg text-obs-t2 border border-obs-border'}">${greenArmed ? 'GREEN GTT ARMED' : retPct >= armPct ? 'ARM READY (+0.65%)' : 'IN FLIGHT'}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${greenArmed ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/40' : retPct >= armPct ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-400/40' : 'bg-obs-bg text-obs-t2 border border-obs-border'}">${greenArmed ? 'GREEN GTT ARMED' : retPct >= armPct ? `ARM READY (+${armPct.toFixed(2)}%)` : 'IN FLIGHT'}</span>
             </div>
             <div class="flex items-center gap-3 font-mono text-xs">
               <span>LTP <strong class="text-obs-t1">₹${fin(ltp) ? ltp.toFixed(2) : '—'}</strong></span>
@@ -1838,9 +1876,9 @@
             <div class="absolute top-2.5 w-0.5 h-5 bg-slate-300" style="left:${pos(0)}%" title="Avg Cost">
               <span class="absolute top-5 -translate-x-1/2 text-[9px] font-mono text-slate-300 whitespace-nowrap">Cost</span>
             </div>
-            <!-- +0.65% Trail GTT Arm marker -->
-            <div class="absolute top-2.5 w-0.5 h-5 bg-cyan-400" style="left:${pos(armPct)}%" title="+0.65% Trail GTT Arm ₹${fin(armTargetPx) ? armTargetPx.toFixed(2) : '—'}">
-              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-cyan-300 whitespace-nowrap">+0.65% Arm</span>
+            <!-- Dynamic Trail GTT Arm marker -->
+            <div class="absolute top-2.5 w-0.5 h-5 bg-cyan-400" style="left:${pos(armPct)}%" title="+${armPct.toFixed(2)}% Trail GTT Arm (-${trailPct.toFixed(2)}% trail) ₹${fin(armTargetPx) ? armTargetPx.toFixed(2) : '—'}">
+              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-cyan-300 whitespace-nowrap">+${armPct.toFixed(2)}% Arm</span>
             </div>
             <!-- Active GTT marker -->
             ${slPct !== null ? `<div class="absolute top-2 w-1 h-6 rounded ${greenArmed ? 'bg-emerald-400' : 'bg-amber-400'}" style="left:${pos(slPct)}%" title="${greenArmed ? 'Green Trail GTT' : 'GTT'} ₹${fin(r.slPx) ? r.slPx.toFixed(2) : '—'}">
@@ -1853,9 +1891,9 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-obs-t3 pt-1">
-            <span>Arm Target (+0.65%): <strong class="text-obs-t1">${fin(armTargetPx) ? '₹' + armTargetPx.toFixed(2) : '—'}</strong></span>
-            <span>${retPct >= armPct ? '<strong class="text-emerald-300">Above +0.65% Arm</strong>' : `To +0.65% Arm: <strong class="text-cyan-300">+${distArm}%</strong>`}</span>
-            <span>Trail GTT: <strong class="text-obs-t1">${fin(r.slPx) ? '₹' + r.slPx.toFixed(2) + (slPct !== null ? ` (${pctStr(slPct)})` : '') : 'Not Armed'}</strong></span>
+            <span>GTT Arm (+${armPct.toFixed(2)}% / -${trailPct.toFixed(2)}%): <strong class="text-obs-t1">${fin(armTargetPx) ? '₹' + armTargetPx.toFixed(2) : '—'}</strong></span>
+            <span>${retPct >= armPct ? `<strong class="text-emerald-300">Above +${armPct.toFixed(2)}% Arm</strong>` : `To +${armPct.toFixed(2)}% Arm: <strong class="text-cyan-300">+${distArm}%</strong>`}</span>
+            <span>Trail GTT (-${trailPct.toFixed(2)}%): <strong class="text-obs-t1">${fin(r.slPx) ? '₹' + r.slPx.toFixed(2) + (slPct !== null ? ` (${pctStr(slPct)})` : '') : 'Not Armed'}</strong></span>
           </div>
         </div>
       `;
@@ -1974,7 +2012,7 @@
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
       const flt = st.swarmFilters;
-      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.topRight || flt.rockets || !!st.sectorFilter || !!st.swarmLegendFilter;
+      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.topRight || flt.rockets || flt.noGapDown || flt.pos5d || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
     updateHotFlowTitle();
@@ -2532,6 +2570,8 @@
       st.swarmFilters.aboveVwap = false;
       st.swarmFilters.topRight = false;
       st.swarmFilters.rockets = false;
+      st.swarmFilters.noGapDown = false;
+      st.swarmFilters.pos5d = false;
     }
     if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym) && !d.held) {
       st.swarmScope = (d.tradeable || d.held) ? 'tradeable' : 'all';
@@ -3411,16 +3451,18 @@
       const heldRow = st.bySym.get(d.sym);
       const avg = heldRow ? (heldRow.avgCost || parseAvgCost(heldRow)) : 0;
       if (avg > 0 && fin(d.ltp)) {
+        const gtt = getLiveGttParams();
         const retPct = ((d.ltp / avg) - 1) * 100;
-        const armPct = fin(heldRow.armPx) ? ((heldRow.armPx / avg) - 1) * 100 : 0.65;
+        const armPct = fin(heldRow.armPx) ? ((heldRow.armPx / avg) - 1) * 100 : gtt.armPct;
+        const trailPct = gtt.trailPct;
         const slPct = fin(heldRow.slPx) ? ((heldRow.slPx / avg) - 1) * 100 : (fin(heldRow.slPct) ? heldRow.slPct : null);
         if (slPct !== null && slPct >= 0) {
-          trailGttRowHtml = `<div class="text-obs-t3">Trail GTT</div><div class="text-right font-semibold text-emerald-300">ARMED${fin(heldRow.slPx) ? ' ₹' + heldRow.slPx.toFixed(2) : ''}</div>`;
+          trailGttRowHtml = `<div class="text-obs-t3">Trail GTT (-${trailPct.toFixed(2)}%)</div><div class="text-right font-semibold text-emerald-300">ARMED${fin(heldRow.slPx) ? ' ₹' + heldRow.slPx.toFixed(2) : ''}</div>`;
         } else if (retPct >= armPct) {
-          trailGttRowHtml = `<div class="text-obs-t3">Trail GTT</div><div class="text-right font-semibold text-emerald-300">ARM READY (${pctStr(retPct)})</div>`;
+          trailGttRowHtml = `<div class="text-obs-t3">Trail GTT (-${trailPct.toFixed(2)}%)</div><div class="text-right font-semibold text-emerald-300">ARM READY (${pctStr(retPct)})</div>`;
         } else {
           const armPx = fin(heldRow.armPx) ? heldRow.armPx : avg * (1 + armPct / 100);
-          trailGttRowHtml = `<div class="text-obs-t3">To +0.65% Arm</div><div class="text-right font-semibold text-cyan-300">+${(armPct - retPct).toFixed(2)}% (₹${armPx.toFixed(2)})</div>`;
+          trailGttRowHtml = `<div class="text-obs-t3">GTT Arm (+${armPct.toFixed(2)}% / -${trailPct.toFixed(2)}%)</div><div class="text-right font-semibold text-cyan-300">+${(armPct - retPct).toFixed(2)}% (₹${armPx.toFixed(2)})</div>`;
         }
       }
     }
@@ -4667,7 +4709,7 @@
   }
 
   function resetSwarmFilters() {
-    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, topRight: false, rockets: false };
+    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, topRight: false, rockets: false, noGapDown: false, pos5d: false };
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
     saveSwarmPrefsLocal();
@@ -4723,6 +4765,7 @@
   }
 
   function onCockpitPayload(p) {
+    if (p && p.bracketParams) syncDynamicGtt(p.bracketParams);
     if (st.mode !== 'pond') return;
     if (p && Array.isArray(p.stocks) && !st.rows.length) {
       ingestRows(p.stocks, []);

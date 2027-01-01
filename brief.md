@@ -1,10 +1,11 @@
-# Active Task: Deployed v2206 / Operational
+# Active Task: Deployed v2207 / Operational
 
-Rocket Scanner v2206 deployed at 2027-01-01 09:41 IST. System operational and in sync with origin/master.
+Rocket Scanner v2207 deployed at 2027-01-01 10:35 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2207:** Dynamic ±0.01% arm/trail GTT tuner, live helper P&L/toArm, Extension v1.8.1, No Gap↓ & 5D>=0% Swarm filters
 - **v2206:** P1 #2 sub-500ms Extension v1.8.0 bridge wake + Aria Swarm UX hover L5/GTT-arm, taller canvas & 1:1 filter parity
 - **v2205:** Raise D-053 green-winner GTT arming threshold from +0.60% to +0.65%
 - **v2204:** Kill legacy Buy-plan ntfy spam + unified Live Rockets ribbon + decoupled search + server-synced Watchlist meta/stamps + real liveRv + tick-safe GTT + 7/7 fail-closed QA gate
