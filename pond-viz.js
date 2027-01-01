@@ -83,7 +83,6 @@
       min2Cr: false,         // Dynamic Hot Flow: flow5mCr >= max(₹40L, live P85) & Market-Adj RelVol >= 2.5x
       aboveVwap: false,      // vwapPct >= 0 (#1 best pill)
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
-      rockets: false,        // active Breakaway Comet or Rocket Day Drift (>= 0.45)
       noGapDown: false,      // exclude opening gap-down stocks (gapPct < 0)
       pos5d: false,          // exclude negative 5-day return stocks (ret5d < 0)
     },
@@ -389,7 +388,6 @@
     }
     if (flt.aboveVwap && !(Number.isFinite(d.vwapPct) && d.vwapPct >= 0)) return false;
     if (flt.topRight && !isInTopRight(d)) return false;
-    if (flt.rockets && !isRocketOrComet(d)) return false;
     if (flt.noGapDown && Number.isFinite(d.gapPct) && d.gapPct < 0) return false;
     if (flt.pos5d && Number.isFinite(d.ret5d) && d.ret5d > -900 && d.ret5d < 0) return false;
     return true;
@@ -653,7 +651,7 @@
       if (!j || typeof j !== 'object') return;
       if (['tradeable', 'all', 'watch'].includes(j.swarmScope)) st.swarmScope = j.swarmScope;
       if (j.filters && typeof j.filters === 'object') {
-        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'topRight', 'rockets', 'noGapDown', 'pos5d']) {
+        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'topRight', 'noGapDown', 'pos5d']) {
           if (typeof j.filters[k] === 'boolean') st.swarmFilters[k] = j.filters[k];
         }
       }
@@ -670,7 +668,6 @@
           min2Cr: !!st.swarmFilters.min2Cr,
           aboveVwap: !!st.swarmFilters.aboveVwap,
           topRight: !!st.swarmFilters.topRight,
-          rockets: !!st.swarmFilters.rockets,
           noGapDown: !!st.swarmFilters.noGapDown,
           pos5d: !!st.swarmFilters.pos5d,
         },
@@ -921,7 +918,6 @@
   loadWatchlistLocal();
   loadWatchMetaLocal();
   loadSwarmPrefsLocal();
-  loadManualStampsLocal();
 
   function matchesSwarmVisible(d) {
     if (!d) return false;
@@ -1011,7 +1007,6 @@
         st.swarmFilters.min2Cr = false;
         st.swarmFilters.aboveVwap = false;
         st.swarmFilters.topRight = false;
-        st.swarmFilters.rockets = false;
         st.swarmFilters.noGapDown = false;
         st.swarmFilters.pos5d = false;
       }
@@ -1057,13 +1052,11 @@
           <button type="button" id="btnSwarmFiltHotFlow" data-swarm-flt="min2Cr" onclick="window.RSPond.toggleSwarmFilter('min2Cr')" title="Dynamic Flow: ≥₹40L/5m (Live P85, ₹40L floor) &amp; Market-Adj RelVol ≥ 2.5×" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">⚡ Hot Flow</button>
           <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks trading above intraday VWAP (solid orbs)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">&gt; VWAP</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
-          <button type="button" id="btnSwarmFiltRockets" data-swarm-flt="rockets" onclick="window.RSPond.toggleSwarmFilter('rockets')" title="Isolate active Rockets & Breakaway Comets (live Comet or Rocket Day Drift)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">🚀 Rockets</button>
           <button type="button" data-swarm-flt="noGapDown" onclick="window.RSPond.toggleSwarmFilter('noGapDown')" title="Exclude stocks that opened gap-down (gapPct &lt; 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">No Gap↓</button>
           <button type="button" data-swarm-flt="pos5d" onclick="window.RSPond.toggleSwarmFilter('pos5d')" title="Exclude stocks with negative 5-day return (5D &lt; 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">5D ≥ 0%</button>
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
         </div>
         <div class="flex items-center gap-1 font-mono text-[11px] shrink-0">
-          <button id="btnSwarmCrosshair" type="button" onclick="window.RSPond.toggleCrosshair()" title="Crosshair Stamp mode: click canvas to drop manual pins (click pin to remove, Shift+click or right-click to clear all, Esc to exit)" class="px-2 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⊕ Stamp</button>
           <button id="btnPondResetZoom" type="button" onclick="window.RSPond.resetZoom()" title="Reset zoom (or double-click / Esc)" class="hidden px-2 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 cursor-pointer transition-all">🔍 Reset Zoom</button>
           <button id="btnPondExpand" type="button" onclick="window.RSPond.toggleExpand()" title="Fill browser viewport (Esc to exit)" class="px-2 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⤢ Expand</button>
           <button id="btnPondFullscreen" type="button" onclick="window.RSPond.toggleFullscreen()" title="True monitor fullscreen" class="px-2 py-1 rounded-lg border border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi cursor-pointer transition-all">⛶ Fullscreen</button>
@@ -2012,7 +2005,7 @@
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
       const flt = st.swarmFilters;
-      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.topRight || flt.rockets || flt.noGapDown || flt.pos5d || !!st.sectorFilter || !!st.swarmLegendFilter;
+      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.topRight || flt.noGapDown || flt.pos5d || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
     updateHotFlowTitle();
@@ -2220,17 +2213,9 @@
     return { dp, cir };
   }
 
-  function toggleCrosshair(force) {
-    st.crosshairMode = (typeof force === 'boolean') ? force : !st.crosshairMode;
-    if (!st.crosshairMode) st.crosshairCursor = null;
-    const btn = $('btnSwarmCrosshair');
-    if (btn) {
-      btn.className = 'px-2.5 py-1 rounded-lg border cursor-pointer transition-all ' + (st.crosshairMode
-        ? 'bg-violet-500/25 border-violet-400/70 text-violet-100 font-semibold'
-        : 'border-obs-border bg-obs-bg text-obs-t2 hover:text-obs-t1 hover:border-obs-borderHi');
-    }
-    const canvas = $('swarmVizCanvas');
-    if (canvas && st.crosshairMode) canvas.style.cursor = 'crosshair';
+  function toggleCrosshair() {
+    st.crosshairMode = false;
+    st.crosshairCursor = null;
   }
 
   function computeSwarmDotTarget(d, padX, padY, innerW, innerH) {
@@ -2569,7 +2554,6 @@
       st.swarmFilters.min2Cr = false;
       st.swarmFilters.aboveVwap = false;
       st.swarmFilters.topRight = false;
-      st.swarmFilters.rockets = false;
       st.swarmFilters.noGapDown = false;
       st.swarmFilters.pos5d = false;
     }
@@ -4709,7 +4693,7 @@
   }
 
   function resetSwarmFilters() {
-    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, topRight: false, rockets: false, noGapDown: false, pos5d: false };
+    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, topRight: false, noGapDown: false, pos5d: false };
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
     saveSwarmPrefsLocal();
@@ -4834,7 +4818,6 @@
   // Auto-open Universe Swarm as the DEFAULT view on page load (Tradeable + Hide UC ON, zero extra click!)
   const bootDefaultSwarm = () => {
     syncWatchlistFromServer();
-    syncManualStampsFromServer();
     if ($('pondVizHost') && st.mode === 'pond') setMode('pond');
   };
   if (document.readyState === 'loading') {
