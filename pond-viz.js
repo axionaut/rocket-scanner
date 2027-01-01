@@ -42,7 +42,9 @@
     sellIocStatus: new Map(),
     miniChartCache: new Map(), // sym -> { ts, loading, bars, err } (15s TTL for 5m intraday mini-chart)
     miniChartTimer: null,      // 100ms hover debounce timer
-    microMap: new Map(),       // sym -> { ts, loading, data } (10s TTL for pinned 1m Tape Read)
+    microMap: new Map(),       // sym -> { ts, loading, data } (10s TTL for pinned 1m Tape Read & 5s held-micro poll)
+    _lastHeldMicroAt: 0,
+    _heldMicroFetching: false,
     activeTab: 'grid',
     search: '',
     rows: [],               // Top-120 + all Held merged (for Sector Gravity & Holdings Runway)
@@ -234,12 +236,12 @@
   }
 
 
-  function syncDynamicGtt(bp) {
-    if (!bp || typeof bp !== 'object') return;
-    const a = Number(bp.armPct);
-    const t = Number(bp.trailPct);
-    if (fin(a) && a > 0) st.dynamicGtt.armPct = a;
-    if (fin(t) && Math.abs(t) > 0) st.dynamicGtt.trailPct = Math.abs(t);
+  function syncDynamicGtt(dg) {
+    if (!dg || typeof dg !== 'object') return;
+    const a = Number(dg.armPct);
+    const t = Number(dg.trailPct);
+    if (fin(a) && a > 0 && a <= 5) st.dynamicGtt.armPct = a;
+    if (fin(t) && Math.abs(t) > 0 && Math.abs(t) <= 5) st.dynamicGtt.trailPct = Math.abs(t);
   }
 
   function getLiveGttParams() {
@@ -265,8 +267,8 @@
       ]);
       const jTop = rTop.ok ? await rTop.json() : null;
       const jHeld = rHeld.ok ? await rHeld.json() : null;
-      if (jTop && jTop.bracketParams) syncDynamicGtt(jTop.bracketParams);
-      if (jHeld && jHeld.bracketParams) syncDynamicGtt(jHeld.bracketParams);
+      if (jTop && jTop.dynamicGtt) syncDynamicGtt(jTop.dynamicGtt);
+      if (jHeld && jHeld.dynamicGtt) syncDynamicGtt(jHeld.dynamicGtt);
       st.lastFetchAt = Date.now();
       ingestRows(jTop && Array.isArray(jTop.stocks) ? jTop.stocks : [], jHeld && Array.isArray(jHeld.stocks) ? jHeld.stocks : []);
     } catch (_) {
@@ -1822,7 +1824,7 @@
       const mtmRs = (avg && fin(ltp) && qty) ? (ltp - avg) * qty : 0;
       totalMtm += mtmRs;
       const gtt = getLiveGttParams();
-      const armPct = (avg && fin(r.armPx)) ? ((r.armPx / avg) - 1) * 100 : gtt.armPct;
+      const armPct = gtt.armPct;
       const trailPct = gtt.trailPct;
       const slPct = (avg && fin(r.slPx)) ? ((r.slPx / avg) - 1) * 100 : (fin(r.slPct) ? r.slPct : null);
       const greenArmed = slPct !== null && slPct >= 0;
@@ -1835,7 +1837,7 @@
       const symSafe = r.symbol.replace(/[^A-Z0-9._&-]/gi, '');
       const tvUrl = `https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(r.symbol)}`;
       const distArm = (armPct - retPct).toFixed(2);
-      const armTargetPx = fin(r.armPx) ? r.armPx : (avg ? avg * (1 + armPct / 100) : null);
+      const armTargetPx = avg ? avg * (1 + armPct / 100) : null;
 
       return `
         <div class="rounded-xl bg-[#0b1220] border border-obs-border p-3.5 space-y-2.5">
@@ -2345,25 +2347,60 @@
     const nearY = hasY && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.04 && notDiving;
     if (Number.isFinite(d.dayPct)) rec.lastDayPct = d.dayPct;
     if (Number.isFinite(d.cir)) rec.lastCir = d.cir;
+
+    // Unified Buy-Flash Vetoes: vsVWAP >= 0%, anti-climax, 2D trail geometry (no vertical whip / no down-left bend), no LOWER_HIGHS
+    const aboveVwap = Number.isFinite(d.vwapPct) && d.vwapPct >= 0;
+    const isClimax = Number.isFinite(d.cir) && d.cir >= 0.96 && (
+      (Number.isFinite(d.velPct) && d.velPct >= 1.40) ||
+      (Number.isFinite(d.vwapPct) && d.vwapPct >= 2.00)
+    );
+    let isWhipOrDown = false;
+    const tr = st.trailCache.get(d.sym);
+    const tPts = (tr && Array.isArray(tr.pts)) ? tr.pts : null;
+    if (tPts && tPts.length >= 2) {
+      const recent = tPts.slice(-3);
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < recent.length; i++) {
+        const px = recent[i][0], py = recent[i][1];
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+      const pPrev = tPts[tPts.length - 2];
+      const pLast = tPts[tPts.length - 1];
+      const dx = pLast[0] - pPrev[0];
+      const dy = pLast[1] - pPrev[1];
+      if ((maxY - minY) >= 0.70 || (maxX - minX) >= 3.0 || dx < 0 || dy < -0.02) {
+        isWhipOrDown = true;
+      }
+    }
+    const microRec = st.microMap.get(d.sym);
+    const isLowerHighs = Boolean(microRec && microRec.data && String(microRec.data.structure || '').toUpperCase() === 'LOWER_HIGHS');
+    const buyAllowed = aboveVwap && !isClimax && !isWhipOrDown && !isLowerHighs;
+
     let freshX = false;
     let freshY = false;
-    if (bz.mode === 'xy') {
-      const nearBoth = nearX && nearY;
-      freshX = crossX || nearBoth;
-      freshY = crossY || nearBoth;
-    } else if (bz.mode === 'x') {
-      freshX = crossX || nearX;
-    } else if (bz.mode === 'y') {
-      freshY = crossY || nearY;
+    if (buyAllowed) {
+      if (bz.mode === 'xy') {
+        // Strict BOTH-axis gate for xy mode (kills single-axis false flashes)
+        const hitBoth = (crossX || nearX) && (crossY || nearY);
+        freshX = hitBoth;
+        freshY = hitBoth;
+      } else if (bz.mode === 'x') {
+        freshX = crossX || nearX;
+      } else if (bz.mode === 'y') {
+        freshY = crossY || nearY;
+      }
     }
     if (freshX) { rec.hitXAt = now; rec.xPoc = bz.xPoc; }
     if (freshY) { rec.hitYAt = now; rec.yPoc = bz.yPoc; }
-    const activeX = hasX && rec.hitXAt > 0 && (now - rec.hitXAt) < WATCH_BZ_GLOW_MS;
-    const activeY = hasY && rec.hitYAt > 0 && (now - rec.hitYAt) < WATCH_BZ_GLOW_MS;
+    const activeX = buyAllowed && hasX && rec.hitXAt > 0 && (now - rec.hitXAt) < WATCH_BZ_GLOW_MS;
+    const activeY = buyAllowed && hasY && rec.hitYAt > 0 && (now - rec.hitYAt) < WATCH_BZ_GLOW_MS;
     return { activeX, activeY, freshHit: freshX || freshY };
   }
 
-  // Holdings-only Sell Zone (purely visual — zero auto-sell): red flashing rings for 10s
+  // Unified Holdings-only Sell Zone (purely visual — zero auto-sell): powered by /api/swarm/held-micro sellSignal with P&L-aware fallback
   function evalHeldSellZoneHit(d, bz, nowMs) {
     if (!d || !d.held) return { active: false, reason: '' };
     const now = nowMs || Date.now();
@@ -2372,6 +2409,20 @@
       rec = { hitAt: 0, reason: '', lastDayPct: null, lastCir: null };
       st.sellZoneHitState.set(d.sym, rec);
     }
+    const microEntry = st.microMap.get(d.sym);
+    const micro = microEntry && microEntry.data;
+    if (micro && micro.sellSignal && typeof micro.sellSignal === 'object') {
+      if (Number.isFinite(d.dayPct)) rec.lastDayPct = d.dayPct;
+      if (Number.isFinite(d.cir)) rec.lastCir = d.cir;
+      if (micro.sellSignal.active === true) {
+        rec.hitAt = now;
+        rec.reason = String(micro.sellSignal.reason || 'Sell Zone').trim();
+      }
+      const active = rec.hitAt > 0 && (now - rec.hitAt) < SELL_ZONE_GLOW_MS;
+      return { active, reason: active ? rec.reason : '' };
+    }
+
+    // Fallback (only before /api/swarm/held-micro has loaded): strictly P&L-aware copy
     const heldRow = st.bySym.get(d.sym);
     const avg = heldRow ? (heldRow.avgCost || parseAvgCost(heldRow)) : 0;
     const velPct = Number.isFinite(d.velPct) ? d.velPct : 0;
@@ -2380,11 +2431,9 @@
     const hDriftShort = Number.isFinite(d.hDrift10) ? d.hDrift10 : (Number.isFinite(d.hDrift30) ? d.hDrift30 : 0);
     const climax = ((Number.isFinite(d.peakFlags) ? (d.peakFlags | 0) : 0) & 4) ? 1 : 0;
 
-    // Trigger A — Green-Rally Stall / Profit-Capture Zone
     const isGreenPos = (Number.isFinite(d.dayPct) && d.dayPct > 0) || (avg > 0 && Number.isFinite(d.ltp) && d.ltp > avg);
     const trigA = isGreenPos && (cir >= 0.82 || vwapPct >= 1.5) && (velPct <= -0.20 || hDriftShort <= -0.25 || climax === 1);
 
-    // Trigger B — Trail Support / VWAP Breakdown Zone
     const hasX = bz && (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc);
     const hasY = bz && (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc);
     const breakX = hasX && Number.isFinite(d.dayPct) && (
@@ -2401,8 +2450,9 @@
     if (Number.isFinite(d.cir)) rec.lastCir = d.cir;
 
     if (trigA) {
+      const pnlTag = (avg > 0 && Number.isFinite(d.ltp) && d.ltp > avg) ? 'Lock Profit' : 'Cut / Watch';
       rec.hitAt = now;
-      rec.reason = 'Rally Stall (Lock Profit)';
+      rec.reason = `Rally Stall (${pnlTag})`;
     } else if (trigB) {
       rec.hitAt = now;
       rec.reason = 'VWAP / Support Break';
@@ -3454,7 +3504,44 @@
     return entry;
   }
 
-  function renderMicroBlock(d, isPinned) {
+  function pollHeldMicro(nowMs) {
+    if (st.mode !== 'pond' || st.subView !== 'swarm' || st.activeTab !== 'grid' || document.hidden) return;
+    if (st._heldMicroFetching) return;
+    const now = nowMs || Date.now();
+    if (now - (st._lastHeldMicroAt || 0) < 5000) return;
+    if (getHeldSymSet().size === 0) return;
+    st._lastHeldMicroAt = now;
+    st._heldMicroFetching = true;
+    fetch(HELPER + '/api/swarm/held-micro', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => {
+        if (!j || !j.ok) return;
+        const tsNow = Date.now();
+        let touchedPin = false;
+        const ingestItem = (symKey, item) => {
+          const sym = String((item && item.sym) || symKey || '').trim().toUpperCase();
+          if (!sym || !item || typeof item !== 'object') return;
+          st.microMap.set(sym, { ts: tsNow, loading: false, data: item });
+          if (st.swarmPinSym === sym) touchedPin = true;
+        };
+        if (Array.isArray(j.items)) {
+          for (let i = 0; i < j.items.length; i++) ingestItem(null, j.items[i]);
+        } else if (j.bySym && typeof j.bySym === 'object') {
+          for (const k of Object.keys(j.bySym)) ingestItem(k, j.bySym[k]);
+        } else if (j.data && typeof j.data === 'object') {
+          if (Array.isArray(j.data)) {
+            for (let i = 0; i < j.data.length; i++) ingestItem(null, j.data[i]);
+          } else {
+            for (const k of Object.keys(j.data)) ingestItem(k, j.data[k]);
+          }
+        }
+        if (touchedPin && st.swarmPinSym) renderSwarmTooltip(st.swarmPinSym);
+      })
+      .catch(() => {})
+      .finally(() => { st._heldMicroFetching = false; });
+  }
+
+  function renderMicroRows(d, isPinned) {
     if (!isPinned || !d) return '';
     const entry = fetchMicroRead(d.sym);
     const m = entry && entry.data;
@@ -3462,49 +3549,30 @@
     const barCnt = fin(m.barsCount) ? m.barsCount : (fin(m.bars) ? m.bars : (fin(m.barCount) ? m.barCount : null));
     if (m.insufficientBars === true || (barCnt !== null && barCnt < 5)) return '';
 
-    // Line 1: 1m Structure badge + swing levels (peaks/troughs) + Vol trend
+    // Row 1: 1m Tape (<STRUCTURE> · Book <ratio>x)
     const structRaw = String(m.structure || m.pattern || 'CHOP').trim().toUpperCase();
     const structDisp = structRaw.replace(/_/g, ' ');
     const structCls = /HIGHER|BREAK|UPTREND|BULL/.test(structRaw)
-      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+      ? 'text-emerald-300'
       : /LOWER|FADE|FADING|PULLBACK|BEAR/.test(structRaw)
-        ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+        ? 'text-amber-300'
         : /FLAG|COIL|TIGHT/.test(structRaw)
-          ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
-          : 'bg-slate-700/50 text-slate-300 border-slate-500/40';
-    const swingSrc = (structRaw === 'HIGHER_LOWS' && Array.isArray(m.troughs) && m.troughs.length)
-      ? m.troughs
-      : (structRaw === 'LOWER_HIGHS' && Array.isArray(m.peaks) && m.peaks.length)
-        ? m.peaks
-        : (Array.isArray(m.peaks) && m.peaks.length ? m.peaks : (Array.isArray(m.troughs) && m.troughs.length ? m.troughs : m.swings));
-    const swingTxt = Array.isArray(swingSrc) && swingSrc.length
-      ? swingSrc.slice(-3).map(v => (v && typeof v === 'object') ? Number(v.px) : Number(v)).filter(v => fin(v)).map(v => v.toFixed(1)).join('→')
-      : (typeof m.swingText === 'string' ? m.swingText.trim() : '');
-    const volTrend = String(m.volTrend || m.volState || '').trim();
-    const volVal = fin(m.recentVol) ? m.recentVol : (fin(m.vol1m) ? m.vol1m : (fin(m.lastVol) ? m.lastVol : (fin(m.avgVol5m) ? m.avgVol5m : null)));
-    const volPart = (volTrend || volVal !== null)
-      ? `Vol: ${esc(volTrend)}${volVal !== null ? (volTrend ? ' ' : '') + fmtCompactQty(volVal) : ''}`
-      : '';
-
-    // Line 2: Book depth ratio + VWAP
+          ? 'text-cyan-200'
+          : 'text-slate-300';
     const bk = (m.book && typeof m.book === 'object') ? m.book : null;
     const bidQ = (bk && fin(bk.totalBuyQty)) ? bk.totalBuyQty : (fin(m.bidQty) ? m.bidQty : null);
     const askQ = (bk && fin(bk.totalSellQty)) ? bk.totalSellQty : (fin(m.askQty) ? m.askQty : null);
-    const ratio = (bk && fin(bk.ratio)) ? bk.ratio : (fin(m.bookRatio) ? m.bookRatio : (fin(m.bidAskRatio) ? m.bidAskRatio : (bidQ !== null && askQ > 0 ? bidQ / askQ : null)));
-    const bookCls = ratio !== null ? (ratio >= 1.2 ? 'text-emerald-300 font-semibold' : ratio <= 0.8 ? 'text-rose-300 font-semibold' : 'text-obs-t1') : 'text-obs-t2';
-    const vwapPx = (bk && fin(bk.vwap)) ? bk.vwap : (fin(m.vwap) ? m.vwap : null);
-    const bookPart = (bidQ !== null && askQ !== null)
-      ? `Book: <span class="${bookCls}">${fmtCompactQty(bidQ)} vs ${fmtCompactQty(askQ)}${ratio !== null ? ` (${ratio.toFixed(1)}x)` : ''}</span>`
-      : (ratio !== null ? `Book: <span class="${bookCls}">${ratio.toFixed(1)}x</span>` : '');
-    const vwapPart = vwapPx !== null ? `VWAP <span class="text-obs-t1">₹${vwapPx.toFixed(1)}</span>` : '';
-    const line2 = [bookPart, vwapPart].filter(Boolean).join(' <span class="text-obs-t3">·</span> ');
+    const ratio = (bk && fin(bk.ratio)) ? bk.ratio : (fin(m.bookRatio) ? m.bookRatio : (bidQ !== null && askQ > 0 ? bidQ / askQ : null));
+    const bookCls = ratio !== null ? (ratio >= 1.2 ? 'text-emerald-300' : ratio <= 0.8 ? 'text-rose-300' : 'text-obs-t1') : 'text-obs-t2';
+    const bookTxt = ratio !== null ? ` · <span class="${bookCls}">Book ${ratio.toFixed(1)}x</span>` : '';
 
-    // Line 3: Cut / Invalidation + exact held scratch ₹
+    // Row 2: Cut < ₹<inval> (-₹<loss>) · Lid ₹<lid>
     const zn = (m.zones && typeof m.zones === 'object') ? m.zones : null;
-    const cutPx = (zn && fin(zn.invalPx)) ? zn.invalPx : (fin(m.cutPx) ? m.cutPx : (fin(m.invalidationPx) ? m.invalidationPx : (fin(m.supportPx) ? m.supportPx : null)));
-    let heldScratchHtml = '';
+    const cutPx = (zn && fin(zn.invalPx)) ? zn.invalPx : (fin(m.cutPx) ? m.cutPx : null);
+    const lidPx = (zn && fin(zn.lidPx)) ? zn.lidPx : (fin(m.lidPx) ? m.lidPx : null);
+    let scratchHtml = '';
     if (d.held && cutPx !== null) {
-      let scratchRs = (zn && fin(zn.invalLossRs)) ? zn.invalLossRs : (fin(m.cutLossRs) ? m.cutLossRs : (fin(m.scratchRs) ? m.scratchRs : null));
+      let scratchRs = (zn && fin(zn.invalLossRs)) ? zn.invalLossRs : null;
       if (scratchRs === null) {
         const hr = st.bySym.get(d.sym);
         const avg = hr ? (hr.avgCost || parseAvgCost(hr)) : 0;
@@ -3513,45 +3581,15 @@
       }
       if (scratchRs !== null) {
         const scCls = scratchRs >= 0 ? 'text-emerald-300' : 'text-rose-300';
-        heldScratchHtml = ` <span class="${scCls} font-semibold">(${scratchRs >= 0 ? '+' : '-'}₹${inr(Math.abs(scratchRs))})</span>`;
+        scratchHtml = ` <span class="${scCls}">(${scratchRs >= 0 ? '+' : '-'}₹${inr(Math.abs(scratchRs))})</span>`;
       }
     }
-    const line3 = cutPx !== null ? `Cut <span class="text-rose-300 font-semibold">&lt; ₹${cutPx.toFixed(2)}</span>${heldScratchHtml}` : '';
+    const cutPart = cutPx !== null ? `<span class="text-rose-300">&lt;₹${cutPx.toFixed(1)}</span>${scratchHtml}` : '';
+    const lidPart = lidPx !== null ? `Lid <span class="text-emerald-300">₹${lidPx.toFixed(1)}</span>` : '';
+    const row2Val = [cutPart, lidPart].filter(Boolean).join(' · ');
 
-    // Line 4: Lid / Breakout trigger + Arm/HOD target + Phase pill
-    const lidPx = (zn && fin(zn.lidPx)) ? zn.lidPx : (fin(m.lidPx) ? m.lidPx : (fin(m.breakoutPx) ? m.breakoutPx : (fin(m.resistancePx) ? m.resistancePx : null)));
-    const lidVol = fin(m.breakoutVolNeed) ? m.breakoutVolNeed : (fin(m.lidVolNeed) ? m.lidVolNeed : (fin(m.breakoutVol) ? m.breakoutVol : null));
-    let tgtPart = '';
-    if (d.held) {
-      const hr = st.bySym.get(d.sym);
-      const avg = hr ? (hr.avgCost || parseAvgCost(hr)) : 0;
-      const gtt = getLiveGttParams();
-      const armPx = (zn && fin(zn.armPx)) ? zn.armPx : (fin(m.armPx) ? m.armPx : (hr && fin(hr.armPx) ? hr.armPx : (avg > 0 ? avg * (1 + gtt.armPct / 100) : null)));
-      if (armPx !== null) tgtPart = `→ Arm <span class="text-cyan-300">₹${armPx.toFixed(2)}</span>`;
-    } else {
-      const hodPx = (zn && fin(zn.hodPx)) ? zn.hodPx : (fin(m.hodPx) ? m.hodPx : (fin(m.hod) ? m.hod : null));
-      if (hodPx !== null) tgtPart = `→ HOD <span class="text-emerald-300">₹${hodPx.toFixed(2)}</span>`;
-    }
-    const phase = String(m.sessionPhase || m.phase || '').trim().toUpperCase().replace(/_/g, ' ');
-    const phasePill = phase
-      ? `<span class="px-1 py-0.2 rounded text-[8.5px] font-semibold bg-slate-800 text-obs-t2 border border-obs-border shrink-0">${esc(phase)}</span>`
-      : '';
-    const lidPart = lidPx !== null
-      ? `Lid <span class="text-emerald-300 font-semibold">₹${lidPx.toFixed(2)}</span>${lidVol !== null ? ` <span class="text-obs-t3">(&gt;${fmtCompactQty(lidVol)})</span>` : ''}${tgtPart ? ' ' + tgtPart : ''}`
-      : tgtPart;
-
-    return `
-      <div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/80 px-2 py-1.5 space-y-0.5 text-[9.5px] font-mono leading-snug">
-        <div class="flex items-center justify-between gap-1 flex-wrap">
-          <span class="px-1 py-0.2 rounded text-[8.5px] font-bold border ${structCls}">${esc(structDisp)}</span>
-          ${swingTxt ? `<span class="text-obs-t2 truncate">${esc(swingTxt)}</span>` : ''}
-          ${volPart ? `<span class="text-obs-t3">${volPart}</span>` : ''}
-        </div>
-        ${line2 ? `<div class="text-obs-t3 truncate">${line2}</div>` : ''}
-        ${line3 ? `<div class="text-obs-t3">${line3}</div>` : ''}
-        ${(lidPart || phasePill) ? `<div class="flex items-center justify-between gap-1 text-obs-t3"><span class="truncate">${lidPart}</span>${phasePill}</div>` : ''}
-      </div>
-    `;
+    return `<div class="text-obs-t3">1m Tape</div><div class="text-right font-semibold truncate"><span class="${structCls}">${esc(structDisp)}</span>${bookTxt}</div>` +
+      (row2Val ? `<div class="text-obs-t3">Cut / Lid</div><div class="text-right font-semibold truncate">${row2Val}</div>` : '');
   }
 
   function renderSwarmTooltip(sym) {
@@ -3702,7 +3740,7 @@
       if (avg > 0 && fin(d.ltp)) {
         const gtt = getLiveGttParams();
         const retPct = ((d.ltp / avg) - 1) * 100;
-        const armPct = fin(heldRow.armPx) ? ((heldRow.armPx / avg) - 1) * 100 : gtt.armPct;
+        const armPct = gtt.armPct;
         const trailPct = gtt.trailPct;
         const slPct = fin(heldRow.slPx) ? ((heldRow.slPx / avg) - 1) * 100 : (fin(heldRow.slPct) ? heldRow.slPct : null);
         if (slPct !== null && slPct >= 0) {
@@ -3710,7 +3748,7 @@
         } else if (retPct >= armPct) {
           trailGttRowHtml = `<div class="text-obs-t3">Trail GTT (-${trailPct.toFixed(2)}%)</div><div class="text-right font-semibold text-emerald-300">ARM READY (${pctStr(retPct)})</div>`;
         } else {
-          const armPx = fin(heldRow.armPx) ? heldRow.armPx : avg * (1 + armPct / 100);
+          const armPx = avg * (1 + armPct / 100);
           trailGttRowHtml = `<div class="text-obs-t3">GTT Arm (+${armPct.toFixed(2)}% / -${trailPct.toFixed(2)}%)</div><div class="text-right font-semibold text-cyan-300">+${(armPct - retPct).toFixed(2)}% (₹${armPx.toFixed(2)})</div>`;
         }
       }
@@ -3738,7 +3776,6 @@
         <button type="button" onclick="window.RSPond.setSubView('runway')" class="px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-[9.5px] text-amber-200 cursor-pointer" title="Open in Holdings Runway">🛫 Runway</button>
       </div>` : ''}
       ${chartRes.html}
-      ${renderMicroBlock(d, isPinned)}
       <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <div class="text-obs-t3">LTP</div><div class="text-right font-semibold text-obs-t1">₹${d.ltp.toFixed(2)}</div>
         <div class="text-obs-t3">Day %</div><div class="text-right font-semibold ${dayCls}">${pctStr(d.dayPct)}</div>
@@ -3747,6 +3784,7 @@
         <div class="text-obs-t3">Flow (5m)</div><div class="text-right font-semibold text-cyan-200">${flow5mStr}</div>
         ${l5HoverRowHtml}
         ${trailGttRowHtml}
+        ${renderMicroRows(d, isPinned)}
         <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
         <div class="text-obs-t3">Top-Right Dwell</div><div class="text-right">${trDwellHtml}</div>
         ${watchSinceRowHtml}
@@ -4238,6 +4276,7 @@
 
     // Elevated institutional z-layers: ₹50L–₹2Cr -> ≥₹2Cr -> Resting Trails -> Held/Watch/Hot dots on very top!
     hydrateWatchTrails(nowMs, visibleDots);
+    pollHeldMicro(nowMs);
     const toTrailScreen = toSwarmTrailScreen;
     const parseTrailMin = t => {
       if (typeof t !== 'string') return null;
@@ -5134,7 +5173,7 @@
   }
 
   function onCockpitPayload(p) {
-    if (p && p.bracketParams) syncDynamicGtt(p.bracketParams);
+    if (p && p.dynamicGtt) syncDynamicGtt(p.dynamicGtt);
     if (st.mode !== 'pond') return;
     if (p && Array.isArray(p.stocks) && !st.rows.length) {
       ingestRows(p.stocks, []);

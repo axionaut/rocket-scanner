@@ -1,10 +1,11 @@
-# Active Task: Deployed v2216 / Operational
+# Active Task: Deployed v2217 / Operational
 
-Rocket Scanner v2216 deployed at 2027-01-01 12:20 IST. System operational and in sync with origin/master.
+Rocket Scanner v2217 deployed at 2027-01-01 12:40 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2217:** Consolidate single-source-of-truth 1m Buy/Sell flashes, kill +1.31% legacy GTT leak, P&L-aware Sell Zone
 - **v2216:** Add live /api/swarm/micro endpoint and compact 4-line 1m Tape Read inside pinned Swarm cards
 - **v2215:** Watch unfiltered bypass, Full-View vs Top-Right 1:1 parity, and D-058 GTT-only tuning gate
 - **v2214:** Unified composable Swarm filter bar, zero-cap held trails from exact buy date, multi-day Buy/Sell Zones
