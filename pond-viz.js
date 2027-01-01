@@ -952,6 +952,7 @@
     updateSectorFilterPill();
     updateSwarmCountLabel();
     updateSwarmColorButtons();
+    renderCometStrip();
     if (targetSubView && ['swarm', 'sectors', 'runway'].includes(targetSubView)) {
       if (targetSubView === 'swarm') resetZoom('swarm');
       setSubView(targetSubView);
@@ -1008,7 +1009,7 @@
     if (!host || st.mounted) return;
     st.mounted = true;
     host.innerHTML = `
-      <div class="shrink-0 px-3.5 py-2.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
+      <div class="shrink-0 px-3.5 py-1.5 bg-[#090d14] border-b border-obs-border flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" data-pond-sub="swarm" onclick="window.RSPond.setSubView('swarm')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">✨ Universe Swarm</button>
           <button type="button" data-pond-sub="sectors" onclick="window.RSPond.setSubView('sectors')" class="pond-sub-btn px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold cursor-pointer transition-all">🪐 Sector Gravity</button>
@@ -1049,9 +1050,9 @@
             <button id="btnSwarmChime" type="button" onclick="window.RSPond.toggleChime()" title="Subtle audio ping on new Live Rocket" class="px-2 py-0.5 rounded border cursor-pointer transition-all bg-cyan-500/20 border-cyan-400/50 text-cyan-200">🔔 Chime: ON</button>
           </div>
         </div>
-        <canvas id="swarmVizCanvas" style="display:block;width:100%;height:clamp(380px, calc(100vh - 235px), 640px);cursor:crosshair"></canvas>
+        <canvas id="swarmVizCanvas" style="display:block;width:100%;height:clamp(420px, calc(100vh - 185px), 740px);cursor:crosshair"></canvas>
         <div id="swarmTooltip" class="hidden pond-glass absolute z-20 w-72 rounded-xl border border-obs-borderHi shadow-2xl p-3 text-xs font-mono text-obs-t1 pointer-events-auto"></div>
-        <div class="shrink-0 px-3.5 py-2 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
+        <div class="shrink-0 px-3.5 py-1.5 bg-[#090d14]/90 border-t border-obs-border flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-obs-t3">
           <div id="swarmLegendBar" class="flex flex-wrap items-center gap-3">
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Up Today</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-400"></span>Down Today</span>
@@ -1402,6 +1403,7 @@
     const cached = st.iocCache.get(sym);
     if (cached && (Date.now() - cached.ts) < 5000) return;
     st.iocCache.set(sym, { ts: Date.now(), plan: { loading: true } });
+    if (typeof window.warmKiteBridge === 'function') window.warmKiteBridge();
     fetch(HELPER + '/api/manual-ioc-quote?sym=' + encodeURIComponent(sym), { cache: 'no-store' })
       .then(r => r.json())
       .then(plan => {
@@ -1443,11 +1445,11 @@
         if (j.status) lastStatus = String(j.status).trim();
         if (j.note) lastNote = String(j.note).trim();
         if (stLow === 'done' || (j.filled > 0 && stLow === 'complete')) {
-          finish('ok', `Filled (${j.filled}/${j.qty})${isSell ? '' : ' · T18 Auto-Armed'}`, true);
+          finish('ok', `Filled (${j.filled}/${j.qty})${isSell ? '' : ' · Trail GTT +0.65%'}`, true);
           return;
         }
         if (stLow === 'partial') {
-          finish('ok', `Partial Fill (${j.filled}/${j.qty})${lastNote ? ' · ' + lastNote : ''}${isSell ? '' : ' · T18 Auto-Armed'}`, true);
+          finish('ok', `Partial Fill (${j.filled}/${j.qty})${lastNote ? ' · ' + lastNote : ''}${isSell ? '' : ' · Trail GTT +0.65%'}`, true);
           return;
         }
         if (['expired', 'failed', 'rejected', 'cancelled', 'skipped', 'blocked', 'error'].includes(stLow)) {
@@ -1488,10 +1490,10 @@
         st.iocCache.delete(sym);
         if (j.status === 'QUEUED_EXT') {
           st.iocStatus.set(sym, { state: 'placing', msg: `Queued via Extension (${j.qty} sh · ≤ ₹${j.limitPx} cap)…` });
-          if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries().catch(() => {});
+          if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries({ skipQueuePoll: true, orderId: j.orderId }).catch(() => {});
           pollBridgeStatus(sym, j.orderId, false);
         } else {
-          const okMsg = `SUBMITTED #${j.orderId} · ${j.qty} sh (≤ ₹${j.limitPx} cap) · T18 Auto-Armed`;
+          const okMsg = `SUBMITTED #${j.orderId} · ${j.qty} sh (≤ ₹${j.limitPx} cap) · Trail GTT +0.65%`;
           st.iocStatus.set(sym, { state: 'ok', msg: okMsg });
           triggerPostFillRefresh(sym);
           scheduleClearIocStatus(st.iocStatus, sym, okMsg, 12000);
@@ -1516,6 +1518,7 @@
     const cached = st.sellIocCache.get(sym);
     if (cached && (Date.now() - cached.ts) < 5000) return;
     st.sellIocCache.set(sym, { ts: Date.now(), plan: { loading: true } });
+    if (typeof window.warmKiteBridge === 'function') window.warmKiteBridge();
     fetch(HELPER + '/api/manual-ioc-sell-quote?sym=' + encodeURIComponent(sym), { cache: 'no-store' })
       .then(r => r.json())
       .then(plan => {
@@ -1545,7 +1548,7 @@
         st.sellIocCache.delete(sym);
         if (j.status === 'QUEUED_EXT') {
           st.sellIocStatus.set(sym, { state: 'placing', msg: `Sell queued via Extension (${j.qty} sh · ≥ ₹${j.limitPx} floor)…` });
-          if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries().catch(() => {});
+          if (typeof window.syncNativeKiteEntries === 'function') window.syncNativeKiteEntries({ skipQueuePoll: true, orderId: j.orderId }).catch(() => {});
           pollBridgeStatus(sym, j.orderId, true);
         } else {
           const okMsg = `SOLD IOC #${j.orderId} · ${j.qty} sh (≥ ₹${j.limitPx} floor)`;
@@ -1592,11 +1595,16 @@
         return `<div class="mt-2 pt-2 border-t border-obs-border/60"><div class="px-2 py-1 rounded bg-slate-800/80 border border-obs-border text-[10px] text-amber-300 leading-snug">Sell IOC Blocked: ${esc(plan.reason || plan.blocked)}</div>${errHtml}</div>`;
       }
       const mtmCls = plan.mtmRs >= 0 ? 'text-emerald-300' : 'text-red-300';
+      const sellSp = fin(plan.spreadPct) ? plan.spreadPct : null;
+      const sellDep = fin(plan.depthMult) ? plan.depthMult : null;
+      const sellL5Bad = (sellSp !== null && sellSp > 0.35) || (sellDep !== null && sellDep < 1.5);
+      const sellL5Warn = !sellL5Bad && ((sellSp !== null && sellSp > 0.15) || (sellDep !== null && sellDep < 3));
+      const sellL5Cls = sellL5Bad ? 'text-red-300 font-semibold' : sellL5Warn ? 'text-amber-300 font-semibold' : 'text-emerald-300 font-semibold';
       return `
         <div class="mt-2 pt-2 border-t border-obs-border/60 space-y-1.5">
           <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
             <div class="text-obs-t3">Live MTM</div><div class="text-right font-semibold ${mtmCls}">${plan.mtmRs >= 0 ? '+' : ''}₹${inr(plan.mtmRs)} (${pctStr(plan.retPct)})</div>
-            <div class="text-obs-t3">L5 Bid / Depth</div><div class="text-right text-obs-t1">${plan.spreadPct.toFixed(2)}% · ${plan.depthMult}x</div>
+            <div class="text-obs-t3">L5 Bid / Depth</div><div class="text-right ${sellL5Cls}">${sellSp !== null ? sellSp.toFixed(2) + '%' : '—'} · ${sellDep !== null ? sellDep + 'x' : '—'}${sellL5Bad ? ' ⚠' : ''}</div>
           </div>
           <button type="button" onclick="window.RSPond.executeSellIoc('${symSafe}')"
             class="w-full py-1.5 px-2.5 rounded-lg bg-red-500/25 hover:bg-red-500/35 border border-red-400/60 text-red-200 text-[11px] font-bold cursor-pointer transition-all flex items-center justify-between gap-1">
@@ -1627,10 +1635,18 @@
       return `<div class="mt-2 pt-2 border-t border-obs-border/60"><div class="px-2 py-1 rounded bg-slate-800/80 border border-obs-border text-[10px] text-amber-300 leading-snug">IOC Blocked: ${esc(plan.reason || plan.blocked || 'Guardrail')}</div>${errHtml}</div>`;
     }
     const bandStr = plan.bandPct === null ? 'No Band' : `${plan.bandPct}%${fin(plan.ucRoomPct) ? ` (+${plan.ucRoomPct}% UC)` : ''}`;
+    const buySp = fin(plan.spreadPct) ? plan.spreadPct : null;
+    const buyDep = fin(plan.depthMult) ? plan.depthMult : null;
+    const buyL5Bad = (buySp !== null && buySp > 0.35) || (buyDep !== null && buyDep < 1.5);
+    const buyL5Warn = !buyL5Bad && ((buySp !== null && buySp > 0.15) || (buyDep !== null && buyDep < 3));
+    const buyL5Cls = buyL5Bad ? 'text-red-300 font-semibold' : buyL5Warn ? 'text-amber-300 font-semibold' : 'text-emerald-300 font-semibold';
+    const refPx = fin(plan.ltp) ? plan.ltp : (fin(plan.limitPx) ? plan.limitPx : (st.swarmBySym.get(sym)?.ltp || 0));
+    const armTargetPx = refPx > 0 ? (refPx * 1.0065) : null;
     return `
       <div class="mt-2 pt-2 border-t border-obs-border/60 space-y-1.5">
         <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px]">
-          <div class="text-obs-t3">L5 Spread / Depth</div><div class="text-right text-obs-t1">${plan.spreadPct.toFixed(2)}% · ${plan.depthMult}x</div>
+          <div class="text-obs-t3">L5 Spread / Depth</div><div class="text-right ${buyL5Cls}">${buySp !== null ? buySp.toFixed(2) + '%' : '—'} · ${buyDep !== null ? buyDep + 'x' : '—'}${buyL5Bad ? ' ⚠ THIN' : ''}</div>
+          ${armTargetPx ? `<div class="text-obs-t3">GTT Arm (+0.65%)</div><div class="text-right text-cyan-300 font-semibold">₹${armTargetPx.toFixed(2)}</div>` : ''}
           <div class="text-obs-t3">Band / UC Room</div><div class="text-right text-obs-t1">${bandStr}</div>
           <div class="text-obs-t3">Post-Buy Free Cash</div><div class="text-right text-emerald-300">₹${inr(plan.postBuyFreeCashRs)}</div>
         </div>
@@ -1778,20 +1794,19 @@
       const retPct = (avg && fin(ltp)) ? ((ltp / avg) - 1) * 100 : 0;
       const mtmRs = (avg && fin(ltp) && qty) ? (ltp - avg) * qty : 0;
       totalMtm += mtmRs;
-      const cutPct = -3.0; // B0 EOD Cut (v2137 E_Close1m_Vol30_Cut30)
       const armPct = (avg && fin(r.armPx)) ? ((r.armPx / avg) - 1) * 100 : 0.65;
-      const slPct = (avg && fin(r.slPx)) ? ((r.slPx / avg) - 1) * 100 : (fin(r.slPct) ? r.slPct : -6.0);
-      const greenArmed = slPct >= 0;
+      const slPct = (avg && fin(r.slPx)) ? ((r.slPx / avg) - 1) * 100 : (fin(r.slPct) ? r.slPct : null);
+      const greenArmed = slPct !== null && slPct >= 0;
 
-      const minScale = Math.min(-8, Math.floor(Math.min(retPct, slPct, cutPct) - 1.5));
-      const maxScale = Math.max(8, Math.ceil(Math.max(retPct, slPct, armPct) + 2));
+      const minScale = Math.min(-6, Math.floor(Math.min(retPct, slPct !== null ? slPct : 0) - 1.5));
+      const maxScale = Math.max(6, Math.ceil(Math.max(retPct, slPct !== null ? slPct : 0, armPct) + 2));
       const span = Math.max(1, maxScale - minScale);
       const pos = v => Math.max(1, Math.min(99, ((v - minScale) / span) * 100));
 
       const symSafe = r.symbol.replace(/[^A-Z0-9._&-]/gi, '');
       const tvUrl = `https://in.tradingview.com/chart/?symbol=NSE%3A${encodeURIComponent(r.symbol)}`;
-      const distCut = (retPct - cutPct).toFixed(2);
       const distArm = (armPct - retPct).toFixed(2);
+      const armTargetPx = fin(r.armPx) ? r.armPx : (avg ? avg * (1 + armPct / 100) : null);
 
       return `
         <div class="rounded-xl bg-[#0b1220] border border-obs-border p-3.5 space-y-2.5">
@@ -1800,7 +1815,7 @@
               <span class="text-sm font-bold text-obs-t1 font-mono">${esc(r.symbol)}</span>
               <span class="text-[11px] font-mono text-obs-t3">${qty} sh @ ₹${fin(avg) ? avg.toFixed(2) : '—'}</span>
               <button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(r.sector || 'Other')}','swarm')" class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-obs-bg hover:bg-cyan-500/15 text-obs-t2 hover:text-cyan-200 border border-obs-border hover:border-cyan-400/40 cursor-pointer" title="Filter ${esc(r.sector || 'Other')} in Universe Swarm">${esc(r.sector || 'Other')}</button>
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${greenArmed ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/40' : retPct <= cutPct ? 'bg-red-500/20 text-red-300 border border-red-400/50' : 'bg-obs-bg text-obs-t2 border border-obs-border'}">${greenArmed ? 'GREEN GTT ARMED' : retPct <= cutPct ? 'B0 EOD CUT ZONE' : 'IN FLIGHT'}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono ${greenArmed ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/40' : retPct >= armPct ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-400/40' : 'bg-obs-bg text-obs-t2 border border-obs-border'}">${greenArmed ? 'GREEN GTT ARMED' : retPct >= armPct ? 'ARM READY (+0.65%)' : 'IN FLIGHT'}</span>
             </div>
             <div class="flex items-center gap-3 font-mono text-xs">
               <span>LTP <strong class="text-obs-t1">₹${fin(ltp) ? ltp.toFixed(2) : '—'}</strong></span>
@@ -1816,25 +1831,21 @@
           <!-- Horizontal Runway Gauge -->
           <div class="relative h-9 select-none">
             <div class="absolute left-0 right-0 top-4 h-2 rounded-full bg-slate-800/90 overflow-hidden">
-              <div class="absolute top-0 bottom-0 left-0 bg-red-500/25" style="width:${pos(cutPct)}%"></div>
+              <div class="absolute top-0 bottom-0 left-0 bg-red-500/15" style="width:${pos(0)}%"></div>
               <div class="absolute top-0 bottom-0 bg-emerald-500/20" style="left:${pos(armPct)}%;right:0"></div>
-            </div>
-            <!-- -3% B0 EOD Cut marker -->
-            <div class="absolute top-2.5 w-0.5 h-5 bg-red-400" style="left:${pos(cutPct)}%" title="-3.0% B0 EOD Cut">
-              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-red-300 whitespace-nowrap">-3% B0</span>
             </div>
             <!-- Avg Cost (0%) marker -->
             <div class="absolute top-2.5 w-0.5 h-5 bg-slate-300" style="left:${pos(0)}%" title="Avg Cost">
               <span class="absolute top-5 -translate-x-1/2 text-[9px] font-mono text-slate-300 whitespace-nowrap">Cost</span>
             </div>
-            <!-- BE Arm marker -->
-            <div class="absolute top-2.5 w-0.5 h-5 bg-cyan-400" style="left:${pos(armPct)}%" title="BE Arm ₹${fin(r.armPx) ? r.armPx.toFixed(2) : '—'}">
-              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-cyan-300 whitespace-nowrap">Arm</span>
+            <!-- +0.65% Trail GTT Arm marker -->
+            <div class="absolute top-2.5 w-0.5 h-5 bg-cyan-400" style="left:${pos(armPct)}%" title="+0.65% Trail GTT Arm ₹${fin(armTargetPx) ? armTargetPx.toFixed(2) : '—'}">
+              <span class="absolute -top-3.5 -translate-x-1/2 text-[9px] font-mono text-cyan-300 whitespace-nowrap">+0.65% Arm</span>
             </div>
-            <!-- GTT / SL marker -->
-            <div class="absolute top-2 w-1 h-6 rounded ${greenArmed ? 'bg-emerald-400' : 'bg-amber-400'}" style="left:${pos(slPct)}%" title="${greenArmed ? 'Green GTT Trail' : 'SL'} ₹${fin(r.slPx) ? r.slPx.toFixed(2) : '—'}">
-              <span class="absolute top-5 -translate-x-1/2 text-[9px] font-mono ${greenArmed ? 'text-emerald-300' : 'text-amber-300'} whitespace-nowrap">${greenArmed ? 'GTT' : 'SL'}</span>
-            </div>
+            <!-- Active GTT marker -->
+            ${slPct !== null ? `<div class="absolute top-2 w-1 h-6 rounded ${greenArmed ? 'bg-emerald-400' : 'bg-amber-400'}" style="left:${pos(slPct)}%" title="${greenArmed ? 'Green Trail GTT' : 'GTT'} ₹${fin(r.slPx) ? r.slPx.toFixed(2) : '—'}">
+              <span class="absolute top-5 -translate-x-1/2 text-[9px] font-mono ${greenArmed ? 'text-emerald-300' : 'text-amber-300'} whitespace-nowrap">GTT</span>
+            </div>` : ''}
             <!-- Live LTP Pin -->
             <div class="absolute top-2 -translate-x-1/2 transition-all duration-300" style="left:${pos(retPct)}%">
               <div class="w-4 h-4 rounded-full border-2 border-white shadow-lg ${retPct >= 0 ? 'bg-emerald-400' : 'bg-red-400'}"></div>
@@ -1842,9 +1853,9 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-obs-t3 pt-1">
-            <span>Buffer to -3% B0 Cut: <strong class="${Number(distCut) > 0 ? 'text-obs-t1' : 'text-red-300'}">${Number(distCut) >= 0 ? '+' : ''}${distCut}%</strong></span>
-            <span>${retPct >= armPct ? '<strong class="text-emerald-300">Above BE Arm</strong>' : `To BE Arm: <strong class="text-cyan-300">+${distArm}%</strong>`}</span>
-            <span>SL / GTT: <strong class="text-obs-t1">${fin(r.slPx) ? '₹' + r.slPx.toFixed(2) : '—'} (${pctStr(slPct)})</strong></span>
+            <span>Arm Target (+0.65%): <strong class="text-obs-t1">${fin(armTargetPx) ? '₹' + armTargetPx.toFixed(2) : '—'}</strong></span>
+            <span>${retPct >= armPct ? '<strong class="text-emerald-300">Above +0.65% Arm</strong>' : `To +0.65% Arm: <strong class="text-cyan-300">+${distArm}%</strong>`}</span>
+            <span>Trail GTT: <strong class="text-obs-t1">${fin(r.slPx) ? '₹' + r.slPx.toFixed(2) + (slPct !== null ? ` (${pctStr(slPct)})` : '') : 'Not Armed'}</strong></span>
           </div>
         </div>
       `;
@@ -2343,7 +2354,7 @@
     const bySec = new Map();
     for (let i = 0; i < st.swarmDots.length; i++) {
       const d = st.swarmDots[i];
-      if (!d || !d.tradeable) continue;
+      if (!d || !matchesSwarmVisible(d)) continue;
       const hasFlow = (Number.isFinite(d.flow5mCr) && d.flow5mCr >= 0.50) || d.cometHot === 1;
       if (d.vwapPct > 0 && hasFlow && d.dayPct >= 1.5 && d.cir >= 0.70) {
         const sec = st.swarmSectors[d.secIdx] || 'Other';
@@ -2354,12 +2365,11 @@
         g.sumDay += d.dayPct;
       }
     }
-    const live = [...bySec.values()]
+    return [...bySec.values()]
       .filter(g => g.cnt >= 3)
       .map(g => ({ sector: g.sector, cnt: g.cnt, avgDay: g.sumDay / g.cnt }))
       .sort((a, b) => (b.cnt - a.cnt) || (b.avgDay - a.avgDay))
       .slice(0, 3);
-    return live.length ? live : (st.wavefronts || []);
   }
 
   function renderCometStrip() {
@@ -3383,6 +3393,37 @@
     const ctx5dRowHtml = ctxParts.length
       ? `<div class="${is5dScar ? 'text-rose-300 font-semibold' : 'text-obs-t3'}">5D / PrevCIR</div><div class="text-right font-semibold">${ctxParts.join(' <span class="text-obs-t3">·</span> ')}${scarBadge}</div>`
       : '';
+    const l5Info = st.l5Map.get(d.sym);
+    let l5HoverRowHtml = '';
+    if (!isPinned && l5Info && (fin(l5Info.spreadPct) || l5Info.l5State)) {
+      const sp = fin(l5Info.spreadPct) ? l5Info.spreadPct : null;
+      const stTxt = String(l5Info.l5State || '').trim().toUpperCase();
+      const isBad = (sp !== null && sp > 0.35) || stTxt === 'THIN' || stTxt === 'WIDE';
+      const isWarn = !isBad && ((sp !== null && sp > 0.15) || stTxt === 'SOFT');
+      const l5Cls = isBad ? 'text-red-300 font-semibold' : isWarn ? 'text-amber-300 font-semibold' : 'text-emerald-300 font-semibold';
+      const l5Parts = [];
+      if (sp !== null) l5Parts.push(sp.toFixed(2) + '%');
+      if (stTxt) l5Parts.push(esc(stTxt));
+      l5HoverRowHtml = `<div class="text-obs-t3">Spread / L5</div><div class="text-right ${l5Cls}">${l5Parts.join(' · ')}${isBad ? ' ⚠' : ''}</div>`;
+    }
+    let trailGttRowHtml = '';
+    if (d.held) {
+      const heldRow = st.bySym.get(d.sym);
+      const avg = heldRow ? (heldRow.avgCost || parseAvgCost(heldRow)) : 0;
+      if (avg > 0 && fin(d.ltp)) {
+        const retPct = ((d.ltp / avg) - 1) * 100;
+        const armPct = fin(heldRow.armPx) ? ((heldRow.armPx / avg) - 1) * 100 : 0.65;
+        const slPct = fin(heldRow.slPx) ? ((heldRow.slPx / avg) - 1) * 100 : (fin(heldRow.slPct) ? heldRow.slPct : null);
+        if (slPct !== null && slPct >= 0) {
+          trailGttRowHtml = `<div class="text-obs-t3">Trail GTT</div><div class="text-right font-semibold text-emerald-300">ARMED${fin(heldRow.slPx) ? ' ₹' + heldRow.slPx.toFixed(2) : ''}</div>`;
+        } else if (retPct >= armPct) {
+          trailGttRowHtml = `<div class="text-obs-t3">Trail GTT</div><div class="text-right font-semibold text-emerald-300">ARM READY (${pctStr(retPct)})</div>`;
+        } else {
+          const armPx = fin(heldRow.armPx) ? heldRow.armPx : avg * (1 + armPct / 100);
+          trailGttRowHtml = `<div class="text-obs-t3">To +0.65% Arm</div><div class="text-right font-semibold text-cyan-300">+${(armPct - retPct).toFixed(2)}% (₹${armPx.toFixed(2)})</div>`;
+        }
+      }
+    }
     tip.innerHTML = `
       <div id="swarmTooltipDragHandle" class="flex items-start justify-between gap-2 mb-1 ${isPinned ? 'cursor-move select-none' : ''}"${isPinned ? ' title="Drag to move card"' : ''}>
         <div>
@@ -3412,6 +3453,8 @@
         ${relRowHtml}
         <div class="text-obs-t3">Velocity (5m)</div><div class="text-right font-semibold ${velCls}">${pctStr(d.velPct)}</div>
         <div class="text-obs-t3">Flow (5m)</div><div class="text-right font-semibold text-cyan-200">${flow5mStr}</div>
+        ${l5HoverRowHtml}
+        ${trailGttRowHtml}
         <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
         <div class="text-obs-t3">Top-Right Dwell</div><div class="text-right">${trDwellHtml}</div>
         ${watchSinceRowHtml}

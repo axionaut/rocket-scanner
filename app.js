@@ -1,5 +1,5 @@
-const BUILD_TS='2027-01-01 09:13 IST'; // release build date (IST)
-const APP_VERSION=2205;
+const BUILD_TS='2027-01-01 09:41 IST'; // release build date (IST)
+const APP_VERSION=2206;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -15993,6 +15993,8 @@ function startStreamRefresh(){
   // A worker's timer is not, so its 2 s tick drives the claim; the plain interval stays as the fallback.
   if(!startStreamRefresh.nativeEntry){
     startStreamRefresh.nativeEntry=setInterval(()=>syncNativeKiteEntries().catch(()=>{}),250);
+    // MV3 service worker keepalive (24s < 30s Chrome idle kill): keeps extension hot during live equity hours with zero Kite calls.
+    startStreamRefresh.bridgeWarm=setInterval(()=>{if(!document.hidden&&isEquitySession(Date.now()))warmKiteBridge();},24000);
     try{
       const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),250)'],{type:'text/javascript'})));
       w.onmessage=()=>{if(!document.hidden)return;try{hiddenEntryBeat();}catch(e){console.warn('Hidden entry beat',e);}syncNativeKiteEntries().catch(()=>{});};
@@ -16974,10 +16976,26 @@ function kiteBridgeRequest(orders,side='BUY',automatic=true){
     window.postMessage({type:'RS_KITE_PREPARE',id,side,automatic,createdAt:Date.now(),orders:orders.map(o=>({id:o.id,instrument:o.instrument,weight:o.weight,params:o.params}))},location.origin);
   });
 }
-let _nativeEntryBusy=false,_nativeEntryUnavailableAt=0;
+let _nativeEntryBusy=false,_nativeEntryUnavailableAt=0,_nativeEntryUrgentPending=false,_bridgeWarmAt=0;
 const _nativeTabId=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2);
-async function syncNativeKiteEntries(){
-  if(_nativeEntryBusy||_kiteTransferBusy||_kiteSellBusy||!KITE_API||AUTO_BUY_STATUS.mode!=='browser-ioc')return;
+function warmKiteBridge(force=false){
+  if(typeof window==='undefined')return;
+  const now=Date.now();
+  if(!force&&now-_bridgeWarmAt<20000)return;
+  _bridgeWarmAt=now;
+  try{
+    const id=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():String(now);
+    window.postMessage({type:'RS_KITE_PING',id,at:now},location.origin);
+  }catch(_){}
+}
+window.warmKiteBridge=warmKiteBridge;
+async function syncNativeKiteEntries(options={}){
+  const skipQueuePoll=options?.skipQueuePoll===true;
+  if(_nativeEntryBusy){
+    if(skipQueuePoll)_nativeEntryUrgentPending=true;
+    return;
+  }
+  if(_kiteTransferBusy||_kiteSellBusy||!KITE_API||AUTO_BUY_STATUS.mode!=='browser-ioc')return;
   const lockKey='rs_native_entry_lock';
   let acquiredLock=false;
   const releaseLock=()=>{
@@ -16996,20 +17014,22 @@ async function syncNativeKiteEntries(){
   _nativeEntryBusy=true;
   let followUp=false;
   try{
-    // Poll the helper's read-only queue, not the extension/Kite, when there is no work.
-    // Never infer an empty queue from a timeout or from the slower dashboard status cache.
-    let queue;
-    try{
-      queue=await readHelperResponse('/api/bridge-entry/queue',{timeout:5000});
-      if(!queue?.ok)throw Error(queue?.why||'Queue status unavailable');
-    }catch(e){
-      if(!_nativeEntryUnavailableAt)_nativeEntryUnavailableAt=Date.now();
-      if(Date.now()-_nativeEntryUnavailableAt>=30000)
-        reportKiteBasketOutcome(false,'Immediate Auto-Buy queue unavailable for 30 seconds. New entries are paused until the helper responds. '+e.message,'BUY','native-entry-health');
-      return;
+    if(!skipQueuePoll){
+      // Poll the helper's read-only queue, not the extension/Kite, when there is no work.
+      // Never infer an empty queue from a timeout or from the slower dashboard status cache.
+      let queue;
+      try{
+        queue=await readHelperResponse('/api/bridge-entry/queue',{timeout:5000});
+        if(!queue?.ok)throw Error(queue?.why||'Queue status unavailable');
+      }catch(e){
+        if(!_nativeEntryUnavailableAt)_nativeEntryUnavailableAt=Date.now();
+        if(Date.now()-_nativeEntryUnavailableAt>=30000)
+          reportKiteBasketOutcome(false,'Immediate Auto-Buy queue unavailable for 30 seconds. New entries are paused until the helper responds. '+e.message,'BUY','native-entry-health');
+        return;
+      }
+      _nativeEntryUnavailableAt=0;
+      if(!queue.queued)return;
     }
-    _nativeEntryUnavailableAt=0;
-    if(!queue.queued)return;
     const r=await kiteBridgeRequest([],'EXECUTE',true);
     if(!r.ok)throw Error(r.why||'Kite submission unconfirmed');
     if(r.orderId){
@@ -17025,10 +17045,15 @@ async function syncNativeKiteEntries(){
   }finally{
     _nativeEntryBusy=false;
     releaseLock();
-    if(followUp)setTimeout(()=>syncNativeKiteEntries().catch(()=>{}),250);
+    if(_nativeEntryUrgentPending){
+      _nativeEntryUrgentPending=false;
+      setTimeout(()=>syncNativeKiteEntries({skipQueuePoll:true}).catch(()=>{}),0);
+    }else if(followUp){
+      setTimeout(()=>syncNativeKiteEntries().catch(()=>{}),250);
+    }
   }
 }
-window.triggerNativeKiteEntries=function(){return syncNativeKiteEntries().catch(()=>{});};
+window.triggerNativeKiteEntries=function(options){return syncNativeKiteEntries(options).catch(()=>{});};
 // Manual Scanner_Sell basket export retired: all sells/swaps execute directly via GTT/bridge path.
 let _kiteSellSent=null,_kiteSellBusy=false;
 async function syncSellBasketToKite(){

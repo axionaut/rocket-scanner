@@ -2,15 +2,15 @@
 
 Work as a sharp business and technical partner. Keep releases fast, minimal, and verified. Superseded Nov–Dec 2026 historical model/auto-trading policies are archived in `docs/ARCHIVE_POLICY.md` and `company/DECISIONS.jsonl`.
 
-## 0. Active Operating Reality & Non-Negotiable Rules (`D-046` – `D-056`)
+## 0. Active Operating Reality & Non-Negotiable Rules (`D-046` – `D-057`)
 
-- **Core Operational Jobs (`D-046`, `D-049`, `D-051`, `D-053`):**
+- **Core Operational Jobs (`D-046`, `D-049`, `D-051`, `D-053`, `D-057`):**
   1. **World-Class Universe Swarm Viz (Default View on Load):** 100% of R&D, quant, UX, and engineering focus is improving and exploiting the Swarm Viz (quadrants, dot movements/dwell/oscillations, filter pills, sector legend, dot pop-up cards, Live Rockets/Comets) backed by 307-day 1-minute data (`Scanner Uploads/Historical_1min/`).
   2. **Seamless Manual Chrome Extension IOC Execution (`v1.8.0` + Helper Bridge):** Whenever Sir places a manual order, it must execute cleanly every single time.
-  3. **Green-Winner Server Trailing GTT (`D-053`):** Automatically arm a Sell GTT when a holding crosses `+0.60%` above cost and ratchet it upward server-side (`-0.26%` trailing distance), with a **strict Manual-GTT Hands-Off Guard**: if Sir sets or modifies a GTT himself in Zerodha, NEVER overwrite, cancel, or touch it.
-- **100% Manual Buying & ZERO Auto-Buy / Auto-Sell (`D-047`, `D-051`, `D-053`):**
+  3. **Green-Winner Server Trailing GTT (`D-053`, amended by `D-057`):** Automatically arm a Sell GTT when a holding crosses `+0.65%` above cost and ratchet it upward server-side (`-0.26%` trailing distance), with a **strict Manual-GTT Hands-Off Guard**: if Sir sets or modifies a GTT himself in Zerodha, NEVER overwrite, cancel, or touch it.
+- **100% Manual Buying & ZERO Auto-Buy / Auto-Sell (`D-047`, `D-051`, `D-053`, `D-057`):**
   - Sir handles **100% of buying and discretionary selling manually**.
-  - **ZERO** Auto-Buy, **ZERO** Below-BE Loss-Cuts (`B0 EOD`, `Bear TS90`, `Legacy Unwind`), and **ZERO** server IOC auto-sells (`sl-exit` IOC) — permanently locked OFF. `D-053` supersedes ONLY the zero-server-GTT clause of `D-051` to restore green-winner `+0.60% / -0.26%` upward-only trailing GTTs with strict manual-GTT hands-off protection.
+  - **ZERO** Auto-Buy, **ZERO** Below-BE Loss-Cuts (`B0 EOD`, `Bear TS90`, `Legacy Unwind`), and **ZERO** server IOC auto-sells (`sl-exit` IOC) — permanently locked OFF. `D-053` (amended by `D-057`) supersedes ONLY the zero-server-GTT clause of `D-051` to restore green-winner `+0.65% / -0.26%` upward-only trailing GTTs with strict manual-GTT hands-off protection.
   - **ZERO New Black-Box ML Models (`D-049`, `D-050`):** Blend4/M4/M6/M7/M9 background scoring loops and overlays are stripped for ultra-smooth runtime. Never re-propose ML model sweeps, T-1 overnight blends, or automated server triggers.
 - **NO Unrequested Ad-Hoc Tests or Backtests (`D-054`, Exception: Nolan's Structured Swarm Experiments):**
   - **All unrequested ad-hoc quant tests, backtests, and `Historical_1min` sweeps during live chat questions are FORBIDDEN unless Sir explicitly asks** — **EXCEPT** Nolan's structured Swarm-primitive experiments (`company/research/pattern_hunches.jsonl`, tested by Quinn & verified by Vera), which remain active. (Mandatory pre-release safety/QA verification — Cole invocation, Vera safety audit, `qa-audit.cjs`, Maya Headless Edge QA, `post-deploy-verify.cjs` — remains untouched.)
