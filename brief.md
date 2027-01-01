@@ -1,10 +1,11 @@
-# Active Task: Deployed v2215 / Operational
+# Active Task: Deployed v2216 / Operational
 
-Rocket Scanner v2215 deployed at 2027-01-01 11:59 IST. System operational and in sync with origin/master.
+Rocket Scanner v2216 deployed at 2027-01-01 12:20 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2216:** Add live /api/swarm/micro endpoint and compact 4-line 1m Tape Read inside pinned Swarm cards
 - **v2215:** Watch unfiltered bypass, Full-View vs Top-Right 1:1 parity, and D-058 GTT-only tuning gate
 - **v2214:** Unified composable Swarm filter bar, zero-cap held trails from exact buy date, multi-day Buy/Sell Zones
 - **v2213:** 2-day Swarm trails (Yest 09:15 to live), Sell diamonds on trails, and zero-hover auto-flashing Green Buy Zone & Red Holdings Sell Zone rings

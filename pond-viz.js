@@ -42,6 +42,7 @@
     sellIocStatus: new Map(),
     miniChartCache: new Map(), // sym -> { ts, loading, bars, err } (15s TTL for 5m intraday mini-chart)
     miniChartTimer: null,      // 100ms hover debounce timer
+    microMap: new Map(),       // sym -> { ts, loading, data } (10s TTL for pinned 1m Tape Read)
     activeTab: 'grid',
     search: '',
     rows: [],               // Top-120 + all Held merged (for Sector Gravity & Holdings Runway)
@@ -3426,6 +3427,133 @@
     };
   }
 
+  function fmtCompactQty(n) {
+    if (!fin(n)) return '—';
+    const abs = Math.abs(n);
+    if (abs >= 1e5) return (n / 1e5).toFixed(2).replace(/\.?0+$/, '') + 'L';
+    if (abs >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(Math.round(n));
+  }
+
+  function fetchMicroRead(sym) {
+    if (!sym) return null;
+    const now = Date.now();
+    const cached = st.microMap.get(sym);
+    if (cached && (cached.loading || (now - cached.ts) < 10000)) return cached;
+    const entry = { ts: now, loading: true, data: cached ? cached.data : null };
+    st.microMap.set(sym, entry);
+    fetch(HELPER + '/api/swarm/micro?sym=' + encodeURIComponent(sym), { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(j => {
+        entry.loading = false;
+        entry.ts = Date.now();
+        if (j && j.ok) entry.data = j;
+        if (st.swarmPinSym === sym) renderSwarmTooltip(sym);
+      })
+      .catch(() => { entry.loading = false; });
+    return entry;
+  }
+
+  function renderMicroBlock(d, isPinned) {
+    if (!isPinned || !d) return '';
+    const entry = fetchMicroRead(d.sym);
+    const m = entry && entry.data;
+    if (!m) return '';
+    const barCnt = fin(m.barsCount) ? m.barsCount : (fin(m.bars) ? m.bars : (fin(m.barCount) ? m.barCount : null));
+    if (m.insufficientBars === true || (barCnt !== null && barCnt < 5)) return '';
+
+    // Line 1: 1m Structure badge + swing levels (peaks/troughs) + Vol trend
+    const structRaw = String(m.structure || m.pattern || 'CHOP').trim().toUpperCase();
+    const structDisp = structRaw.replace(/_/g, ' ');
+    const structCls = /HIGHER|BREAK|UPTREND|BULL/.test(structRaw)
+      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+      : /LOWER|FADE|FADING|PULLBACK|BEAR/.test(structRaw)
+        ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+        : /FLAG|COIL|TIGHT/.test(structRaw)
+          ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+          : 'bg-slate-700/50 text-slate-300 border-slate-500/40';
+    const swingSrc = (structRaw === 'HIGHER_LOWS' && Array.isArray(m.troughs) && m.troughs.length)
+      ? m.troughs
+      : (structRaw === 'LOWER_HIGHS' && Array.isArray(m.peaks) && m.peaks.length)
+        ? m.peaks
+        : (Array.isArray(m.peaks) && m.peaks.length ? m.peaks : (Array.isArray(m.troughs) && m.troughs.length ? m.troughs : m.swings));
+    const swingTxt = Array.isArray(swingSrc) && swingSrc.length
+      ? swingSrc.slice(-3).map(v => (v && typeof v === 'object') ? Number(v.px) : Number(v)).filter(v => fin(v)).map(v => v.toFixed(1)).join('→')
+      : (typeof m.swingText === 'string' ? m.swingText.trim() : '');
+    const volTrend = String(m.volTrend || m.volState || '').trim();
+    const volVal = fin(m.recentVol) ? m.recentVol : (fin(m.vol1m) ? m.vol1m : (fin(m.lastVol) ? m.lastVol : (fin(m.avgVol5m) ? m.avgVol5m : null)));
+    const volPart = (volTrend || volVal !== null)
+      ? `Vol: ${esc(volTrend)}${volVal !== null ? (volTrend ? ' ' : '') + fmtCompactQty(volVal) : ''}`
+      : '';
+
+    // Line 2: Book depth ratio + VWAP
+    const bk = (m.book && typeof m.book === 'object') ? m.book : null;
+    const bidQ = (bk && fin(bk.totalBuyQty)) ? bk.totalBuyQty : (fin(m.bidQty) ? m.bidQty : null);
+    const askQ = (bk && fin(bk.totalSellQty)) ? bk.totalSellQty : (fin(m.askQty) ? m.askQty : null);
+    const ratio = (bk && fin(bk.ratio)) ? bk.ratio : (fin(m.bookRatio) ? m.bookRatio : (fin(m.bidAskRatio) ? m.bidAskRatio : (bidQ !== null && askQ > 0 ? bidQ / askQ : null)));
+    const bookCls = ratio !== null ? (ratio >= 1.2 ? 'text-emerald-300 font-semibold' : ratio <= 0.8 ? 'text-rose-300 font-semibold' : 'text-obs-t1') : 'text-obs-t2';
+    const vwapPx = (bk && fin(bk.vwap)) ? bk.vwap : (fin(m.vwap) ? m.vwap : null);
+    const bookPart = (bidQ !== null && askQ !== null)
+      ? `Book: <span class="${bookCls}">${fmtCompactQty(bidQ)} vs ${fmtCompactQty(askQ)}${ratio !== null ? ` (${ratio.toFixed(1)}x)` : ''}</span>`
+      : (ratio !== null ? `Book: <span class="${bookCls}">${ratio.toFixed(1)}x</span>` : '');
+    const vwapPart = vwapPx !== null ? `VWAP <span class="text-obs-t1">₹${vwapPx.toFixed(1)}</span>` : '';
+    const line2 = [bookPart, vwapPart].filter(Boolean).join(' <span class="text-obs-t3">·</span> ');
+
+    // Line 3: Cut / Invalidation + exact held scratch ₹
+    const zn = (m.zones && typeof m.zones === 'object') ? m.zones : null;
+    const cutPx = (zn && fin(zn.invalPx)) ? zn.invalPx : (fin(m.cutPx) ? m.cutPx : (fin(m.invalidationPx) ? m.invalidationPx : (fin(m.supportPx) ? m.supportPx : null)));
+    let heldScratchHtml = '';
+    if (d.held && cutPx !== null) {
+      let scratchRs = (zn && fin(zn.invalLossRs)) ? zn.invalLossRs : (fin(m.cutLossRs) ? m.cutLossRs : (fin(m.scratchRs) ? m.scratchRs : null));
+      if (scratchRs === null) {
+        const hr = st.bySym.get(d.sym);
+        const avg = hr ? (hr.avgCost || parseAvgCost(hr)) : 0;
+        const qty = hr && fin(hr.qty) ? hr.qty : 0;
+        if (avg > 0 && qty > 0) scratchRs = (cutPx - avg) * qty;
+      }
+      if (scratchRs !== null) {
+        const scCls = scratchRs >= 0 ? 'text-emerald-300' : 'text-rose-300';
+        heldScratchHtml = ` <span class="${scCls} font-semibold">(${scratchRs >= 0 ? '+' : '-'}₹${inr(Math.abs(scratchRs))})</span>`;
+      }
+    }
+    const line3 = cutPx !== null ? `Cut <span class="text-rose-300 font-semibold">&lt; ₹${cutPx.toFixed(2)}</span>${heldScratchHtml}` : '';
+
+    // Line 4: Lid / Breakout trigger + Arm/HOD target + Phase pill
+    const lidPx = (zn && fin(zn.lidPx)) ? zn.lidPx : (fin(m.lidPx) ? m.lidPx : (fin(m.breakoutPx) ? m.breakoutPx : (fin(m.resistancePx) ? m.resistancePx : null)));
+    const lidVol = fin(m.breakoutVolNeed) ? m.breakoutVolNeed : (fin(m.lidVolNeed) ? m.lidVolNeed : (fin(m.breakoutVol) ? m.breakoutVol : null));
+    let tgtPart = '';
+    if (d.held) {
+      const hr = st.bySym.get(d.sym);
+      const avg = hr ? (hr.avgCost || parseAvgCost(hr)) : 0;
+      const gtt = getLiveGttParams();
+      const armPx = (zn && fin(zn.armPx)) ? zn.armPx : (fin(m.armPx) ? m.armPx : (hr && fin(hr.armPx) ? hr.armPx : (avg > 0 ? avg * (1 + gtt.armPct / 100) : null)));
+      if (armPx !== null) tgtPart = `→ Arm <span class="text-cyan-300">₹${armPx.toFixed(2)}</span>`;
+    } else {
+      const hodPx = (zn && fin(zn.hodPx)) ? zn.hodPx : (fin(m.hodPx) ? m.hodPx : (fin(m.hod) ? m.hod : null));
+      if (hodPx !== null) tgtPart = `→ HOD <span class="text-emerald-300">₹${hodPx.toFixed(2)}</span>`;
+    }
+    const phase = String(m.sessionPhase || m.phase || '').trim().toUpperCase().replace(/_/g, ' ');
+    const phasePill = phase
+      ? `<span class="px-1 py-0.2 rounded text-[8.5px] font-semibold bg-slate-800 text-obs-t2 border border-obs-border shrink-0">${esc(phase)}</span>`
+      : '';
+    const lidPart = lidPx !== null
+      ? `Lid <span class="text-emerald-300 font-semibold">₹${lidPx.toFixed(2)}</span>${lidVol !== null ? ` <span class="text-obs-t3">(&gt;${fmtCompactQty(lidVol)})</span>` : ''}${tgtPart ? ' ' + tgtPart : ''}`
+      : tgtPart;
+
+    return `
+      <div class="my-1.5 rounded-lg bg-[#060b14] border border-obs-border/80 px-2 py-1.5 space-y-0.5 text-[9.5px] font-mono leading-snug">
+        <div class="flex items-center justify-between gap-1 flex-wrap">
+          <span class="px-1 py-0.2 rounded text-[8.5px] font-bold border ${structCls}">${esc(structDisp)}</span>
+          ${swingTxt ? `<span class="text-obs-t2 truncate">${esc(swingTxt)}</span>` : ''}
+          ${volPart ? `<span class="text-obs-t3">${volPart}</span>` : ''}
+        </div>
+        ${line2 ? `<div class="text-obs-t3 truncate">${line2}</div>` : ''}
+        ${line3 ? `<div class="text-obs-t3">${line3}</div>` : ''}
+        ${(lidPart || phasePill) ? `<div class="flex items-center justify-between gap-1 text-obs-t3"><span class="truncate">${lidPart}</span>${phasePill}</div>` : ''}
+      </div>
+    `;
+  }
+
   function renderSwarmTooltip(sym) {
     const tip = $('swarmTooltip');
     const d = st.swarmBySym.get(sym);
@@ -3610,6 +3738,7 @@
         <button type="button" onclick="window.RSPond.setSubView('runway')" class="px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-[9.5px] text-amber-200 cursor-pointer" title="Open in Holdings Runway">🛫 Runway</button>
       </div>` : ''}
       ${chartRes.html}
+      ${renderMicroBlock(d, isPinned)}
       <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <div class="text-obs-t3">LTP</div><div class="text-right font-semibold text-obs-t1">₹${d.ltp.toFixed(2)}</div>
         <div class="text-obs-t3">Day %</div><div class="text-right font-semibold ${dayCls}">${pctStr(d.dayPct)}</div>
