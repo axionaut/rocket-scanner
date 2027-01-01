@@ -72,7 +72,6 @@
     swarmAxisMode: 'unified',
     swarmScaleMode: 'abs',   // 'abs' (Absolute Day%) | 'rel' (Day% - Median Tradeable Day%)
     swarmColorBy: 'sector',  // Always Sector-colored (canvas BG encodes Down Red / Up Green)
-    swarmScope: 'tradeable', // 'tradeable' (default) | 'all' | 'watch'
     watchlist: new Set(),    // user-starred tickers (persisted in localStorage + /api/watchlist)
     watchMeta: {},           // sym -> { date, t, min, px, dp, cir } timestamped when starred (today IST)
     watchBzChimeAt: new Map(), // sym -> ts (5-min per-symbol cooldown for auto BUY ZONE chime)
@@ -82,12 +81,14 @@
     watchlistSynced: false,
     _lastWatchTrailSyncAt: 0,
     swarmFilters: {
+      tradeable: true,       // default ON: tradeable universe (toggling OFF shows ALL ~2,440 stocks)
       hideUc: true,          // default ON: excludes ucRoom > -900 && ucRoom <= 0.3 (when bandPct > 0)
       min2Cr: false,         // Dynamic Hot Flow: flow5mCr >= max(₹40L, live P85) & Market-Adj RelVol >= 2.5x
       aboveVwap: false,      // vwapPct >= +1.0% & rising/flat (Vel5m >= 0%)
       topRight: false,       // x > 0 && flow5mCr >= 0.50 && cir >= 0.75
       noGapDown: false,      // exclude opening gap-down stocks (gapPct < 0)
       pos5d: false,          // exclude negative 5-day return stocks (ret5d < 0)
+      watchOnly: false,      // Watchlist + Held only (composable with every other filter!)
     },
     sectorSort: 'dayPct',    // 'dayPct' (default) | 'flow5m' | 'hodCnt'
     trailCache: new Map(),   // sym -> { ts, loading, pts: [[dayPct, cir, hhmm], ...] } (30s TTL)
@@ -218,7 +219,7 @@
     if (st.mode === 'pond') {
       updateSwarmColorButtons();
       updateSwarmCountLabel();
-      if (st.swarmScope === 'watch') renderCometStrip();
+      if (st.swarmFilters && st.swarmFilters.watchOnly) renderCometStrip();
       if (st.subView === 'sectors') renderSectorsView();
       else if (st.subView === 'runway') renderRunwayView();
       if (window.CK && typeof window.CK.syncWatch === 'function') {
@@ -358,6 +359,8 @@
   function passesSwarmFilters(d) {
     if (!d) return false;
     const flt = st.swarmFilters;
+    if (flt.tradeable && !d.tradeable && !d.held) return false;
+    if (flt.watchOnly && !st.watchlist.has(d.sym) && !d.held) return false;
     if (flt.hideUc && isDotUcLocked(d)) return false;
     const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
     if (flt.min2Cr) {
@@ -567,14 +570,17 @@
   }
 
   function getCachedTrailBuyZone(dot, tr, nowMs) {
-    if (!dot || !tr || !Array.isArray(tr.pts) || tr.pts.length < 2) return null;
+    const srcPts = (tr && Array.isArray(tr.allPts) && tr.allPts.length >= 2)
+      ? tr.allPts
+      : (tr && Array.isArray(tr.pts) ? tr.pts : null);
+    if (!dot || !srcPts || srcPts.length < 2) return null;
     const now = nowMs || Date.now();
-    if (tr._buyZoneAt && (now - tr._buyZoneAt) < 5000 && tr._buyZonePtsLen === tr.pts.length) {
+    if (tr._buyZoneAt && (now - tr._buyZoneAt) < 5000 && tr._buyZonePtsLen === srcPts.length) {
       return tr._buyZone;
     }
-    tr._buyZone = computeTrailBuyZone(tr.pts, dot);
+    tr._buyZone = computeTrailBuyZone(srcPts, dot);
     tr._buyZoneAt = now;
-    tr._buyZonePtsLen = tr.pts.length;
+    tr._buyZonePtsLen = srcPts.length;
     return tr._buyZone;
   }
 
@@ -636,10 +642,14 @@
       if (!raw) return;
       const j = JSON.parse(raw);
       if (!j || typeof j !== 'object') return;
-      if (['tradeable', 'all', 'watch'].includes(j.swarmScope)) st.swarmScope = j.swarmScope;
       if (j.filters && typeof j.filters === 'object') {
-        for (const k of ['hideUc', 'min2Cr', 'aboveVwap', 'topRight', 'noGapDown', 'pos5d']) {
+        for (const k of ['tradeable', 'hideUc', 'min2Cr', 'aboveVwap', 'topRight', 'noGapDown', 'pos5d', 'watchOnly']) {
           if (typeof j.filters[k] === 'boolean') st.swarmFilters[k] = j.filters[k];
+        }
+        // Migrate legacy swarmScope preference if saved before unified filter bar
+        if (typeof j.filters.tradeable !== 'boolean' && typeof j.swarmScope === 'string') {
+          if (j.swarmScope === 'all') st.swarmFilters.tradeable = false;
+          else if (j.swarmScope === 'watch') st.swarmFilters.watchOnly = true;
         }
       }
       if (typeof j.chimeOn === 'boolean') st.chimeOn = j.chimeOn;
@@ -649,14 +659,15 @@
   function saveSwarmPrefsLocal() {
     try {
       localStorage.setItem(FILTERS_KEY, JSON.stringify({
-        swarmScope: st.swarmScope,
         filters: {
+          tradeable: !!st.swarmFilters.tradeable,
           hideUc: !!st.swarmFilters.hideUc,
           min2Cr: !!st.swarmFilters.min2Cr,
           aboveVwap: !!st.swarmFilters.aboveVwap,
           topRight: !!st.swarmFilters.topRight,
           noGapDown: !!st.swarmFilters.noGapDown,
           pos5d: !!st.swarmFilters.pos5d,
+          watchOnly: !!st.swarmFilters.watchOnly,
         },
         chimeOn: !!st.chimeOn,
       }));
@@ -910,9 +921,6 @@
     if (!d) return false;
     const q = st.search;
     if (q && !d.sym.toLowerCase().includes(q) && !(st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q)) return false;
-    const isWatchOrHeld = st.watchlist.has(d.sym) || !!d.held;
-    if (st.swarmScope === 'watch') return isWatchOrHeld && matchesSwarmLegend(d);
-    if (st.swarmScope === 'tradeable' && !d.tradeable && !isWatchOrHeld) return false;
     if (!passesSwarmFilters(d)) return false;
     if (!matchesSwarmLegend(d)) return false;
     return true;
@@ -990,17 +998,14 @@
         st.swarmLegendFilter = null;
       }
       if (!passesSwarmFilters(d)) {
+        if (st.swarmFilters.tradeable && !d.tradeable && !d.held) st.swarmFilters.tradeable = false;
+        if (st.swarmFilters.watchOnly && !st.watchlist.has(d.sym) && !d.held) st.swarmFilters.watchOnly = false;
         if (st.swarmFilters.hideUc && isDotUcLocked(d)) st.swarmFilters.hideUc = false;
         st.swarmFilters.min2Cr = false;
         st.swarmFilters.aboveVwap = false;
         st.swarmFilters.topRight = false;
         st.swarmFilters.noGapDown = false;
         st.swarmFilters.pos5d = false;
-      }
-      if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym) && !d.held) {
-        st.swarmScope = (d.tradeable || d.held) ? 'tradeable' : 'all';
-      } else if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held && !st.watchlist.has(d.sym)) {
-        st.swarmScope = 'all';
       }
       recomputeSwarmTargets();
       updateSwarmColorButtons();
@@ -1030,17 +1035,15 @@
         </div>
         <div id="swarmControlBar" class="flex items-center gap-1 flex-wrap font-mono text-[11px]">
           <span class="text-obs-t3 mr-0.5"><strong id="swarmCountLbl" class="text-obs-t1">0</strong> stocks</span>
-          <span class="text-obs-t3">Scope:</span>
-          <button type="button" data-swarm-scp="tradeable" onclick="window.RSPond.setSwarmScope('tradeable')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">Tradeable</button>
-          <button type="button" data-swarm-scp="all" onclick="window.RSPond.setSwarmScope('all')" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">All</button>
-          <button type="button" id="btnSwarmScopeWatch" data-swarm-scp="watch" onclick="window.RSPond.setSwarmScope('watch')" title="Show only Watchlisted stocks" class="swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer">★ Watch</button>
           <span class="text-obs-t3 ml-0.5">Filter:</span>
+          <button type="button" data-swarm-flt="tradeable" onclick="window.RSPond.toggleSwarmFilter('tradeable')" title="Tradeable universe only (turn OFF to show ALL ~2,440 stocks)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Tradeable</button>
           <button type="button" data-swarm-flt="hideUc" onclick="window.RSPond.toggleSwarmFilter('hideUc')" title="Exclude stocks pinned near Upper Circuit (ucRoom ≤ 0.3%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Hide UC</button>
           <button type="button" id="btnSwarmFiltHotFlow" data-swarm-flt="min2Cr" onclick="window.RSPond.toggleSwarmFilter('min2Cr')" title="Dynamic Flow: ≥₹40L/5m (Live P85, ₹40L floor) &amp; Market-Adj RelVol ≥ 2.5×" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">⚡ Hot Flow</button>
           <button type="button" data-swarm-flt="aboveVwap" onclick="window.RSPond.toggleSwarmFilter('aboveVwap')" title="Keep only stocks ≥ +1.0% above intraday VWAP and rising/flat (Vel5m ≥ 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">VWAP ≥ +1% ↗</button>
           <button type="button" data-swarm-flt="topRight" onclick="window.RSPond.toggleSwarmFilter('topRight')" title="Isolate Top-Right Breakout quadrant (x > 0 · ≥₹50L/5m · CIR ≥ 75%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">Top-Right</button>
           <button type="button" data-swarm-flt="noGapDown" onclick="window.RSPond.toggleSwarmFilter('noGapDown')" title="Exclude stocks that opened gap-down (gapPct &lt; 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">No Gap↓</button>
           <button type="button" data-swarm-flt="pos5d" onclick="window.RSPond.toggleSwarmFilter('pos5d')" title="Exclude stocks with negative 5-day return (5D &lt; 0%)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">5D ≥ 0%</button>
+          <button type="button" id="btnSwarmScopeWatch" data-swarm-flt="watchOnly" onclick="window.RSPond.toggleSwarmFilter('watchOnly')" title="Show only Watchlisted &amp; Held stocks (composable with all other filters)" class="swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer">★ Watch</button>
           <button type="button" id="btnSwarmFilterReset" onclick="window.RSPond.resetSwarmFilters()" title="Reset all Swarm filters to defaults" class="hidden px-2 py-0.5 rounded-md border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer">↺ Reset</button>
         </div>
         <div class="flex items-center gap-1 font-mono text-[11px] shrink-0">
@@ -1974,25 +1977,19 @@
       watchBtn.textContent = total > 0 ? `★ Watch (${total})` : '★ Watch';
       watchBtn.title = `Watchlist (${st.watchlist.size} starred + ${heldSet.size} held)`;
     }
-    document.querySelectorAll('.swarm-scp-btn').forEach(btn => {
-      const scp = btn.getAttribute('data-swarm-scp');
-      const on = scp === st.swarmScope;
-      const onCls = scp === 'watch'
-        ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-semibold'
-        : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200';
-      btn.className = 'swarm-scp-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
-        (on ? onCls : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
-    });
     document.querySelectorAll('.swarm-flt-btn').forEach(btn => {
       const key = btn.getAttribute('data-swarm-flt');
       const on = Boolean(st.swarmFilters && st.swarmFilters[key]);
+      const onCls = key === 'watchOnly'
+        ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-semibold'
+        : 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 font-semibold';
       btn.className = 'swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
-        (on ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 font-semibold' : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
+        (on ? onCls : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
     });
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
       const flt = st.swarmFilters;
-      const nonDefault = !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.topRight || flt.noGapDown || flt.pos5d || !!st.sectorFilter || !!st.swarmLegendFilter;
+      const nonDefault = !flt.tradeable || !flt.hideUc || flt.min2Cr || flt.aboveVwap || flt.topRight || flt.noGapDown || flt.pos5d || flt.watchOnly || !!st.sectorFilter || !!st.swarmLegendFilter;
       rstBtn.classList.toggle('hidden', !nonDefault);
     }
     updateHotFlowTitle();
@@ -2045,15 +2042,11 @@
       if (isImmersive()) requestAnimationFrame(resizeSwarmCanvas);
       return;
     }
-    // Clickable top-10 sectors legend sorted by Avg Day % descending (matches Sector Gravity 1:1!)
+    // Clickable top-10 sectors legend sorted by Avg Day % descending (matches active composable filters 1:1!)
     const secAgg = new Map();
-    const watchOnly = st.swarmScope === 'watch';
-    const tradeableOnly = st.swarmScope === 'tradeable';
     for (let i = 0; i < st.swarmDots.length; i++) {
       const d = st.swarmDots[i];
-      if (!d) continue;
-      if (watchOnly && !st.watchlist.has(d.sym) && !d.held) continue;
-      if (tradeableOnly && !d.tradeable && !d.held && !st.watchlist.has(d.sym)) continue;
+      if (!d || !passesSwarmFilters(d)) continue;
       const si = d.secIdx;
       let g = secAgg.get(si);
       if (!g) { g = { si, cnt: 0, sumDay: 0 }; secAgg.set(si, g); }
@@ -2154,7 +2147,7 @@
   }
 
   function isTopRightZoomActive() {
-    return Boolean(st.swarmFilters && st.swarmFilters.topRight && st.swarmScope !== 'watch');
+    return Boolean(st.swarmFilters && st.swarmFilters.topRight);
   }
 
   function getSwarmBounds() {
@@ -2630,17 +2623,14 @@
       st.swarmLegendFilter = null;
     }
     if (!passesSwarmFilters(d)) {
+      if (st.swarmFilters.tradeable && !d.tradeable && !d.held) st.swarmFilters.tradeable = false;
+      if (st.swarmFilters.watchOnly && !st.watchlist.has(d.sym) && !d.held) st.swarmFilters.watchOnly = false;
       if (st.swarmFilters.hideUc && isDotUcLocked(d)) st.swarmFilters.hideUc = false;
       st.swarmFilters.min2Cr = false;
       st.swarmFilters.aboveVwap = false;
       st.swarmFilters.topRight = false;
       st.swarmFilters.noGapDown = false;
       st.swarmFilters.pos5d = false;
-    }
-    if (st.swarmScope === 'watch' && !st.watchlist.has(d.sym) && !d.held) {
-      st.swarmScope = (d.tradeable || d.held) ? 'tradeable' : 'all';
-    } else if (st.swarmScope === 'tradeable' && !d.tradeable && !d.held && !st.watchlist.has(d.sym)) {
-      st.swarmScope = 'all';
     }
     recomputeSwarmTargets();
     updateSwarmCountLabel();
@@ -3019,6 +3009,9 @@
       pts: cur && Array.isArray(cur.pts) ? cur.pts : [],
       prevPts: cur && Array.isArray(cur.prevPts) ? cur.prevPts : [],
       prevDate: cur ? (cur.prevDate || null) : null,
+      prevDays: cur && Array.isArray(cur.prevDays) ? cur.prevDays : [],
+      buyDate: cur ? (cur.buyDate || null) : null,
+      allPts: cur && Array.isArray(cur.allPts) ? cur.allPts : [],
       buys: cur && Array.isArray(cur.buys) ? cur.buys : [],
       sells: cur && Array.isArray(cur.sells) ? cur.sells : [],
       signals: cur && Array.isArray(cur.signals) ? cur.signals : [],
@@ -3030,6 +3023,12 @@
       hDrift30: cur && Number.isFinite(cur.hDrift30) ? cur.hDrift30 : null,
     };
     st.trailCache.set(sym, entry);
+    const normPts = arr => Array.isArray(arr)
+      ? arr.map(p => (Array.isArray(p)
+          ? [Number(p[0]), Number(p[1]), p[2] || '']
+          : (p && typeof p === 'object' ? [Number(p.dp != null ? p.dp : p.dayPct), Number(p.cir), p.t || ''] : null)
+        )).filter(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+      : [];
     fetch(HELPER + '/api/swarm/trail?sym=' + encodeURIComponent(sym), { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(j => {
@@ -3038,15 +3037,19 @@
         if (j && j.ok) {
           if (Array.isArray(j.pts)) entry.pts = j.pts;
           else if (Array.isArray(j.bars)) entry.pts = j.bars.map(b => [b.dayPct, b.cir, b.t || '']);
-          if (Array.isArray(j.prevPts)) {
-            entry.prevPts = j.prevPts.map(p => (Array.isArray(p)
-              ? [Number(p[0]), Number(p[1]), p[2] || '']
-              : (p && typeof p === 'object' ? [Number(p.dp != null ? p.dp : p.dayPct), Number(p.cir), p.t || ''] : null)
-            )).filter(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
-          } else {
-            entry.prevPts = [];
-          }
+          entry.prevPts = normPts(j.prevPts);
           entry.prevDate = j.prevDate || null;
+          entry.buyDate = j.buyDate || null;
+          entry.prevDays = Array.isArray(j.prevDays)
+            ? j.prevDays.map(day => ({ date: (day && day.date) || null, pts: normPts(day && day.pts) })).filter(day => day.pts.length >= 2)
+            : (entry.prevPts.length >= 2 ? [{ date: entry.prevDate, pts: entry.prevPts }] : []);
+          const flat = [];
+          for (let di = 0; di < entry.prevDays.length; di++) {
+            const dpts = entry.prevDays[di].pts;
+            for (let pi = 0; pi < dpts.length; pi++) flat.push(dpts[pi]);
+          }
+          for (let pi = 0; pi < entry.pts.length; pi++) flat.push(entry.pts[pi]);
+          entry.allPts = flat;
           if (Array.isArray(j.buys)) entry.buys = j.buys;
           if (Array.isArray(j.sells)) entry.sells = j.sells;
           if (Array.isArray(j.signals)) entry.signals = j.signals;
@@ -4119,60 +4122,80 @@
       ctx.fillText(text, x, y + 0.5);
       ctx.restore();
     };
-    const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary, buys, signals, prevPts, sells) => {
+    const shortTrailDate = dStr => {
+      if (!dStr || typeof dStr !== 'string') return '';
+      const m = dStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return dStr.slice(0, 6);
+      const mons = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${Number(m[3])} ${mons[Math.max(0, Math.min(11, Number(m[2]) - 1))]}`;
+    };
+    const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary, buys, signals, prevDays, sells, buyDate) => {
       if (!dot || !Array.isArray(pts) || pts.length < 1) return;
       const nP = pts.length;
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Yesterday's session trail (Yest 09:15 -> 15:30): muted dashed slate trail + faint overnight gap connector
-      if (Array.isArray(prevPts) && prevPts.length >= 2) {
-        const nPrev = prevPts.length;
+      // Multi-day prior session trails (from buyDate for held, or yesterday for un-held): older days dimmer, dashed slate + dotted overnight connectors
+      const pDays = Array.isArray(prevDays) ? prevDays.filter(day => day && Array.isArray(day.pts) && day.pts.length >= 2) : [];
+      if (pDays.length > 0) {
+        const nDays = pDays.length;
         ctx.save();
-        ctx.setLineDash([4, 3]);
-        for (let i = 1; i < nPrev; i++) {
-          const [px0, py0] = toTrailScreen(prevPts[i - 1][0], prevPts[i - 1][1]);
-          const [px1, py1] = toTrailScreen(prevPts[i][0], prevPts[i][1]);
-          const pFrac = i / nPrev;
-          const pAlpha = isPrimary ? (0.24 + 0.18 * pFrac) : Math.min(0.16, 0.15 * alphaScale);
+        for (let dIdx = 0; dIdx < nDays; dIdx++) {
+          const dPts = pDays[dIdx].pts;
+          const nPrev = dPts.length;
+          const dayRecency = nDays === 1 ? 1.0 : (dIdx / (nDays - 1)); // 0 (oldest) -> 1 (most recent prior day)
+          const baseAlpha = isPrimary ? (0.18 + 0.14 * dayRecency) : Math.min(0.14, (0.08 + 0.08 * dayRecency) * alphaScale);
+          ctx.setLineDash([4, 3]);
+          for (let i = 1; i < nPrev; i++) {
+            const [px0, py0] = toTrailScreen(dPts[i - 1][0], dPts[i - 1][1]);
+            const [px1, py1] = toTrailScreen(dPts[i][0], dPts[i][1]);
+            const pFrac = i / nPrev;
+            const pAlpha = isPrimary ? Math.min(0.42, baseAlpha + 0.10 * pFrac) : Math.min(0.16, baseAlpha + 0.03 * pFrac);
+            ctx.beginPath();
+            ctx.moveTo(px0, py0);
+            ctx.lineTo(px1, py1);
+            ctx.strokeStyle = `rgba(148,163,184,${pAlpha.toFixed(2)})`;
+            ctx.lineWidth = isPrimary ? (0.9 + 0.7 * ((dayRecency + pFrac) * 0.5)) : 0.75;
+            ctx.stroke();
+          }
+          // Faint dotted overnight connector: this day's 15:30 close -> next day's 09:15 open (or today's pts[0])
+          const [ycx, ycy] = toTrailScreen(dPts[nPrev - 1][0], dPts[nPrev - 1][1]);
+          const nextFirst = (dIdx + 1 < nDays) ? pDays[dIdx + 1].pts[0] : pts[0];
+          const [nx, ny] = toTrailScreen(nextFirst[0], nextFirst[1]);
+          ctx.setLineDash([2, 4]);
           ctx.beginPath();
-          ctx.moveTo(px0, py0);
-          ctx.lineTo(px1, py1);
-          ctx.strokeStyle = `rgba(148,163,184,${pAlpha.toFixed(2)})`;
-          ctx.lineWidth = isPrimary ? (1.0 + 0.7 * pFrac) : 0.75;
+          ctx.moveTo(ycx, ycy);
+          ctx.lineTo(nx, ny);
+          ctx.strokeStyle = isPrimary ? `rgba(148,163,184,${(0.16 + 0.10 * dayRecency).toFixed(2)})` : 'rgba(148,163,184,0.10)';
+          ctx.lineWidth = isPrimary ? 1.0 : 0.65;
           ctx.stroke();
-        }
-        // Faint dotted overnight connector: yesterday 15:30 close -> today 09:15 open
-        const [ycx, ycy] = toTrailScreen(prevPts[nPrev - 1][0], prevPts[nPrev - 1][1]);
-        const [tox, toy] = toTrailScreen(pts[0][0], pts[0][1]);
-        ctx.setLineDash([2, 4]);
-        ctx.beginPath();
-        ctx.moveTo(ycx, ycy);
-        ctx.lineTo(tox, toy);
-        ctx.strokeStyle = isPrimary ? 'rgba(148,163,184,0.24)' : 'rgba(148,163,184,0.10)';
-        ctx.lineWidth = isPrimary ? 1.0 : 0.65;
-        ctx.stroke();
-        ctx.setLineDash([]);
-        if (isPrimary) {
-          // Small muted dot + 'Yest 09:15' label at yesterday's open
-          const [yox, yoy] = toTrailScreen(prevPts[0][0], prevPts[0][1]);
-          ctx.beginPath();
-          ctx.arc(yox, yoy, 2.4, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(148,163,184,0.68)';
-          ctx.fill();
-          ctx.font = '600 8.5px "DM Mono", ui-monospace, monospace';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = 'rgba(148,163,184,0.78)';
-          ctx.fillText(`Yest ${prevPts[0][2] || '09:15'}`, yox, yoy - 6);
-          // Small hollow circle at yesterday's 15:30 close
-          ctx.beginPath();
-          ctx.arc(ycx, ycy, 2.8, 0, Math.PI * 2);
-          ctx.fillStyle = '#050911';
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(148,163,184,0.75)';
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
+          ctx.setLineDash([]);
+          if (isPrimary) {
+            if (dIdx === 0) {
+              const [yox, yoy] = toTrailScreen(dPts[0][0], dPts[0][1]);
+              ctx.beginPath();
+              ctx.arc(yox, yoy, 2.4, 0, Math.PI * 2);
+              ctx.fillStyle = buyDate ? 'rgba(251,191,36,0.82)' : 'rgba(148,163,184,0.68)';
+              ctx.fill();
+              ctx.font = '600 8.5px "DM Mono", ui-monospace, monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = buyDate ? 'rgba(253,230,138,0.85)' : 'rgba(148,163,184,0.78)';
+              const startT = dPts[0][2] || '09:15';
+              const startLbl = (nDays === 1 && !buyDate)
+                ? `Yest ${startT}`
+                : `${buyDate ? 'Buy ' : ''}${shortTrailDate(pDays[0].date) || 'Prev'} ${startT}`;
+              ctx.fillText(startLbl, yox, yoy - 6);
+            }
+            // Small hollow circle at each prior day's 15:30 close
+            ctx.beginPath();
+            ctx.arc(ycx, ycy, 2.6, 0, Math.PI * 2);
+            ctx.fillStyle = '#050911';
+            ctx.fill();
+            ctx.strokeStyle = `rgba(148,163,184,${(0.45 + 0.30 * dayRecency).toFixed(2)})`;
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          }
         }
         ctx.restore();
       }
@@ -4413,7 +4436,7 @@
           if (!vd || vd.sym === hotSym) continue;
           const vtr = st.trailCache.get(vd.sym);
           if (vtr && Array.isArray(vtr.pts) && vtr.pts.length >= 1) {
-            drawBreadcrumbTrail(vd, vtr.pts, dotTrailRgb(vd), ambientScale, false, vtr.buys, null, vtr.prevPts, vtr.sells);
+            drawBreadcrumbTrail(vd, vtr.pts, dotTrailRgb(vd), ambientScale, false, vtr.buys, null, vtr.prevDays, vtr.sells, vtr.buyDate);
           }
         }
       }
@@ -4427,7 +4450,7 @@
           if (!wd.held && !st.watchlist.has(wd.sym)) continue;
           const wtr = st.trailCache.get(wd.sym);
           if (wtr && Array.isArray(wtr.pts) && wtr.pts.length >= 1) {
-            drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false, wtr.buys, null, wtr.prevPts, wtr.sells);
+            drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false, wtr.buys, null, wtr.prevDays, wtr.sells, wtr.buyDate);
             drawnWatchTrails++;
           }
         }
@@ -4444,7 +4467,7 @@
         const rgb = (hotDot.held || st.watchlist.has(hotDot.sym))
           ? dotTrailRgb(hotDot)
           : (hd >= 0.45 ? '52,211,153' : hd <= -0.45 ? '248,113,113' : '56,189,248');
-        drawBreadcrumbTrail(hotDot, tr.pts, rgb, 1.0, true, tr.buys, tr.signals, tr.prevPts, tr.sells);
+        drawBreadcrumbTrail(hotDot, tr.pts, rgb, 1.0, true, tr.buys, tr.signals, tr.prevDays, tr.sells, tr.buyDate);
       }
     }
 
@@ -4827,16 +4850,25 @@
     if (st.swarmPinSym || st.swarmHoverSym) renderSwarmTooltip(st.swarmPinSym || st.swarmHoverSym);
   }
 
+  // Backwards-compatible shim mapping legacy scope calls onto unified composable filters
   function setSwarmScope(scp) {
     if (!['all', 'tradeable', 'watch'].includes(scp)) return;
-    st.swarmScope = scp;
-    if (scp === 'watch' && st.search) {
-      st.search = '';
-      st._lastSearchTopSym = null;
-      const si = $('searchInput'), clr = $('searchClear');
-      if (si && si.value) si.value = '';
-      if (clr) { clr.classList.add('hidden'); clr.classList.remove('inline-flex'); }
-      hideSearchDropdown();
+    if (scp === 'all') {
+      st.swarmFilters.tradeable = false;
+      st.swarmFilters.watchOnly = false;
+    } else if (scp === 'tradeable') {
+      st.swarmFilters.tradeable = true;
+      st.swarmFilters.watchOnly = false;
+    } else if (scp === 'watch') {
+      st.swarmFilters.watchOnly = true;
+      if (st.search) {
+        st.search = '';
+        st._lastSearchTopSym = null;
+        const si = $('searchInput'), clr = $('searchClear');
+        if (si && si.value) si.value = '';
+        if (clr) { clr.classList.add('hidden'); clr.classList.remove('inline-flex'); }
+        hideSearchDropdown();
+      }
     }
     saveSwarmPrefsLocal();
     recomputeSwarmTargets();
@@ -4888,7 +4920,7 @@
   }
 
   function resetSwarmFilters() {
-    st.swarmFilters = { hideUc: true, min2Cr: false, aboveVwap: false, topRight: false, noGapDown: false, pos5d: false };
+    st.swarmFilters = { tradeable: true, hideUc: true, min2Cr: false, aboveVwap: false, topRight: false, noGapDown: false, pos5d: false, watchOnly: false };
     st.sectorFilter = null;
     st.swarmLegendFilter = null;
     saveSwarmPrefsLocal();
