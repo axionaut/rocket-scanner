@@ -75,7 +75,8 @@
     swarmScope: 'tradeable', // 'tradeable' (default) | 'all' | 'watch'
     watchlist: new Set(),    // user-starred tickers (persisted in localStorage + /api/watchlist)
     watchMeta: {},           // sym -> { date, t, min, px, dp, cir } timestamped when starred (today IST)
-    watchBzChimeAt: new Map(), // sym -> ts (5-min cooldown per watched stock for auto BUY ZONE chime)
+    watchBzChimeAt: new Map(), // sym -> ts (5-min per-symbol cooldown for auto BUY ZONE chime)
+    _lastGlobalBzChimeAt: 0,   // global 10s chime throttle so simultaneous hits never audio-spam
     watchBzHitState: new Map(), // sym -> { hitXAt, hitYAt, xPoc, yPoc, lastDayPct, lastCir } (10s green ring hold on Buy Zone)
     sellZoneHitState: new Map(), // sym -> { hitAt, reason, lastDayPct, lastCir } (10s red ring hold on Holdings-only Sell Zone)
     watchlistSynced: false,
@@ -2415,9 +2416,9 @@
       if (!ms || ms.sym !== d.sym) continue;
       if ((ms._hitXAt && (now - ms._hitXAt) < 15000) || (ms._hitYAt && (now - ms._hitYAt) < 15000)) return true;
     }
-    if (isBuyZoneTracked(d.sym)) {
-      const tr = st.trailCache.get(d.sym);
-      const bz = tr ? getCachedTrailBuyZone(d, tr, now) : null;
+    const tr = st.trailCache.get(d.sym);
+    if (tr && Array.isArray(tr.pts) && tr.pts.length >= 2) {
+      const bz = getCachedTrailBuyZone(d, tr, now);
       if (bz) {
         const hit = evalWatchBuyZoneHit(d, bz, now);
         if (hit.activeX || hit.activeY) return true;
@@ -2794,9 +2795,9 @@
         }
         d.r = flowRadiusFor(d.flow5mCr);
         const nowTick = Date.now();
-        const trNow = (isBuyZoneTracked(d.sym) || d.held) ? st.trailCache.get(d.sym) : null;
+        const trNow = st.trailCache.get(d.sym);
         const bzNow = (trNow && Array.isArray(trNow.pts) && trNow.pts.length >= 2) ? getCachedTrailBuyZone(d, trNow, nowTick) : null;
-        if (isBuyZoneTracked(d.sym) && passesSwarmFilters(d) && bzNow) {
+        if (bzNow && passesSwarmFilters(d)) {
           evalWatchBuyZoneHit(d, bzNow, nowTick);
         }
         if (d.held) {
@@ -2996,7 +2997,7 @@
       const d = list[i];
       if (!d) continue;
       if (!smallSet && !d.held && !st.watchlist.has(d.sym)) continue;
-      if (!smallSet && !matchesSwarmVisible(d)) continue;
+      if (!smallSet && !d.held && !matchesSwarmVisible(d)) continue;
       checked++;
       const cur = st.trailCache.get(d.sym);
       if (!cur || (!cur.loading && (now - cur.ts) >= 40000)) {
@@ -3016,7 +3017,10 @@
     const entry = {
       ts: now, loading: true,
       pts: cur && Array.isArray(cur.pts) ? cur.pts : [],
+      prevPts: cur && Array.isArray(cur.prevPts) ? cur.prevPts : [],
+      prevDate: cur ? (cur.prevDate || null) : null,
       buys: cur && Array.isArray(cur.buys) ? cur.buys : [],
+      sells: cur && Array.isArray(cur.sells) ? cur.sells : [],
       signals: cur && Array.isArray(cur.signals) ? cur.signals : [],
       count: cur && Number.isFinite(cur.count) ? cur.count : null,
       trDwellMin: cur && Number.isFinite(cur.trDwellMin) ? cur.trDwellMin : null,
@@ -3034,7 +3038,17 @@
         if (j && j.ok) {
           if (Array.isArray(j.pts)) entry.pts = j.pts;
           else if (Array.isArray(j.bars)) entry.pts = j.bars.map(b => [b.dayPct, b.cir, b.t || '']);
+          if (Array.isArray(j.prevPts)) {
+            entry.prevPts = j.prevPts.map(p => (Array.isArray(p)
+              ? [Number(p[0]), Number(p[1]), p[2] || '']
+              : (p && typeof p === 'object' ? [Number(p.dp != null ? p.dp : p.dayPct), Number(p.cir), p.t || ''] : null)
+            )).filter(p => p && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+          } else {
+            entry.prevPts = [];
+          }
+          entry.prevDate = j.prevDate || null;
           if (Array.isArray(j.buys)) entry.buys = j.buys;
+          if (Array.isArray(j.sells)) entry.sells = j.sells;
           if (Array.isArray(j.signals)) entry.signals = j.signals;
           if (Number.isFinite(j.count)) entry.count = j.count;
           else if (Array.isArray(j.bars)) entry.count = j.bars.length;
@@ -4105,12 +4119,65 @@
       ctx.fillText(text, x, y + 0.5);
       ctx.restore();
     };
-    const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary, buys, signals) => {
+    const drawBreadcrumbTrail = (dot, pts, rgb, alphaScale, isPrimary, buys, signals, prevPts, sells) => {
       if (!dot || !Array.isArray(pts) || pts.length < 1) return;
       const nP = pts.length;
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+
+      // Yesterday's session trail (Yest 09:15 -> 15:30): muted dashed slate trail + faint overnight gap connector
+      if (Array.isArray(prevPts) && prevPts.length >= 2) {
+        const nPrev = prevPts.length;
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        for (let i = 1; i < nPrev; i++) {
+          const [px0, py0] = toTrailScreen(prevPts[i - 1][0], prevPts[i - 1][1]);
+          const [px1, py1] = toTrailScreen(prevPts[i][0], prevPts[i][1]);
+          const pFrac = i / nPrev;
+          const pAlpha = isPrimary ? (0.24 + 0.18 * pFrac) : Math.min(0.16, 0.15 * alphaScale);
+          ctx.beginPath();
+          ctx.moveTo(px0, py0);
+          ctx.lineTo(px1, py1);
+          ctx.strokeStyle = `rgba(148,163,184,${pAlpha.toFixed(2)})`;
+          ctx.lineWidth = isPrimary ? (1.0 + 0.7 * pFrac) : 0.75;
+          ctx.stroke();
+        }
+        // Faint dotted overnight connector: yesterday 15:30 close -> today 09:15 open
+        const [ycx, ycy] = toTrailScreen(prevPts[nPrev - 1][0], prevPts[nPrev - 1][1]);
+        const [tox, toy] = toTrailScreen(pts[0][0], pts[0][1]);
+        ctx.setLineDash([2, 4]);
+        ctx.beginPath();
+        ctx.moveTo(ycx, ycy);
+        ctx.lineTo(tox, toy);
+        ctx.strokeStyle = isPrimary ? 'rgba(148,163,184,0.24)' : 'rgba(148,163,184,0.10)';
+        ctx.lineWidth = isPrimary ? 1.0 : 0.65;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (isPrimary) {
+          // Small muted dot + 'Yest 09:15' label at yesterday's open
+          const [yox, yoy] = toTrailScreen(prevPts[0][0], prevPts[0][1]);
+          ctx.beginPath();
+          ctx.arc(yox, yoy, 2.4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(148,163,184,0.68)';
+          ctx.fill();
+          ctx.font = '600 8.5px "DM Mono", ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(148,163,184,0.78)';
+          ctx.fillText(`Yest ${prevPts[0][2] || '09:15'}`, yox, yoy - 6);
+          // Small hollow circle at yesterday's 15:30 close
+          ctx.beginPath();
+          ctx.arc(ycx, ycy, 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = '#050911';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(148,163,184,0.75)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Today's session trail (09:15 -> Live): bright solid glowing trail
       for (let i = 1; i < nP; i++) {
         const [x0, y0] = toTrailScreen(pts[i - 1][0], pts[i - 1][1]);
         const [x1, y1] = toTrailScreen(pts[i][0], pts[i][1]);
@@ -4145,7 +4212,7 @@
 
       // Shared helper: resolve exact interpolated trail screen position for a timestamped event
       const wMetaTrail = st.watchlist.has(dot.sym) ? getTodayWatchMeta(dot.sym) : null;
-      const ptMins = ((Array.isArray(buys) && buys.length) || wMetaTrail || (isPrimary && Array.isArray(signals) && signals.length))
+      const ptMins = ((Array.isArray(buys) && buys.length) || (Array.isArray(sells) && sells.length) || wMetaTrail || (isPrimary && Array.isArray(signals) && signals.length))
         ? pts.map(p => parseTrailMin(p[2]))
         : null;
       const resolveEventPos = ev => {
@@ -4272,6 +4339,37 @@
         }
       }
 
+      // 2b. Sir's Actual Sell Marker(s) (Emerald/Coral Diamond Pin ◆): exact/interpolated trail node for today's SELL fills
+      if (Array.isArray(sells) && sells.length > 0) {
+        for (let sIdx = 0; sIdx < sells.length; sIdx++) {
+          const s = sells[sIdx];
+          const pos = resolveEventPos(s);
+          if (pos) {
+            let [sxS, syS] = pos;
+            const nearBuy = lastBuyPos && Math.hypot(sxS - lastBuyPos.x, syS - lastBuyPos.y) < 14;
+            if (nearBuy) {
+              sxS += 10;
+              syS += 2;
+            }
+            const isWin = (Number.isFinite(s.pnl) && s.pnl > 0) || (Number.isFinite(s.pnlRs) && s.pnlRs > 0) || (Number.isFinite(s.retPct) && s.retPct > 0);
+            const fillCol = isWin ? '#34d399' : '#fb7185';
+            const textCol = isWin ? '#6ee7b7' : '#fda4af';
+            const borderCol = isWin ? 'rgba(52,211,153,0.80)' : 'rgba(251,113,133,0.80)';
+            drawTrailDiamond(sxS, syS, isPrimary ? 6.0 : 4.2, fillCol, isPrimary ? 1.0 : Math.max(0.80, alphaScale * 2.4));
+            if (isPrimary) {
+              const sLbl = s.t ? `SELL ${s.t}` : 'SELL';
+              let tagY = nearBuy ? (syS + 15) : (syS - 14);
+              if (!nearBuy && lastBuyPos && Math.abs(sxS - lastBuyPos.x) < 62 && Math.abs(tagY - (lastBuyPos.y - 14)) < 16) {
+                tagY = syS + 15;
+              } else if (zonePos && Math.abs(sxS - zonePos.x) < 62 && Math.abs(tagY - (zonePos.y + 15)) < 16) {
+                tagY = syS - 18;
+              }
+              drawTrailTag(sLbl, sxS, tagY, textCol, borderCol);
+            }
+          }
+        }
+      }
+
       // 3. Watchlist Starred Timestamp Pin (Sky-Blue ★ HH:MM): exact point where Sir added this stock to Watchlist today
       if (wMetaTrail) {
         const wPos = resolveEventPos(wMetaTrail);
@@ -4315,7 +4413,7 @@
           if (!vd || vd.sym === hotSym) continue;
           const vtr = st.trailCache.get(vd.sym);
           if (vtr && Array.isArray(vtr.pts) && vtr.pts.length >= 1) {
-            drawBreadcrumbTrail(vd, vtr.pts, dotTrailRgb(vd), ambientScale, false, vtr.buys);
+            drawBreadcrumbTrail(vd, vtr.pts, dotTrailRgb(vd), ambientScale, false, vtr.buys, null, vtr.prevPts, vtr.sells);
           }
         }
       }
@@ -4329,7 +4427,7 @@
           if (!wd.held && !st.watchlist.has(wd.sym)) continue;
           const wtr = st.trailCache.get(wd.sym);
           if (wtr && Array.isArray(wtr.pts) && wtr.pts.length >= 1) {
-            drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false, wtr.buys);
+            drawBreadcrumbTrail(wd, wtr.pts, dotTrailRgb(wd), ambientScale, false, wtr.buys, null, wtr.prevPts, wtr.sells);
             drawnWatchTrails++;
           }
         }
@@ -4346,7 +4444,7 @@
         const rgb = (hotDot.held || st.watchlist.has(hotDot.sym))
           ? dotTrailRgb(hotDot)
           : (hd >= 0.45 ? '52,211,153' : hd <= -0.45 ? '248,113,113' : '56,189,248');
-        drawBreadcrumbTrail(hotDot, tr.pts, rgb, 1.0, true, tr.buys, tr.signals);
+        drawBreadcrumbTrail(hotDot, tr.pts, rgb, 1.0, true, tr.buys, tr.signals, tr.prevPts, tr.sells);
       }
     }
 
@@ -4408,12 +4506,11 @@
       }
     }
 
-    // Buy Zone = Pulsing GREEN Flashing Sonar Rings Around the Dot (10s hold, NO dashed lines) + 5-min Cooldown Chime
-    if ((st.watchlist.size > 0 || st.swarmPinSym || st.swarmHoverSym) && visibleDots.length > 0) {
+    // Buy Zone = Pulsing GREEN Flashing Sonar Rings Around ANY Visible Dot with Hydrated Trail (ZERO hover needed, 10s hold) + 10s Global / 5-min Per-Symbol Chime
+    if (visibleDots.length > 0) {
       for (let i = 0; i < visibleDots.length; i++) {
         const wd = visibleDots[i];
-        if (!wd || !isBuyZoneTracked(wd.sym)) continue;
-        if (!passesSwarmFilters(wd)) continue;
+        if (!wd || !passesSwarmFilters(wd)) continue;
         const wtr = st.trailCache.get(wd.sym);
         if (!wtr || !Array.isArray(wtr.pts) || wtr.pts.length < 2) continue;
         const bz = getCachedTrailBuyZone(wd, wtr, nowMs);
@@ -4454,10 +4551,13 @@
         const lastC = st.watchBzChimeAt.get(wd.sym) || 0;
         if ((nowMs - lastC) >= 300000) {
           st.watchBzChimeAt.set(wd.sym, nowMs);
-          if (st.chimeOn) playCometChime();
+          if (st.chimeOn && (nowMs - (st._lastGlobalBzChimeAt || 0)) >= 10000) {
+            st._lastGlobalBzChimeAt = nowMs;
+            playCometChime();
+          }
           logBuyZoneHit({
             sym: wd.sym,
-            source: st.watchlist.has(wd.sym) ? 'watch_auto' : 'focus_auto',
+            source: st.watchlist.has(wd.sym) ? 'watch_auto' : 'visible_auto',
             mode: bz.mode,
             hitPx: Number.isFinite(wd.ltp) ? wd.ltp : 0,
             hitDp: wd.dayPct,

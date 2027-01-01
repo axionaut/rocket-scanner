@@ -1,10 +1,11 @@
-# Active Task: Deployed v2212 / Operational
+# Active Task: Deployed v2213 / Operational
 
-Rocket Scanner v2212 deployed at 2027-01-01 11:14 IST. System operational and in sync with origin/master.
+Rocket Scanner v2213 deployed at 2027-01-01 11:25 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2213:** 2-day Swarm trails (Yest 09:15 to live), Sell diamonds on trails, and zero-hover auto-flashing Green Buy Zone & Red Holdings Sell Zone rings
 - **v2212:** Remove PEAK labels; switch Buy Zone to 10s green sonar rings and add holdings-only 10s red Sell Zone rings
 - **v2211:** Fix Buy Zone 10s emerald flash and chime for hovered/pinned and Watchlist stocks
 - **v2210:** Upgrade > VWAP filter pill to VWAP >= +1% rising (Vel5m >= 0%)
