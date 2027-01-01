@@ -359,8 +359,9 @@
   function passesSwarmFilters(d) {
     if (!d) return false;
     const flt = st.swarmFilters;
+    // ★ Watch ALWAYS bypasses all other filters so Sir sees 100% of his watched & held stocks unfiltered
+    if (flt.watchOnly) return Boolean(st.watchlist.has(d.sym) || d.held);
     if (flt.tradeable && !d.tradeable && !d.held) return false;
-    if (flt.watchOnly && !st.watchlist.has(d.sym) && !d.held) return false;
     if (flt.hideUc && isDotUcLocked(d)) return false;
     const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
     if (flt.min2Cr) {
@@ -567,6 +568,10 @@
     const anchorDp = is2d ? xPoc : (isHoriz ? (liveDp !== null ? liveDp : lastP[0]) : xPoc);
     const anchorCir = is2d ? yPoc : (isHoriz ? yPoc : lastCirC);
     return { mode, xPoc, xCross, yPoc, yCross, minDp, maxDp, minCirC, maxCirC, lastCirC, anchorDp, anchorCir };
+  }
+
+  function hasBuyZonePts(tr) {
+    return Boolean(tr && ((Array.isArray(tr.allPts) && tr.allPts.length >= 2) || (Array.isArray(tr.pts) && tr.pts.length >= 2)));
   }
 
   function getCachedTrailBuyZone(dot, tr, nowMs) {
@@ -921,6 +926,8 @@
     if (!d) return false;
     const q = st.search;
     if (q && !d.sym.toLowerCase().includes(q) && !(st.swarmSectors[d.secIdx] || '').toLowerCase().includes(q)) return false;
+    // ★ Watch bypasses all other filters & sector/legend filters
+    if (st.swarmFilters && st.swarmFilters.watchOnly) return Boolean(st.watchlist.has(d.sym) || d.held);
     if (!passesSwarmFilters(d)) return false;
     if (!matchesSwarmLegend(d)) return false;
     return true;
@@ -1977,14 +1984,16 @@
       watchBtn.textContent = total > 0 ? `★ Watch (${total})` : '★ Watch';
       watchBtn.title = `Watchlist (${st.watchlist.size} starred + ${heldSet.size} held)`;
     }
+    const watchBypass = Boolean(st.swarmFilters && st.swarmFilters.watchOnly);
     document.querySelectorAll('.swarm-flt-btn').forEach(btn => {
       const key = btn.getAttribute('data-swarm-flt');
       const on = Boolean(st.swarmFilters && st.swarmFilters[key]);
       const onCls = key === 'watchOnly'
         ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-semibold'
         : 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 font-semibold';
+      const dimCls = (watchBypass && key !== 'watchOnly') ? ' opacity-40' : '';
       btn.className = 'swarm-flt-btn px-2 py-0.5 rounded-md border cursor-pointer transition-all ' +
-        (on ? onCls : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1');
+        (on ? onCls : 'bg-obs-bg border-obs-border text-obs-t3 hover:text-obs-t1') + dimCls;
     });
     const rstBtn = $('btnSwarmFilterReset');
     if (rstBtn) {
@@ -2147,7 +2156,7 @@
   }
 
   function isTopRightZoomActive() {
-    return Boolean(st.swarmFilters && st.swarmFilters.topRight);
+    return Boolean(st.swarmFilters && st.swarmFilters.topRight && !st.swarmFilters.watchOnly);
   }
 
   function getSwarmBounds() {
@@ -2402,7 +2411,7 @@
   }
 
   function isActiveBuyZoneHit(d, nowMs) {
-    if (!d || !passesSwarmFilters(d)) return false;
+    if (!d || !matchesSwarmVisible(d)) return false;
     const now = nowMs || Date.now();
     for (let i = 0; i < st.manualStamps.length; i++) {
       const ms = st.manualStamps[i];
@@ -2410,7 +2419,7 @@
       if ((ms._hitXAt && (now - ms._hitXAt) < 15000) || (ms._hitYAt && (now - ms._hitYAt) < 15000)) return true;
     }
     const tr = st.trailCache.get(d.sym);
-    if (tr && Array.isArray(tr.pts) && tr.pts.length >= 2) {
+    if (hasBuyZonePts(tr)) {
       const bz = getCachedTrailBuyZone(d, tr, now);
       if (bz) {
         const hit = evalWatchBuyZoneHit(d, bz, now);
@@ -2786,8 +2795,8 @@
         d.r = flowRadiusFor(d.flow5mCr);
         const nowTick = Date.now();
         const trNow = st.trailCache.get(d.sym);
-        const bzNow = (trNow && Array.isArray(trNow.pts) && trNow.pts.length >= 2) ? getCachedTrailBuyZone(d, trNow, nowTick) : null;
-        if (bzNow && passesSwarmFilters(d)) {
+        const bzNow = hasBuyZonePts(trNow) ? getCachedTrailBuyZone(d, trNow, nowTick) : null;
+        if (bzNow && matchesSwarmVisible(d)) {
           evalWatchBuyZoneHit(d, bzNow, nowTick);
         }
         if (d.held) {
@@ -2967,28 +2976,48 @@
     finally { st.swarmFetching = false; }
   }
 
-  // Gently keep intraday breadcrumb trails hydrated:
-  // - When filtered visible dots <= 40 (e.g. Top-Right / Rockets / Watchlist), hydrate ALL visible dots (up to 40) so every dot shows its resting trail without hovering!
-  // - When > 40 dots are visible (unfiltered universe), hydrate ONLY Watchlist ∪ Held (capped at 25) so the canvas stays clutter-free.
+  // Unified trail hydration across BOTH Full View & Top-Right so Rockets, Buy Zones, Sell Zones & Chimes match 100%:
+  // - ALWAYS hydrate Held ∪ Watchlist ∪ Top-Right ∪ Rockets/Comets (plus ALL visible dots when <= 80 visible), capped at 80 by 5m Flow!
   function hydrateWatchTrails(nowMs, visibleDots) {
     if (st.mode !== 'pond' || st.subView !== 'swarm' || st.activeTab !== 'grid' || document.hidden) return;
     const now = nowMs || Date.now();
+    if (!st.swarmDots.length) return;
     const smallSet = Array.isArray(visibleDots) && visibleDots.length > 0 && visibleDots.length <= 80;
-    const hasMissing = smallSet && visibleDots.some(d => d && !st.trailCache.has(d.sym));
+    const priority = [];
+    const seen = new Set();
+    const pushIf = d => {
+      if (!d || seen.has(d.sym)) return;
+      seen.add(d.sym);
+      priority.push(d);
+    };
+    // 1. Always hydrate Held & Watchlist first (zero hover needed)
+    for (let i = 0; i < st.swarmDots.length; i++) {
+      const d = st.swarmDots[i];
+      if (d && (d.held || st.watchlist.has(d.sym))) pushIf(d);
+    }
+    // 2. If <= 80 visible dots (e.g. Top-Right / Hot Flow / Watch), hydrate all of them;
+    //    otherwise (Full View), hydrate Top-Right & Rocket/Comet visible dots (top 80 by 5m Flow) so Full View == Top-Right 1:1!
+    if (smallSet) {
+      for (let i = 0; i < visibleDots.length; i++) pushIf(visibleDots[i]);
+    } else {
+      const candidates = [];
+      for (let i = 0; i < st.swarmDots.length; i++) {
+        const d = st.swarmDots[i];
+        if (!d || seen.has(d.sym)) continue;
+        if (!matchesSwarmVisible(d)) continue;
+        if (isInTopRight(d) || isRocketOrComet(d)) candidates.push(d);
+      }
+      candidates.sort((a, b) => (b.flow5mCr || 0) - (a.flow5mCr || 0));
+      for (let i = 0; i < candidates.length && priority.length < 80; i++) pushIf(candidates[i]);
+    }
+    const hasMissing = priority.some(d => d && !st.trailCache.has(d.sym));
     const cadence = hasMissing ? 1200 : 4000;
     if (now - (st._lastWatchTrailSyncAt || 0) < cadence) return;
     st._lastWatchTrailSyncAt = now;
-    if (!st.swarmDots.length) return;
-    const list = smallSet ? visibleDots : st.swarmDots;
-    const cap = smallSet ? 80 : 25;
-    const batchMax = smallSet ? 10 : 4;
-    let checked = 0, fetched = 0;
-    for (let i = 0; i < list.length && checked < cap; i++) {
-      const d = list[i];
-      if (!d) continue;
-      if (!smallSet && !d.held && !st.watchlist.has(d.sym)) continue;
-      if (!smallSet && !d.held && !matchesSwarmVisible(d)) continue;
-      checked++;
+    let fetched = 0;
+    const batchMax = hasMissing ? 10 : 6;
+    for (let i = 0; i < priority.length; i++) {
+      const d = priority[i];
       const cur = st.trailCache.get(d.sym);
       if (!cur || (!cur.loading && (now - cur.ts) >= 40000)) {
         ensureSwarmTrail(d.sym);
@@ -4533,9 +4562,9 @@
     if (visibleDots.length > 0) {
       for (let i = 0; i < visibleDots.length; i++) {
         const wd = visibleDots[i];
-        if (!wd || !passesSwarmFilters(wd)) continue;
+        if (!wd || !matchesSwarmVisible(wd)) continue;
         const wtr = st.trailCache.get(wd.sym);
-        if (!wtr || !Array.isArray(wtr.pts) || wtr.pts.length < 2) continue;
+        if (!hasBuyZonePts(wtr)) continue;
         const bz = getCachedTrailBuyZone(wd, wtr, nowMs);
         if (!bz) continue;
         const bzHit = evalWatchBuyZoneHit(wd, bz, nowMs);
@@ -4598,7 +4627,7 @@
         const hd = visibleDots[i];
         if (!hd || !hd.held) continue;
         const htr = st.trailCache.get(hd.sym);
-        const hbz = (htr && Array.isArray(htr.pts) && htr.pts.length >= 2) ? getCachedTrailBuyZone(hd, htr, nowMs) : null;
+        const hbz = hasBuyZonePts(htr) ? getCachedTrailBuyZone(hd, htr, nowMs) : null;
         const sz = evalHeldSellZoneHit(hd, hbz, nowMs);
         if (!sz.active) continue;
 
@@ -4896,7 +4925,7 @@
     if (!st.swarmFilters || !(key in st.swarmFilters)) return;
     st.swarmFilters[key] = !st.swarmFilters[key];
     saveSwarmPrefsLocal();
-    if (key === 'topRight') recomputeSwarmTargets();
+    if (key === 'topRight' || key === 'watchOnly') recomputeSwarmTargets();
     updateSwarmColorButtons();
     updateSwarmCountLabel();
     renderCometStrip();
