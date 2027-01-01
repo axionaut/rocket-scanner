@@ -1,10 +1,11 @@
-# Active Task: Deployed v2211 / Operational
+# Active Task: Deployed v2212 / Operational
 
-Rocket Scanner v2211 deployed at 2027-01-01 11:06 IST. System operational and in sync with origin/master.
+Rocket Scanner v2212 deployed at 2027-01-01 11:14 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2212:** Remove PEAK labels; switch Buy Zone to 10s green sonar rings and add holdings-only 10s red Sell Zone rings
 - **v2211:** Fix Buy Zone 10s emerald flash and chime for hovered/pinned and Watchlist stocks
 - **v2210:** Upgrade > VWAP filter pill to VWAP >= +1% rising (Vel5m >= 0%)
 - **v2209:** True upward Buy Zone line-crossing detection with 10s emerald glow hold

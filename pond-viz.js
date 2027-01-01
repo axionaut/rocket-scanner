@@ -76,7 +76,8 @@
     watchlist: new Set(),    // user-starred tickers (persisted in localStorage + /api/watchlist)
     watchMeta: {},           // sym -> { date, t, min, px, dp, cir } timestamped when starred (today IST)
     watchBzChimeAt: new Map(), // sym -> ts (5-min cooldown per watched stock for auto BUY ZONE chime)
-    watchBzHitState: new Map(), // sym -> { hitXAt, hitYAt, xPoc, yPoc } (10s emerald glow hold on upward Buy Zone crossing)
+    watchBzHitState: new Map(), // sym -> { hitXAt, hitYAt, xPoc, yPoc, lastDayPct, lastCir } (10s green ring hold on Buy Zone)
+    sellZoneHitState: new Map(), // sym -> { hitAt, reason, lastDayPct, lastCir } (10s red ring hold on Holdings-only Sell Zone)
     watchlistSynced: false,
     _lastWatchTrailSyncAt: 0,
     swarmFilters: {
@@ -300,22 +301,6 @@
       return { type: 'THIN', label: '⚠ THIN (Low Flow)' };
     }
     return null;
-  }
-
-  function getHeldPeakInfo(d) {
-    if (!d || !d.held) return null;
-    const pf = Number.isFinite(d.peakFlags) ? (d.peakFlags | 0) : 0;
-    if (pf <= 0) return null;
-    const r = st.bySym.get(d.sym);
-    const avg = r ? (r.avgCost || parseAvgCost(r)) : null;
-    const isGreen = (Number.isFinite(d.dayPct) && d.dayPct > 0) || (avg > 0 && Number.isFinite(d.ltp) && d.ltp > avg);
-    if (!isGreen) return null;
-    const parts = [];
-    if (pf & 1) parts.push(`Vel ${pctStr(d.velPct)}`);
-    if (pf & 2) parts.push(`VWAP ${pctStr(d.vwapPct)}`);
-    if (pf & 4) parts.push('Climax Wick+2xVol');
-    if (pf & 8) parts.push('CIR 95%→<85%');
-    return parts.length ? { flags: pf, reason: parts.join(' · ') } : null;
   }
 
   function isInTopRight(d) {
@@ -2324,7 +2309,8 @@
 
   const COMET_LIVE_TTL_MS = 30000; // 30s strict freshness; ZERO sticky latch for already-fired comets
   const COMET_FIRING_VEL_PCT = 0.25; // Must be actively accelerating right now
-  const WATCH_BZ_GLOW_MS = 10000; // 10s emerald glow & Live Rockets hold on true upward Buy Zone crossing
+  const WATCH_BZ_GLOW_MS = 10000; // 10s green flashing sonar ring & Live Rockets hold on Buy Zone
+  const SELL_ZONE_GLOW_MS = 10000; // 10s red flashing sonar ring hold on Holdings-only Sell Zone
 
   function isBuyZoneTracked(sym) {
     if (!sym) return false;
@@ -2340,31 +2326,85 @@
       st.watchBzHitState.set(d.sym, rec);
     }
     const velW = Number.isFinite(d.velPct) ? d.velPct : 0;
-    const prevDp = Number.isFinite(rec.lastDayPct) ? rec.lastDayPct : d.prevDayPct;
-    const prevC = Number.isFinite(rec.lastCir) ? rec.lastCir : d.prevCir;
-    const risingX = Number.isFinite(prevDp) ? (d.dayPct >= prevDp && (d.dayPct > prevDp || velW > 0)) : (velW > 0);
-    const risingY = Number.isFinite(prevC) ? (d.cir >= prevC && (d.cir > prevC || velW > 0)) : (velW > 0);
+    const notDiving = velW >= -0.10;
     const hasX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc);
     const hasY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc);
     const crossX = hasX && Number.isFinite(d.dayPct) && (
       (Number.isFinite(rec.lastDayPct) && rec.lastDayPct < bz.xPoc && d.dayPct >= bz.xPoc) ||
       (Number.isFinite(d.prevDayPct) && d.prevDayPct < bz.xPoc && d.dayPct >= bz.xPoc)
     );
-    const proxX = hasX && Number.isFinite(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.12 && risingX;
     const crossY = hasY && Number.isFinite(d.cir) && (
       (Number.isFinite(rec.lastCir) && rec.lastCir < bz.yPoc && d.cir >= bz.yPoc) ||
       (Number.isFinite(d.prevCir) && d.prevCir < bz.yPoc && d.cir >= bz.yPoc)
     );
-    const proxY = hasY && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.012 && risingY;
+    const nearX = hasX && Number.isFinite(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.35 && notDiving;
+    const nearY = hasY && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.04 && notDiving;
     if (Number.isFinite(d.dayPct)) rec.lastDayPct = d.dayPct;
     if (Number.isFinite(d.cir)) rec.lastCir = d.cir;
-    const freshX = crossX || proxX;
-    const freshY = crossY || proxY;
+    let freshX = false;
+    let freshY = false;
+    if (bz.mode === 'xy') {
+      const nearBoth = nearX && nearY;
+      freshX = crossX || nearBoth;
+      freshY = crossY || nearBoth;
+    } else if (bz.mode === 'x') {
+      freshX = crossX || nearX;
+    } else if (bz.mode === 'y') {
+      freshY = crossY || nearY;
+    }
     if (freshX) { rec.hitXAt = now; rec.xPoc = bz.xPoc; }
     if (freshY) { rec.hitYAt = now; rec.yPoc = bz.yPoc; }
     const activeX = hasX && rec.hitXAt > 0 && (now - rec.hitXAt) < WATCH_BZ_GLOW_MS;
     const activeY = hasY && rec.hitYAt > 0 && (now - rec.hitYAt) < WATCH_BZ_GLOW_MS;
     return { activeX, activeY, freshHit: freshX || freshY };
+  }
+
+  // Holdings-only Sell Zone (purely visual — zero auto-sell): red flashing rings for 10s
+  function evalHeldSellZoneHit(d, bz, nowMs) {
+    if (!d || !d.held) return { active: false, reason: '' };
+    const now = nowMs || Date.now();
+    let rec = st.sellZoneHitState.get(d.sym);
+    if (!rec) {
+      rec = { hitAt: 0, reason: '', lastDayPct: null, lastCir: null };
+      st.sellZoneHitState.set(d.sym, rec);
+    }
+    const heldRow = st.bySym.get(d.sym);
+    const avg = heldRow ? (heldRow.avgCost || parseAvgCost(heldRow)) : 0;
+    const velPct = Number.isFinite(d.velPct) ? d.velPct : 0;
+    const vwapPct = Number.isFinite(d.vwapPct) ? d.vwapPct : 0;
+    const cir = Number.isFinite(d.cir) ? d.cir : 0.5;
+    const hDriftShort = Number.isFinite(d.hDrift10) ? d.hDrift10 : (Number.isFinite(d.hDrift30) ? d.hDrift30 : 0);
+    const climax = ((Number.isFinite(d.peakFlags) ? (d.peakFlags | 0) : 0) & 4) ? 1 : 0;
+
+    // Trigger A — Green-Rally Stall / Profit-Capture Zone
+    const isGreenPos = (Number.isFinite(d.dayPct) && d.dayPct > 0) || (avg > 0 && Number.isFinite(d.ltp) && d.ltp > avg);
+    const trigA = isGreenPos && (cir >= 0.82 || vwapPct >= 1.5) && (velPct <= -0.20 || hDriftShort <= -0.25 || climax === 1);
+
+    // Trigger B — Trail Support / VWAP Breakdown Zone
+    const hasX = bz && (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc);
+    const hasY = bz && (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc);
+    const breakX = hasX && Number.isFinite(d.dayPct) && (
+      (Number.isFinite(rec.lastDayPct) && rec.lastDayPct > bz.xPoc && d.dayPct <= bz.xPoc) ||
+      (Number.isFinite(d.prevDayPct) && d.prevDayPct > bz.xPoc && d.dayPct <= bz.xPoc)
+    );
+    const breakY = hasY && Number.isFinite(d.cir) && (
+      (Number.isFinite(rec.lastCir) && rec.lastCir > bz.yPoc && d.cir <= bz.yPoc) ||
+      (Number.isFinite(d.prevCir) && d.prevCir > bz.yPoc && d.cir <= bz.yPoc)
+    );
+    const trigB = ((breakX || breakY) && vwapPct < 0 && velPct <= -0.15) || (vwapPct <= -0.50 && velPct <= -0.25 && hDriftShort <= -0.20);
+
+    if (Number.isFinite(d.dayPct)) rec.lastDayPct = d.dayPct;
+    if (Number.isFinite(d.cir)) rec.lastCir = d.cir;
+
+    if (trigA) {
+      rec.hitAt = now;
+      rec.reason = 'Rally Stall (Lock Profit)';
+    } else if (trigB) {
+      rec.hitAt = now;
+      rec.reason = 'VWAP / Support Break';
+    }
+    const active = rec.hitAt > 0 && (now - rec.hitAt) < SELL_ZONE_GLOW_MS;
+    return { active, reason: active ? rec.reason : '' };
   }
 
   function isActiveBuyZoneHit(d, nowMs) {
@@ -2753,12 +2793,14 @@
           if (Number.isFinite(row[16])) d.peakFlags = row[16];
         }
         d.r = flowRadiusFor(d.flow5mCr);
-        if (isBuyZoneTracked(d.sym) && passesSwarmFilters(d)) {
-          const trNow = st.trailCache.get(d.sym);
-          if (trNow && Array.isArray(trNow.pts) && trNow.pts.length >= 2) {
-            const bzNow = getCachedTrailBuyZone(d, trNow, Date.now());
-            if (bzNow) evalWatchBuyZoneHit(d, bzNow, Date.now());
-          }
+        const nowTick = Date.now();
+        const trNow = (isBuyZoneTracked(d.sym) || d.held) ? st.trailCache.get(d.sym) : null;
+        const bzNow = (trNow && Array.isArray(trNow.pts) && trNow.pts.length >= 2) ? getCachedTrailBuyZone(d, trNow, nowTick) : null;
+        if (isBuyZoneTracked(d.sym) && passesSwarmFilters(d) && bzNow) {
+          evalWatchBuyZoneHit(d, bzNow, nowTick);
+        }
+        if (d.held) {
+          evalHeldSellZoneHit(d, bzNow, nowTick);
         }
         if (st.relTape.ready) {
           d.relDayPct = (Number.isFinite(d.dayPct) ? d.dayPct : 0) - (st.relTape.medianDayPct || 0);
@@ -3436,7 +3478,10 @@
       : `<div class="text-obs-t3">vs VWAP</div><div class="text-right font-semibold ${d.vwapPct >= 0 ? 'text-emerald-300' : 'text-amber-300'}">${pctStr(d.vwapPct)} (${vwapSide})</div>
          <div class="text-obs-t3">Day Drift</div><div class="text-right font-semibold">${driftLbl}${inflectHtml}</div>`;
     const trapInfo = getTrapInfo(d);
-    const peakInfo = getHeldPeakInfo(d);
+    const szBz = (d.held && trailEntry && Array.isArray(trailEntry.pts) && trailEntry.pts.length >= 2)
+      ? getCachedTrailBuyZone(d, trailEntry, Date.now())
+      : null;
+    const sellZoneInfo = d.held ? evalHeldSellZoneHit(d, szBz, Date.now()) : { active: false, reason: '' };
     const peersCnt = Number.isFinite(d.sectorPeers) ? Math.max(0, Math.round(d.sectorPeers)) : 0;
     const peersHtml = peersCnt >= 2
       ? `<span class="text-emerald-300 font-semibold">${peersCnt}▲ surging</span>`
@@ -3506,7 +3551,7 @@
             ${st.cometAtBySym.has(d.sym) ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">🚀 ROCKET</span>' : ''}
             ${trapInfo ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50">${esc(trapInfo.label)}</span>` : ''}
           </div>
-          ${peakInfo ? `<div class="mt-0.5"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-red-500/25 text-amber-200 border border-red-400/60">🔥 PEAK: ${esc(peakInfo.reason)}</span></div>` : ''}
+          ${sellZoneInfo.active ? `<div class="mt-0.5"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-red-500/25 text-red-200 border border-red-400/60">🔴 SELL ZONE: ${esc(sellZoneInfo.reason)}</span></div>` : ''}
           <button type="button" onclick="window.RSPond.setSectorFilter('${jsAttr(sec)}',null)" title="Filter ${esc(sec)} in Universe Swarm" class="text-[10px] text-obs-t3 hover:text-cyan-300 hover:underline truncate max-w-[175px] block text-left cursor-pointer">${esc(sec)} ↗</button>
         </div>
         <div class="flex items-center gap-1">
@@ -3801,7 +3846,6 @@
       // 1-Channel = 1-Variable (Nolan): Opacity + Radius strictly encode Live 5m ₹Flow!
       // Auto-Mute Trap Dots (⚠ FADE / ⚠ THIN) to 0.28 opacity unless hovered/held/spotlit
       const trap = getTrapInfo(d);
-      const heldPeak = getHeldPeakInfo(d);
       let alpha;
       if (dimmed) {
         alpha = 0.10;
@@ -3906,7 +3950,7 @@
 
       if (dimmed) return;
 
-      // Outer Gold Ring = Held Positions (+ Pulsing Peak), Cyan/Sky Halo Ring = Watchlisted
+      // Outer Gold Ring = Held Positions, Cyan/Sky Halo Ring = Watchlisted
       const isWatched = st.watchlist.has(d.sym);
       if (isSpotlit) {
         ctx.beginPath();
@@ -3915,25 +3959,11 @@
         ctx.lineWidth = spot.type === 'sym' ? 2.4 : 1.8;
         ctx.stroke();
       } else if (d.held) {
-        if (heldPeak) {
-          const ph = ((ts * 0.0018) % 1);
-          ctx.beginPath();
-          ctx.arc(sx, sy, drawR + 4 + ph * 16, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(239,68,68,${(1 - ph) * 0.92})`;
-          ctx.lineWidth = 2.2;
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(sx, sy, drawR + 2.6, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(251,146,60,0.98)';
-          ctx.lineWidth = 2.4;
-          ctx.stroke();
-        } else {
-          ctx.beginPath();
-          ctx.arc(sx, sy, drawR + 2.4, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(251,191,36,0.96)';
-          ctx.lineWidth = 2.0;
-          ctx.stroke();
-        }
+        ctx.beginPath();
+        ctx.arc(sx, sy, drawR + 2.4, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(251,191,36,0.96)';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
         if (isWatched) {
           ctx.beginPath();
           ctx.arc(sx, sy, drawR + 4.8, 0, Math.PI * 2);
@@ -3959,12 +3989,12 @@
         ctx.stroke();
       }
 
-      // Labels (normal mode: Held + 🔥 PEAK, Watched, Hover, Search, deep zoom)
+      // Labels (normal mode: Held, Watched, Hover, Search, deep zoom)
       if (!spot && !isFlashing && (isHot || q || d.held || isWatched || (cam.z >= 3.0 && sr >= 5.0))) {
         ctx.font = (isHot || d.held || isWatched) ? '700 10px "DM Mono", ui-monospace, monospace' : '600 9.5px "DM Mono", ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = heldPeak ? '#fb923c' : (isHot ? '#ffffff' : (d.held ? '#fde68a' : (isWatched ? '#7dd3fc' : 'rgba(226,232,240,0.85)')));
-        const lblTxt = heldPeak ? `${d.sym} 🔥 PEAK` : (isWatched && !d.held ? `★ ${d.sym}` : d.sym);
+        ctx.fillStyle = isHot ? '#ffffff' : (d.held ? '#fde68a' : (isWatched ? '#7dd3fc' : 'rgba(226,232,240,0.85)'));
+        const lblTxt = (isWatched && !d.held) ? `★ ${d.sym}` : d.sym;
         ctx.fillText(lblTxt, sx, sy - drawR - (d.held || isWatched ? 7 : 4));
       }
     };
@@ -4378,7 +4408,7 @@
       }
     }
 
-    // Watchlist + Hovered/Pinned Auto ◎ BUY ZONE Axis-Hit Emerald Flash (10s) + 5-min Cooldown Chime
+    // Buy Zone = Pulsing GREEN Flashing Sonar Rings Around the Dot (10s hold, NO dashed lines) + 5-min Cooldown Chime
     if ((st.watchlist.size > 0 || st.swarmPinSym || st.swarmHoverSym) && visibleDots.length > 0) {
       for (let i = 0; i < visibleDots.length; i++) {
         const wd = visibleDots[i];
@@ -4389,60 +4419,36 @@
         const bz = getCachedTrailBuyZone(wd, wtr, nowMs);
         if (!bz) continue;
         const bzHit = evalWatchBuyZoneHit(wd, bz, nowMs);
-        const activeX = bzHit.activeX;
-        const activeY = bzHit.activeY;
-        if (!activeX && !activeY) continue;
+        if (!bzHit.activeX && !bzHit.activeY) continue;
 
-        const pulse = 0.5 + 0.5 * Math.sin(ts * 0.012);
-        ctx.save();
-        ctx.shadowColor = 'rgba(52,211,153,0.95)';
-        ctx.shadowBlur = 6 + pulse * 10;
-        ctx.strokeStyle = `rgba(52,211,153,${(0.55 + pulse * 0.45).toFixed(2)})`;
-        ctx.lineWidth = 1.8 + pulse * 1.4;
-        ctx.setLineDash([6, 3]);
-        if (activeX && Number.isFinite(bz.minCirC) && Number.isFinite(bz.maxCirC)) {
-          const [lx, lyTop] = toTrailScreen(bz.xPoc, bz.maxCirC);
-          const [, lyBot] = toTrailScreen(bz.xPoc, bz.minCirC);
+        const gx = wd.sx, gy = wd.sy;
+        const baseR = (Number.isFinite(wd.sr) ? wd.sr : 6) + 3;
+        if (gx >= -24 && gx <= w + 24 && gy >= -24 && gy <= h + 24) {
+          const pulse = 0.5 + 0.5 * Math.sin(ts * 0.012);
+          const ph1 = ((ts * 0.0018) % 1);
+          const ph2 = ((ts * 0.0018 + 0.5) % 1);
+          ctx.save();
+          ctx.shadowColor = 'rgba(16,185,129,0.95)';
+          ctx.shadowBlur = 8 + pulse * 10;
+          // Two staggered expanding GREEN sonar rings around live dot
           ctx.beginPath();
-          ctx.moveTo(lx, Math.min(lyTop, lyBot) - 14);
-          ctx.lineTo(lx, Math.max(lyTop, lyBot) + 14);
-          ctx.stroke();
-        }
-        if (activeY && Number.isFinite(bz.minDp) && Number.isFinite(bz.maxDp)) {
-          const [lxL, ly] = toTrailScreen(bz.minDp, bz.yPoc);
-          const [lxR] = toTrailScreen(bz.maxDp, bz.yPoc);
-          ctx.beginPath();
-          ctx.moveTo(Math.min(lxL, lxR) - 14, ly);
-          ctx.lineTo(Math.max(lxL, lxR) + 14, ly);
-          ctx.stroke();
-        }
-        ctx.setLineDash([]);
-
-        const aDp = (bz.mode === 'y' && Number.isFinite(wd.dayPct)) ? wd.dayPct : bz.anchorDp;
-        const [gx, gy] = toTrailScreen(aDp, bz.anchorCir);
-        if (gx >= -12 && gx <= w + 12 && gy >= -12 && gy <= h + 12) {
-          const ph = ((ts * 0.0018) % 1);
-          ctx.beginPath();
-          ctx.arc(gx, gy, 7 + ph * 18, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(52,211,153,${(1 - ph) * 0.90})`;
-          ctx.lineWidth = 2.0 + pulse * 0.8;
+          ctx.arc(gx, gy, baseR + ph1 * 22, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(52,211,153,${((1 - ph1) * 0.95).toFixed(2)})`;
+          ctx.lineWidth = 2.4 + pulse * 0.8;
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(gx, gy, 7.0, 0, Math.PI * 2);
-          ctx.strokeStyle = '#34d399';
-          ctx.lineWidth = 2.0 + pulse * 0.8;
+          ctx.arc(gx, gy, baseR + ph2 * 22, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(16,185,129,${((1 - ph2) * 0.88).toFixed(2)})`;
+          ctx.lineWidth = 2.0 + pulse * 0.6;
           ctx.stroke();
+          // Tight pulsing emerald halo on dot rim
           ctx.beginPath();
-          ctx.arc(gx, gy, 2.7, 0, Math.PI * 2);
-          ctx.fillStyle = '#050911';
-          ctx.fill();
-          ctx.strokeStyle = '#6ee7b7';
-          ctx.lineWidth = 1.6;
+          ctx.arc(gx, gy, baseR + 1.5, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(110,231,183,${(0.65 + pulse * 0.35).toFixed(2)})`;
+          ctx.lineWidth = 2.2;
           ctx.stroke();
           ctx.restore();
-          drawTrailTag(`⚡ ${wd.sym} BUY ZONE`, gx, gy - 15, '#6ee7b7', 'rgba(52,211,153,0.90)');
-        } else {
-          ctx.restore();
+          drawTrailTag(`⚡ ${wd.sym} BUY ZONE`, gx, gy - baseR - 14, '#6ee7b7', 'rgba(16,185,129,0.95)');
         }
 
         const lastC = st.watchBzChimeAt.get(wd.sym) || 0;
@@ -4459,6 +4465,48 @@
             zoneDp: Number.isFinite(bz.xPoc) ? bz.xPoc : bz.anchorDp,
             zoneCir: Number.isFinite(bz.yPoc) ? bz.yPoc : bz.anchorCir,
           });
+        }
+      }
+    }
+
+    // Sell Zone (HOLDINGS ONLY — purely visual, zero auto-sell) = Pulsing RED Flashing Sonar Rings Around Held Dot (10s hold)
+    if (visibleDots.length > 0) {
+      for (let i = 0; i < visibleDots.length; i++) {
+        const hd = visibleDots[i];
+        if (!hd || !hd.held) continue;
+        const htr = st.trailCache.get(hd.sym);
+        const hbz = (htr && Array.isArray(htr.pts) && htr.pts.length >= 2) ? getCachedTrailBuyZone(hd, htr, nowMs) : null;
+        const sz = evalHeldSellZoneHit(hd, hbz, nowMs);
+        if (!sz.active) continue;
+
+        const rx = hd.sx, ry = hd.sy;
+        const baseR = (Number.isFinite(hd.sr) ? hd.sr : 6) + 3;
+        if (rx >= -24 && rx <= w + 24 && ry >= -24 && ry <= h + 24) {
+          const pulse = 0.5 + 0.5 * Math.sin(ts * 0.014);
+          const ph1 = ((ts * 0.0020) % 1);
+          const ph2 = ((ts * 0.0020 + 0.5) % 1);
+          ctx.save();
+          ctx.shadowColor = 'rgba(239,68,68,0.95)';
+          ctx.shadowBlur = 8 + pulse * 10;
+          // Two staggered expanding RED sonar rings around held dot
+          ctx.beginPath();
+          ctx.arc(rx, ry, baseR + ph1 * 22, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(248,113,113,${((1 - ph1) * 0.95).toFixed(2)})`;
+          ctx.lineWidth = 2.4 + pulse * 0.8;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(rx, ry, baseR + ph2 * 22, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239,68,68,${((1 - ph2) * 0.90).toFixed(2)})`;
+          ctx.lineWidth = 2.0 + pulse * 0.6;
+          ctx.stroke();
+          // Tight pulsing red halo on held dot rim
+          ctx.beginPath();
+          ctx.arc(rx, ry, baseR + 1.5, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(252,165,165,${(0.65 + pulse * 0.35).toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.restore();
+          drawTrailTag(`🔴 ${hd.sym} SELL ZONE`, rx, ry - baseR - 14, '#fca5a5', 'rgba(239,68,68,0.95)');
         }
       }
     }
