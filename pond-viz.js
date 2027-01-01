@@ -3588,8 +3588,65 @@
     const lidPart = lidPx !== null ? `Lid <span class="text-emerald-300">₹${lidPx.toFixed(1)}</span>` : '';
     const row2Val = [cutPart, lidPart].filter(Boolean).join(' · ');
 
-    return `<div class="text-obs-t3">1m Tape</div><div class="text-right font-semibold truncate"><span class="${structCls}">${esc(structDisp)}</span>${bookTxt}</div>` +
-      (row2Val ? `<div class="text-obs-t3">Cut / Lid</div><div class="text-right font-semibold truncate">${row2Val}</div>` : '');
+    return `<div class="text-obs-t3">1m Tape</div><div class="text-right font-semibold text-[10px] leading-tight"><span class="${structCls}">${esc(structDisp)}</span>${bookTxt}</div>` +
+      (row2Val ? `<div class="text-obs-t3">Cut / Lid</div><div class="text-right font-semibold text-[10px] leading-tight">${row2Val}</div>` : '');
+  }
+
+  function computeQuadBudget(tr, micro) {
+    const qb = micro && micro.quadBudget && typeof micro.quadBudget === 'object' ? micro.quadBudget : null;
+    if (qb) {
+      const ur = fin(qb.urPct) ? qb.urPct : (fin(qb.ur) ? qb.ur : null);
+      const br = fin(qb.brPct) ? qb.brPct : (fin(qb.br) ? qb.br : null);
+      const ul = fin(qb.ulPct) ? qb.ulPct : (fin(qb.ul) ? qb.ul : null);
+      const bl = fin(qb.blPct) ? qb.blPct : (fin(qb.bl) ? qb.bl : null);
+      if (ur !== null && br !== null && ul !== null && bl !== null) {
+        const urPct = Math.max(0, Math.min(100, Math.round(ur)));
+        const brPct = Math.max(0, Math.min(100, Math.round(br)));
+        const ulPct = Math.max(0, Math.min(100, Math.round(ul)));
+        const blPct = Math.max(0, Math.min(100, Math.round(bl)));
+        const neverBl = typeof qb.neverBl === 'boolean' ? qb.neverBl : (blPct === 0);
+        return { urPct, brPct, ulPct, blPct, neverBl };
+      }
+    }
+    const pts = (tr && Array.isArray(tr.pts)) ? tr.pts : null;
+    if (!pts || !pts.length) return null;
+    let urC = 0, brC = 0, ulC = 0, blC = 0, tot = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!p || !fin(p[0]) || !fin(p[1])) continue;
+      tot++;
+      if (p[0] > 0 && p[1] >= 0.5) urC++;
+      else if (p[0] > 0) brC++;
+      else if (p[1] >= 0.5) ulC++;
+      else blC++;
+    }
+    if (!tot) return null;
+    return {
+      urPct: Math.round((urC / tot) * 100),
+      brPct: Math.round((brC / tot) * 100),
+      ulPct: Math.round((ulC / tot) * 100),
+      blPct: Math.round((blC / tot) * 100),
+      neverBl: blC === 0,
+    };
+  }
+
+  function renderQuadBudgetRow(tr, micro) {
+    const qb = computeQuadBudget(tr, micro);
+    if (!qb) return '';
+    const badgeHtml = (qb.urPct >= 60 && qb.neverBl)
+      ? '<span class="ml-1 px-1 py-0.2 rounded text-[8.5px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">UR RESIDENT</span>'
+      : qb.neverBl
+        ? '<span class="ml-1 px-1 py-0.2 rounded text-[8.5px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50">BL 0%</span>'
+        : '';
+    return `<div class="text-obs-t3">Quad Time</div><div class="text-right space-y-0.5">
+      <div class="h-1.5 w-full rounded-full overflow-hidden flex bg-slate-800/80" title="UR ${qb.urPct}% · BR ${qb.brPct}% · UL ${qb.ulPct}% · BL ${qb.blPct}%">
+        ${qb.urPct > 0 ? `<div class="bg-emerald-400 h-full" style="width:${qb.urPct}%"></div>` : ''}
+        ${qb.brPct > 0 ? `<div class="bg-amber-400 h-full" style="width:${qb.brPct}%"></div>` : ''}
+        ${qb.ulPct > 0 ? `<div class="bg-sky-400 h-full" style="width:${qb.ulPct}%"></div>` : ''}
+        ${qb.blPct > 0 ? `<div class="bg-rose-400 h-full" style="width:${qb.blPct}%"></div>` : ''}
+      </div>
+      <div class="text-[9.5px] leading-none text-obs-t2">UR <span class="text-emerald-300 font-semibold">${qb.urPct}%</span> · BL <span class="${qb.blPct === 0 ? 'text-emerald-300 font-semibold' : 'text-rose-300'}">${qb.blPct}%</span>${badgeHtml}</div>
+    </div>`;
   }
 
   function renderSwarmTooltip(sym) {
@@ -3787,6 +3844,7 @@
         ${renderMicroRows(d, isPinned)}
         <div class="text-obs-t3">Day Range (CIR)</div><div class="text-right text-obs-t1">${Math.round(d.cir * 100)}%</div>
         <div class="text-obs-t3">Top-Right Dwell</div><div class="text-right">${trDwellHtml}</div>
+        ${renderQuadBudgetRow(trailEntry, st.microMap.get(d.sym)?.data)}
         ${watchSinceRowHtml}
         <div class="text-obs-t3">Sector Peers</div><div class="text-right">${peersHtml}</div>
         ${ctx5dRowHtml}
