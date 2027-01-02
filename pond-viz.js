@@ -126,7 +126,7 @@
     wavefronts: [],         // top surging sectors
     chimeOn: true,
     frozenClose: false,     // true when backend serves frozen market-close Swarm snapshot outside 09:00-15:30 IST
-    dynamicGtt: { armPct: 0.65, trailPct: 0.26 }, // live dynamic Green-Winner Trail GTT params (D-053/D-057)
+    dynamicGtt: { armPct: 0.80, trailPct: 0.26 }, // live dynamic Green-Winner Trail GTT params (D-053/D-058)
     frozenDate: null,       // 'YYYY-MM-DD' of frozen close session
   };
 
@@ -247,10 +247,10 @@
   function getLiveGttParams() {
     const w = (typeof window !== 'undefined' && window._rsDynamicGtt && typeof window._rsDynamicGtt === 'object') ? window._rsDynamicGtt : null;
     const s = st.dynamicGtt || null;
-    const rawArm = (w && fin(Number(w.armPct))) ? Number(w.armPct) : (s && fin(s.armPct) ? s.armPct : 0.65);
+    const rawArm = (w && fin(Number(w.armPct))) ? Number(w.armPct) : (s && fin(s.armPct) ? s.armPct : 0.80);
     const rawTrail = (w && fin(Number(w.trailPct))) ? Math.abs(Number(w.trailPct)) : (s && fin(s.trailPct) ? Math.abs(s.trailPct) : 0.26);
     return {
-      armPct: rawArm > 0 ? rawArm : 0.65,
+      armPct: rawArm > 0 ? rawArm : 0.80,
       trailPct: rawTrail > 0 ? rawTrail : 0.26,
     };
   }
@@ -479,15 +479,49 @@
     return best;
   }
 
+  function trailPtSec(p) {
+    if (!p) return null;
+    if (Number.isFinite(Number(p[3]))) return Number(p[3]);
+    const m = parseTrailMin(p[2]);
+    return m !== null ? m * 60 : null;
+  }
+
+  // Strictly today's granular live trail (>= 09:15 IST, never prior-day dashed segments, never 5m-thinned).
+  // Weights each segment crossing by actual dwell seconds (dt clamped 1-300s) so Buy Zone anchors on today's
+  // real live consolidation cluster.
   function computeTrailBuyZone(pts, dot) {
     if (!dot || !Array.isArray(pts) || pts.length < 2) return null;
-    const nP = pts.length;
+    const todayPts = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue;
+      const sec = trailPtSec(p);
+      if (sec !== null && (sec < 33300 || sec > 55800)) continue; // strictly 09:15-15:30 IST
+      todayPts.push([p[0], p[1], sec]);
+    }
+    if (todayPts.length < 2) return null;
+    const nP = todayPts.length;
+    const lastSec = todayPts[nP - 1][2];
     const segs = [];
-    let minDp = Infinity, maxDp = -Infinity;
+    let minDp = Infinity, maxDp = -Infinity, totalDwell = 0;
     for (let i = 0; i < nP - 1; i++) {
-      const a = pts[i][0], ac = pts[i][1], b = pts[i + 1][0], bc = pts[i + 1][1];
-      if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(ac) || !Number.isFinite(bc)) continue;
-      segs.push([a, ac, b, bc]);
+      const a = todayPts[i][0], ac = todayPts[i][1], t0 = todayPts[i][2];
+      const b = todayPts[i + 1][0], bc = todayPts[i + 1][1], t1 = todayPts[i + 1][2];
+      let w = 60;
+      if (t0 !== null && t1 !== null) {
+        const rawDt = t1 - t0;
+        if (rawDt < 0) continue; // day boundary wrap
+        const is5mBarStep = (t0 % 300 === 0 && t1 % 300 === 0 && rawDt === 300);
+        if (rawDt > 120 && !is5mBarStep) continue; // skip restart/dropout jump bridge
+        w = Math.max(1, Math.min(300, rawDt));
+        if (lastSec !== null && lastSec >= t1) {
+          // 45-min exponential half-life so active consolidation beats stale 4-hour-old bases
+          const ageSec = Math.max(0, lastSec - ((t0 + t1) * 0.5));
+          w *= Math.pow(0.5, ageSec / 2700);
+        }
+      }
+      segs.push([a, ac, b, bc, w]);
+      totalDwell += w;
       if (a < minDp) minDp = a;
       if (a > maxDp) maxDp = a;
       if (b < minDp) minDp = b;
@@ -495,17 +529,20 @@
     }
     const liveDp = Number.isFinite(dot.dayPct) ? dot.dayPct : null;
     const liveCir = Number.isFinite(dot.cir) ? dot.cir : null;
-    const lastP = pts[nP - 1];
-    if (liveDp !== null && liveCir !== null && Number.isFinite(lastP[0]) && Number.isFinite(lastP[1])) {
-      segs.push([lastP[0], lastP[1], liveDp, liveCir]);
+    const lastP = todayPts[nP - 1];
+    if (liveDp !== null && liveCir !== null) {
+      const wLive = 5;
+      segs.push([lastP[0], lastP[1], liveDp, liveCir, wLive]);
+      totalDwell += wLive;
       if (liveDp < minDp) minDp = liveDp;
       if (liveDp > maxDp) maxDp = liveDp;
     }
-    if (segs.length < 2 || !Number.isFinite(minDp) || !Number.isFinite(maxDp)) return null;
+    if (segs.length < 2 || !(totalDwell > 0) || !Number.isFinite(minDp) || !Number.isFinite(maxDp)) return null;
 
-    // A. Vertical cross-section scan: xPoc (0.1% Day% steps)
+    // A. Vertical cross-section scan: xPoc (0.1% Day% steps) conserving actual dwell seconds per bin
     const spanX = Math.max(0.5, maxDp - minDp);
     const stepX = spanX > 25 ? 0.2 : 0.1;
+    const halfStepX = stepX * 0.5;
     const xStart = Math.ceil(minDp / stepX) * stepX;
     const xEnd = Math.floor(maxDp / stepX) * stepX;
     const ignoreMorningZero = maxDp > 1.0;
@@ -514,35 +551,43 @@
       for (let x = xStart; x <= xEnd + 0.0001; x += stepX) {
         const xc = Math.round(x * 10) / 10;
         if (ignoreMorningZero && Math.abs(xc) < 0.25) continue;
-        let cross = 0, recSum = 0;
+        let cross = 0, dwell = 0, recSum = 0;
         for (let s = 0; s < segs.length; s++) {
-          const a = segs[s][0], b = segs[s][2];
-          if ((a <= xc && b >= xc) || (b <= xc && a >= xc)) {
-            cross++;
-            recSum += (s + 1) / segs.length;
+          const a = segs[s][0], b = segs[s][2], w = segs[s][4];
+          const crosses = (a <= xc && b >= xc) || (b <= xc && a >= xc);
+          const nearMid = !crosses && Math.abs(((a + b) * 0.5) - xc) <= halfStepX;
+          if (crosses || nearMid) {
+            if (crosses) cross++;
+            const wBin = w / Math.max(1, Math.abs(b - a) / stepX);
+            dwell += wBin;
+            recSum += wBin * ((s + 1) / segs.length);
           }
         }
-        if (cross >= 2) {
-          const score = cross + (recSum / segs.length) * 0.06 + ((xc - minDp) / spanX) * 0.02;
+        if (cross >= 2 && dwell > 0) {
+          const score = dwell + (recSum / totalDwell) * 15 + ((xc - minDp) / spanX) * 5;
           if (score > bestXScore) { bestXScore = score; xCross = cross; xPoc = xc; }
         }
       }
     }
 
-    // B. Horizontal cross-section scan: yPoc (1% CIR steps from 0.40..0.99)
+    // B. Horizontal cross-section scan: yPoc (1% CIR steps from 0.40..0.99) conserving actual dwell seconds per bin
     let yPoc = null, yCross = 0, bestYScore = -1;
     for (let yi = 40; yi <= 99; yi++) {
       const yc = yi / 100;
-      let cross = 0, recSum = 0;
+      let cross = 0, dwell = 0, recSum = 0;
       for (let s = 0; s < segs.length; s++) {
-        const ac = segs[s][1], bc = segs[s][3];
-        if ((ac <= yc && bc >= yc) || (bc <= yc && ac >= yc)) {
-          cross++;
-          recSum += (s + 1) / segs.length;
+        const ac = segs[s][1], bc = segs[s][3], w = segs[s][4];
+        const crosses = (ac <= yc && bc >= yc) || (bc <= yc && ac >= yc);
+        const nearMid = !crosses && Math.abs(((ac + bc) * 0.5) - yc) <= 0.005;
+        if (crosses || nearMid) {
+          if (crosses) cross++;
+          const wBin = w / Math.max(1, Math.abs(bc - ac) / 0.01);
+          dwell += wBin;
+          recSum += wBin * ((s + 1) / segs.length);
         }
       }
-      if (cross >= 3) {
-        const score = cross + (recSum / segs.length) * 0.06 + (yc - 0.40) * 0.02;
+      if (cross >= 3 && dwell > 0) {
+        const score = dwell + (recSum / totalDwell) * 15 + (yc - 0.40) * 5;
         if (score > bestYScore) { bestYScore = score; yCross = cross; yPoc = yc; }
       }
     }
@@ -570,6 +615,7 @@
     const mode = is2d ? 'xy' : (isHoriz ? 'y' : 'x');
     const anchorDp = is2d ? xPoc : (isHoriz ? (liveDp !== null ? liveDp : lastP[0]) : xPoc);
     const anchorCir = is2d ? yPoc : (isHoriz ? yPoc : lastCirC);
+    if (!Number.isFinite(anchorDp) || !Number.isFinite(anchorCir)) return null;
     return { mode, xPoc, xCross, yPoc, yCross, minDp, maxDp, minCirC, maxCirC, lastCirC, anchorDp, anchorCir };
   }
 
@@ -615,13 +661,12 @@
   }
 
   function hasBuyZonePts(tr) {
-    return Boolean(tr && ((Array.isArray(tr.allPts) && tr.allPts.length >= 2) || (Array.isArray(tr.pts) && tr.pts.length >= 2)));
+    return Boolean(tr && Array.isArray(tr.pts) && tr.pts.length >= 2);
   }
 
   function getCachedTrailBuyZone(dot, tr, nowMs) {
-    const srcPts = (tr && Array.isArray(tr.allPts) && tr.allPts.length >= 2)
-      ? tr.allPts
-      : trailZonePts(tr);
+    // Strictly today's granular live trail (never prior-day allPts, never 5m-thinned bucketTrailPts)
+    const srcPts = (tr && Array.isArray(tr.pts) && tr.pts.length >= 2) ? tr.pts : null;
     if (!dot || !srcPts || srcPts.length < 2) return null;
     const now = nowMs || Date.now();
     if (tr._buyZoneAt && (now - tr._buyZoneAt) < 5000 && tr._buyZonePtsLen === srcPts.length) {
@@ -4532,7 +4577,16 @@
         ctx.moveTo(x0, y0);
         for (let i = iFrom; i <= iTo; i++) {
           const [x1, y1] = toTrailScreen(pts[i][0], pts[i][1]);
-          ctx.lineTo(x1, y1);
+          const tPrev = trailPtSec(pts[i - 1]);
+          const tCur = trailPtSec(pts[i]);
+          let breakSeg = false;
+          if (tPrev !== null && tCur !== null) {
+            const dtSeg = tCur - tPrev;
+            const is5mBarStep = (tPrev % 300 === 0 && tCur % 300 === 0 && dtSeg === 300);
+            if (dtSeg < 0 || (dtSeg > 120 && !is5mBarStep)) breakSeg = true;
+          }
+          if (breakSeg) ctx.moveTo(x1, y1);
+          else ctx.lineTo(x1, y1);
         }
         ctx.strokeStyle = `rgba(${rgb},${((0.14 + 0.78 * frac) * alphaScale).toFixed(2)})`;
         ctx.lineWidth = (isPrimary ? 1.1 : 0.7) + (isPrimary ? 1.9 : 0.9) * frac;

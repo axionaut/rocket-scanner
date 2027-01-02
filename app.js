@@ -1,5 +1,5 @@
-const BUILD_TS='2027-01-01 14:15 IST'; // release build date (IST)
-const APP_VERSION=2220;
+const BUILD_TS='2027-01-02 09:14 IST'; // release build date (IST)
+const APP_VERSION=2221;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -10380,7 +10380,7 @@ function buildOpenPositionsPanel(query=''){
     const diffRs=(avg&&ltp)?+(ltp-avg).toFixed(2):null;
     const daysHeld=getOpenPositionDaysHeld(pos.symbol,qty);
     const gtts=kiteGttsFor(pos.symbol)||[];
-    const _dynArmMult=1+((Number(PROFIT_LOCK_STATUS?.dynamicGtt?.armPct)||0.65)/100);
+    const _dynArmMult=1+((Number(PROFIT_LOCK_STATUS?.dynamicGtt?.armPct)||0.80)/100);
     openAll.push({
       status:'open',sym:pos.symbol,qty,buyPrice:avg,capital,ltpOrSell:ltp,diffRs,daysHeld,
       gtts,armPx:avg?+(avg*_dynArmMult).toFixed(2):null,
@@ -17051,7 +17051,7 @@ async function syncNativeKiteEntries(options={}){
     const r=await kiteBridgeRequest([],'EXECUTE',true);
     if(!r.ok)throw Error(r.why||'Kite submission unconfirmed');
     if(r.orderId){
-      showToast('Submitted '+escHtml(r.symbol)+' to Kite (Order #'+escHtml(r.orderId)+'). Waiting for fill; D-048 GTT arms at +0.65%.',6000);
+      showToast('Submitted '+escHtml(r.symbol)+' to Kite (Order #'+escHtml(r.orderId)+'). Waiting for fill; D-058 GTT arms at +0.80%.',6000);
       loadAutoBuyStatus();followUp=true;
     }
   }catch(e){
