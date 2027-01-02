@@ -2830,6 +2830,7 @@
       const prevCIR = Number.isFinite(row[21]) ? row[21] : -1;
       const peakFlags = Number.isFinite(row[22]) ? row[22] : 0;
       const trDwellMin = Number.isFinite(row[23]) ? row[23] : null;
+      const volSurge = Number.isFinite(row[24]) ? row[24] : 0;
       const sym = j.syms[idx];
       if (!sym) continue;
       let d = st.swarmBySym.get(sym);
@@ -2841,7 +2842,7 @@
           idx, sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel, burstPct: 0, tradeable: !!trd,
           bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
           hDriftDayAbs, hDriftDayRel, hDrift30,
-          gapPct, sectorPeers, ret5d, prevCIR, peakFlags, trDwellMin,
+          gapPct, sectorPeers, ret5d, prevCIR, peakFlags, trDwellMin, volSurge,
           relDayPct: dayPct, relVwapPct: vwapPct,
           r: rad, held: heldSet.has(sym),
           x: w * 0.5 + Math.cos(ha) * 140,
@@ -2864,6 +2865,7 @@
         d.hDriftDayAbs = hDriftDayAbs; d.hDriftDayRel = hDriftDayRel; d.hDrift30 = hDrift30;
         d.gapPct = gapPct; d.sectorPeers = sectorPeers; d.ret5d = ret5d; d.prevCIR = prevCIR; d.peakFlags = peakFlags;
         if (trDwellMin !== null) d.trDwellMin = trDwellMin;
+        d.volSurge = volSurge;
       }
       updateTopRightDwell(d, Date.now());
       st.swarmByIdx[idx] = d;
@@ -2935,6 +2937,7 @@
           if (Number.isFinite(row[18])) d.prevCIR = row[18];
           if (Number.isFinite(row[19])) d.peakFlags = row[19];
           if (row.length >= 21 && Number.isFinite(row[20])) d.trDwellMin = row[20];
+          if (row.length >= 22 && Number.isFinite(row[21])) d.volSurge = row[21];
         } else if (row.length >= 17) {
           if (Number.isFinite(row[15])) d.sectorPeers = row[15];
           if (Number.isFinite(row[16])) d.peakFlags = row[16];
@@ -3050,6 +3053,7 @@
         const prevCIR = Number.isFinite(row[21]) ? row[21] : -1;
         const peakFlags = Number.isFinite(row[22]) ? row[22] : 0;
         const trDwellMin = Number.isFinite(row[23]) ? row[23] : null;
+        const volSurge = Number.isFinite(row[24]) ? row[24] : 0;
         let d = st.swarmBySym.get(sym);
         const rad = flowRadiusFor(flow5mCr);
         if (!d) {
@@ -3059,7 +3063,7 @@
             sym, secIdx, ltp, prevLtp: ltp, dayPct, prevDayPct: dayPct, cir, prevCir: cir, turnCr, velPct: vel5, burstPct: 0, tradeable: !!trd,
             bandPct, ucRoom, vwapPct, flowImpY, cometHot, flow5mCr, relVol,
             hDriftDayAbs, hDriftDayRel, hDrift30,
-            gapPct, sectorPeers, ret5d, prevCIR, peakFlags, trDwellMin,
+            gapPct, sectorPeers, ret5d, prevCIR, peakFlags, trDwellMin, volSurge,
             relDayPct: dayPct, relVwapPct: vwapPct,
             r: rad, held: heldSet.has(sym),
             x: w * 0.5 + Math.cos(ha) * 140,
@@ -3105,6 +3109,7 @@
           d.prevCIR = prevCIR;
           d.peakFlags = peakFlags;
           if (trDwellMin !== null) d.trDwellMin = trDwellMin;
+          d.volSurge = volSurge;
           d.r = rad;
           d.held = heldSet.has(sym);
         }
@@ -4322,6 +4327,25 @@
 
       const drawR = isSpotlit ? (spot.type === 'sym' ? sr + 3.2 : sr + 1.5) : (isHot ? sr + 2.8 : sr);
       const isAboveVwap = (Number.isFinite(d.vwapPct) ? d.vwapPct : 0) >= 0;
+
+      // Baked-In Abnormal Volume Glow (>= 5x 21D avg vol AND liquid >= ₹5 Cr turnover): pure canvas aura, zero clutter
+      if (!dimmed && Number.isFinite(d.volSurge) && d.volSurge >= 5.0 && Number.isFinite(d.turnCr) && d.turnCr >= 5.0) {
+        const vsT = Math.min(1, Math.max(0, Math.log(d.volSurge / 5.0) / Math.log(5.0))); // 0 at 5x -> 1 at 25x+
+        const auraR = drawR + 4.5 + vsT * 6.5;
+        const ringR = drawR + 3.2 + vsT * 3.8;
+        const prevAlpha = ctx.globalAlpha;
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(sx, sy, auraR, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(251,191,36,${((0.14 + vsT * 0.14) * Math.max(0.55, alpha)).toFixed(3)})`;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(253,224,71,${((0.48 + vsT * 0.36) * Math.max(0.65, alpha)).toFixed(3)})`;
+        ctx.lineWidth = 1.2 + vsT * 0.8;
+        ctx.stroke();
+        ctx.globalAlpha = prevAlpha;
+      }
 
       // Fill Style = VWAP Side: Solid filled orb (>VWAP) vs Thick hollow ring (<VWAP pullback!)
       if (isAboveVwap) {

@@ -1,10 +1,11 @@
-# Active Task: Deployed v2222 / Operational
+# Active Task: Deployed v2223 / Operational
 
-Rocket Scanner v2222 deployed at 2027-01-02 09:45 IST. System operational and in sync with origin/master.
+Rocket Scanner v2223 deployed at 2027-01-02 14:54 IST. System operational and in sync with origin/master.
 
 ---
 
 ### Recent Deployed Releases
+- **v2223:** Auto-merge fresh NSE EQ IPOs (+53 incl. UJINPHARMA, <3000 cap) + baked-in Abnormal Volume Glow (>=5x 21D avg, >=Rs5Cr liquid only) on Swarm canvas dots (zero hover-card bloat)
 - **v2222:** D-060: Real-time 0.01%-precision dual optimizer (GTT +1.71%/-0.41% & Peak-Sell Flash +1.71%/-0.05% from rolling live winners), visible fail-closed Auto-Buy/Auto-Sell OFF-by-default header toggles, seamless Extension v1.8.1 Peak-Sell IOC when Auto-Sell ON
 - **v2221:** Notch Smart D-058 GTT arm baseline 0.65% -> 0.80% (+0.80%/-0.30% live), granular today-only dwell-time Buy Zone (zero yesterday ghosts), trail gap-break & 30s livePath disk persistence
 - **v2220:** Smart D-058 dynamic GTT tuner (+0.01% profit / -0.01% loss, arm-vs-trail + 30m post-sell override -> +0.65%/-0.28%), GTT sell detection & cleanup fix, drag-to-pan Swarm canvas, UC/LC hover card row

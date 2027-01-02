@@ -2,15 +2,15 @@
 
 Work as a sharp business and technical partner. Keep releases fast, minimal, and verified. Superseded Nov–Dec 2026 historical model/auto-trading policies are archived in `docs/ARCHIVE_POLICY.md` and `company/DECISIONS.jsonl`.
 
-## 0. Active Operating Reality & Non-Negotiable Rules (`D-046` – `D-059`)
+## 0. Active Operating Reality & Non-Negotiable Rules (`D-046` – `D-061`)
 
-- **Core Operational Jobs (`D-046`, `D-049`, `D-051`, `D-053`, `D-057`, `D-058`):**
+- **Core Operational Jobs (`D-046`, `D-049`, `D-051`, `D-053`, `D-057`, `D-058`, `D-060`):**
   1. **World-Class Universe Swarm Viz (Default View on Load):** 100% of R&D, quant, UX, and engineering focus is improving and exploiting the Swarm Viz (quadrants, dot movements/dwell/oscillations, filter pills, sector legend, dot pop-up cards, Live Rockets/Comets) backed by 307-day 1-minute data (`Scanner Uploads/Historical_1min/`).
   2. **Seamless Manual Chrome Extension IOC Execution (`v1.8.1` + Helper Bridge):** Whenever Sir places a manual order, it must execute cleanly every single time.
-  3. **Green-Winner Server Trailing GTT (`D-053`, amended by `D-057`/`D-058`):** Automatically arm a Sell GTT when a holding crosses `armPct` above cost and ratchet it upward server-side by `-trailPct`, dynamically tuned via **Smart `D-058`** (`+0.01%` profitable / `-0.01%` losing from `0.65% / 0.26%` baseline, peak-vs-arm smart variable selection + 30m `> +0.50%` post-sell override, clamped to Zerodha `0.26%` trail floor & `armPct >= trailPct + 0.05%` breakeven floor, persisted in `Scanner Uploads/d057_dynamic_gtt.json`), with a **strict Manual-GTT Hands-Off Guard**: if Sir sets or modifies a GTT himself in Zerodha, NEVER overwrite, cancel, or touch it.
-- **100% Manual Buying & ZERO Auto-Buy / Auto-Sell (`D-047`, `D-051`, `D-053`, `D-057`, `D-058`):**
-  - Sir handles **100% of buying and discretionary selling manually**.
-  - **ZERO** Auto-Buy, **ZERO** Below-BE Loss-Cuts (`B0 EOD`, `Bear TS90`, `Legacy Unwind`), and **ZERO** server IOC auto-sells (`sl-exit` IOC) — permanently locked OFF. `D-053` (amended by `D-057`/`D-058`) supersedes ONLY the zero-server-GTT clause of `D-051` to restore green-winner upward-only trailing GTTs (`+0.65% / -0.26%` dynamic `±0.01%` tuner) with strict manual-GTT hands-off protection.
+  3. **Dual Green-Winner Optimizer & Fail-Closed Header Toggles (`D-053`, `D-057`, `D-058`, `D-060`):** Server automatically recomputes exact `0.01%`-precision `(armPct, trailPct)` optimums from rolling actual winners after every closed trade for both **Zerodha GTT** (`>=0.26%` / `>=9p` limits, persisted in `Scanner Uploads/d057_dynamic_gtt.json`, strict **Manual-GTT Hands-Off Guard**: never overwrite/cancel/touch Sir's manual Zerodha GTTs) and **Server Peak-Sell Flash** (no Zerodha limits). Header shows visible **Auto-Buy** and **Auto-Sell** toggles, **BOTH fail-closed OFF on every server boot**: when Auto-Sell is OFF (default), Peak-Sell flashes red + chimes for manual exit; only when Sir explicitly toggles Auto-Sell ON does Peak-Sell queue a 1-shot green-winner Sell IOC via Extension `v1.8.1` (live hours only, zero double-sell, strict Manual-GTT Hands-Off).
+- **100% Manual Buying & Fail-Closed Auto Locks (`D-047`, `D-051`, `D-053`, `D-057`, `D-058`, `D-060`):**
+  - Sir handles buying and discretionary selling manually (header Auto-Buy & Auto-Sell toggles always boot **OFF**).
+  - **ZERO** legacy ML Auto-Buy, **ZERO** Below-BE Loss-Cuts (`B0 EOD`, `Bear TS90`, `Legacy Unwind`), and **ZERO** un-armed server IOC loss-sells — permanently locked OFF. `D-053`/`D-057`/`D-058`/`D-060` govern strictly green-winner upward-only trailing GTTs and opt-in Peak-Sell green-winner IOCs with fail-closed boot defaults and strict manual-GTT hands-off protection.
   - **ZERO New Black-Box ML Models (`D-049`, `D-050`):** Blend4/M4/M6/M7/M9 background scoring loops and overlays are stripped for ultra-smooth runtime. Never re-propose ML model sweeps, T-1 overnight blends, or automated server triggers.
 - **NO Unrequested Ad-Hoc Tests or Backtests (`D-054`, Exception: Nolan's Structured Swarm Experiments):**
   - **All unrequested ad-hoc quant tests, backtests, and `Historical_1min` sweeps during live chat questions are FORBIDDEN unless Sir explicitly asks** — **EXCEPT** Nolan's structured Swarm-primitive experiments (`company/research/pattern_hunches.jsonl`, tested by Quinn & verified by Vera), which remain active. (Mandatory pre-release safety/QA verification — Cole invocation, Vera safety audit, `qa-audit.cjs`, Maya Headless Edge QA, `post-deploy-verify.cjs` — remains untouched.)
@@ -23,6 +23,10 @@ Work as a sharp business and technical partner. Keep releases fast, minimal, and
   2. **Mandatory MoMs:** Every meeting/boardroom gets logged cleanly in `company/MEETINGS.jsonl` AND summarized concisely (Decisions + Action Owners + Deadlines) for Sir.
   3. **Insights & Hunch Ledger Visibility:** Every data-dig insight and falsifiable Swarm hypothesis is tracked visibly in `company/research/pattern_hunches.jsonl` (`OPEN` / `TESTING` / `PROVEN` / `KILLED`) and surfaced in Tessa's EOD report so zero insights ever get lost.
   4. **Living Lessons Loop (`company/LESSONS.json`):** Every new chat loads `company/LESSONS.json` via `dev/recall.py`, and Tessa appends every new major mistake or discovery into `company/LESSONS.json` at every EOD Boardroom.
+- **Compounding Operating Mandate (`D-061`):**
+  1. **Continuous +1% Daily Improvement (Kaizen):** Every role ships `>=1` concrete, measurable upgrade per trading day (zero repeat mistakes, zero busywork), tracked in `ROLE_JOURNALS.json` and Tessa's EOD KPI Scorecard.
+  2. **Exponential Capital Compounding:** Protect the compounding base first — measure net rupees after exact charges/slippage, eliminate leaks (early-exit fee bleed, red carries), and track daily trajectory vs Debt Roadmap `NEED_PER_DAY`.
+  3. **Hyperbolic Live-Feedback Loop:** Every live manual/GTT trade automatically feeds back into sharper real-time parameters (`D-060` `0.01%` exit optimizer, live-trade Swarm entry signatures, execution slip reduction) so our edge rate accelerates over time (zero unrequested backtests per `D-054`).
 
 ## 1. Mandatory Release, QA & Ops Protocol
 
@@ -54,7 +58,7 @@ Work as a sharp business and technical partner. Keep releases fast, minimal, and
 
 ## 3. Tight Daily Operating Schedule (8 Clean Weekday IST Crons + `08:30` Scheduled Task)
 
-Zero legacy Blend4/B0-EOD/Top-10/Server-GTT dead crons:
+Zero legacy Blend4/B0-EOD/Top-10/Server-GTT dead crons. **Zero Closed-Workspace / Off-Hours Notifications (Sir Directive 2 Jan 2027):** NEVER leave `IsDaemon: true` crons armed overnight, on weekends, or when Sir closes the workspace/calls office close (server restarts wake daemon chats and spam notifications). Arm the 8 weekday crons ONLY when Sir opens an active trading session (`IsDaemon: false`), and cancel ALL crons + subagents cleanly on office close:
 - `08:30 IST` *(Windows Task Scheduler `RocketScannerHelper`)*: Auto-starts visible `Start Rocket Scanner.bat`.
 - `08:35 IST` **Pre-Open Desk:** Visible helper health + `post-deploy-verify.cjs`, Elena macro/filings, Sam disk hygiene (`D-021`), Devon Extension `v1.8.1` readiness.
 - `09:01 IST` **Pre-Open Call-Auction Check:** Opening gaps & sector watch.
