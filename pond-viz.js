@@ -126,6 +126,7 @@
     wavefronts: [],         // top surging sectors
     chimeOn: true,
     frozenClose: false,     // true when backend serves frozen market-close Swarm snapshot outside 09:00-15:30 IST
+    liveTickCount: 0,       // count of live SSE delta batches received this session
     dynamicGtt: { armPct: 0.80, trailPct: 0.26 }, // live dynamic Green-Winner Trail GTT params (D-053/D-058)
     frozenDate: null,       // 'YYYY-MM-DD' of frozen close session
   };
@@ -286,6 +287,27 @@
     return Boolean(d && d.bandPct > 0 && Number.isFinite(d.ucRoom) && d.ucRoom > -900 && d.ucRoom <= 0.3);
   }
 
+  function isZeroAskOrUc(d) {
+    if (!d) return false;
+    if (d.uc || isDotUcLocked(d)) return true;
+    if (fin(d.askQty) && d.askQty === 0) return true;
+    const mRec = st.microMap.get(d.sym);
+    const mAsk = mRec && mRec.data ? mRec.data.askQty : null;
+    return fin(mAsk) && mAsk === 0;
+  }
+
+  function isLiquidVolSurge(d, nowMs) {
+    if (!d) return false;
+    if (!(fin(d.volSurge) && d.volSurge >= 5.0 && fin(d.turnCr) && d.turnCr >= 5.0)) return false;
+    if (isZeroAskOrUc(d)) return false;
+    if (!st.frozenClose) {
+      const hhmm = istHHMM(nowMs || Date.now());
+      if (hhmm < '09:20') return false;
+      if ((d._liveTicks || 0) < 3 && (st.liveTickCount || 0) < 3) return false;
+    }
+    return true;
+  }
+
   function activeHDrift(d) {
     if (!d) return 0;
     const v = st.swarmScaleMode === 'rel' ? d.hDriftDayRel : d.hDriftDayAbs;
@@ -368,15 +390,18 @@
     if (flt.hideUc && isDotUcLocked(d)) return false;
     const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
     if (flt.min2Cr) {
-      const minFlow = Math.max(0.40, Number.isFinite(st.liveFlowP85) ? st.liveFlowP85 : 0.40);
-      if (!(f5 >= minFlow)) return false;
-      if (st.liveRvActive) {
-        const rawRv = (Number.isFinite(d.liveRv) && d.liveRv > 0)
-          ? d.liveRv
-          : ((Number.isFinite(d.relVol) && d.relVol > 0) ? d.relVol : null);
-        if (rawRv !== null) {
-          const medRv = Math.max(0.25, Number.isFinite(st.liveMedRv) && st.liveMedRv > 0 ? st.liveMedRv : 1.0);
-          if ((rawRv / medRv) < 2.5) return false;
+      const risingVolSurge = isLiquidVolSurge(d) && fin(d.dayPct) && d.dayPct > 0;
+      if (!risingVolSurge) {
+        const minFlow = Math.max(0.40, Number.isFinite(st.liveFlowP85) ? st.liveFlowP85 : 0.40);
+        if (!(f5 >= minFlow)) return false;
+        if (st.liveRvActive) {
+          const rawRv = (Number.isFinite(d.liveRv) && d.liveRv > 0)
+            ? d.liveRv
+            : ((Number.isFinite(d.relVol) && d.relVol > 0) ? d.relVol : null);
+          if (rawRv !== null) {
+            const medRv = Math.max(0.25, Number.isFinite(st.liveMedRv) && st.liveMedRv > 0 ? st.liveMedRv : 1.0);
+            if ((rawRv / medRv) < 2.5) return false;
+          }
         }
       }
     }
@@ -2404,61 +2429,132 @@
     return st.watchlist.has(sym) || sym === st.swarmPinSym || sym === st.swarmHoverSym;
   }
 
+  function trailPtSec(p) {
+    if (!Array.isArray(p)) return null;
+    if (p.length >= 4 && fin(p[3])) return p[3];
+    if (typeof p[2] === 'string' && p[2].length >= 5 && p[2][2] === ':') {
+      const hh = Number(p[2].slice(0, 2));
+      const mm = Number(p[2].slice(3, 5));
+      if (fin(hh) && fin(mm)) return (hh * 60 + mm) * 60;
+    }
+    return null;
+  }
+
   function evalWatchBuyZoneHit(d, bz, nowMs) {
-    if (!d || !bz) return { activeX: false, activeY: false, freshHit: false };
+    if (!d || !bz) return { activeX: false, activeY: false, freshHit: false, turboVol: false };
     const now = nowMs || Date.now();
     let rec = st.watchBzHitState.get(d.sym);
     if (!rec) {
       rec = { hitXAt: 0, hitYAt: 0, xPoc: bz.xPoc, yPoc: bz.yPoc, lastDayPct: null, lastCir: null };
       st.watchBzHitState.set(d.sym, rec);
     }
-    const velW = Number.isFinite(d.velPct) ? d.velPct : 0;
-    const notDiving = velW >= -0.10;
-    const hasX = (bz.mode === 'x' || bz.mode === 'xy') && Number.isFinite(bz.xPoc);
-    const hasY = (bz.mode === 'y' || bz.mode === 'xy') && Number.isFinite(bz.yPoc);
-    const crossX = hasX && Number.isFinite(d.dayPct) && (
-      (Number.isFinite(rec.lastDayPct) && rec.lastDayPct < bz.xPoc && d.dayPct >= bz.xPoc) ||
-      (Number.isFinite(d.prevDayPct) && d.prevDayPct < bz.xPoc && d.dayPct >= bz.xPoc)
-    );
-    const crossY = hasY && Number.isFinite(d.cir) && (
-      (Number.isFinite(rec.lastCir) && rec.lastCir < bz.yPoc && d.cir >= bz.yPoc) ||
-      (Number.isFinite(d.prevCir) && d.prevCir < bz.yPoc && d.cir >= bz.yPoc)
-    );
-    const nearX = hasX && Number.isFinite(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.35 && notDiving;
-    const nearY = hasY && Number.isFinite(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.04 && notDiving;
-    if (Number.isFinite(d.dayPct)) rec.lastDayPct = d.dayPct;
-    if (Number.isFinite(d.cir)) rec.lastCir = d.cir;
+    const velW = fin(d.velPct) ? d.velPct : 0;
+    const isRisingVel = velW >= 0.05;
+    const prevRecDp = rec.lastDayPct;
+    const liveTickDown = fin(prevRecDp) && fin(d.dayPct) && d.dayPct < prevRecDp;
 
-    // Unified Buy-Flash Vetoes: vsVWAP >= 0%, anti-climax, 2D trail geometry (no vertical whip / no down-left bend), no LOWER_HIGHS
-    const aboveVwap = Number.isFinite(d.vwapPct) && d.vwapPct >= 0;
-    const isClimax = Number.isFinite(d.cir) && d.cir >= 0.96 && (
-      (Number.isFinite(d.velPct) && d.velPct >= 1.40) ||
-      (Number.isFinite(d.vwapPct) && d.vwapPct >= 2.00)
+    const hasX = (bz.mode === 'x' || bz.mode === 'xy') && fin(bz.xPoc);
+    const hasY = (bz.mode === 'y' || bz.mode === 'xy') && fin(bz.yPoc);
+    const crossX = hasX && fin(d.dayPct) && isRisingVel && (
+      (fin(prevRecDp) && prevRecDp < bz.xPoc && d.dayPct >= bz.xPoc) ||
+      (fin(d.prevDayPct) && d.prevDayPct < bz.xPoc && d.dayPct >= bz.xPoc)
     );
+    const crossY = hasY && fin(d.cir) && isRisingVel && (
+      (fin(rec.lastCir) && rec.lastCir < bz.yPoc && d.cir >= bz.yPoc) ||
+      (fin(d.prevCir) && d.prevCir < bz.yPoc && d.cir >= bz.yPoc)
+    );
+    const nearX = hasX && fin(d.dayPct) && Math.abs(d.dayPct - bz.xPoc) <= 0.35 && isRisingVel;
+    const nearY = hasY && fin(d.cir) && Math.abs(d.cir - bz.yPoc) <= 0.04 && isRisingVel;
+    if (fin(d.dayPct)) rec.lastDayPct = d.dayPct;
+    if (fin(d.cir)) rec.lastCir = d.cir;
+
+    // Unified Rising-Only Buy-Flash Vetoes: UC/0-ask, vsVWAP >= 0%, anti-climax, raw granular tr.pts 30-90s rising slope, no LOWER_HIGHS
+    const isUcOrNoAsk = isZeroAskOrUc(d);
+    const aboveVwap = fin(d.vwapPct) && d.vwapPct >= 0;
+    const isClimax = fin(d.cir) && d.cir >= 0.96 && (
+      (fin(d.velPct) && d.velPct >= 1.40) ||
+      (fin(d.vwapPct) && d.vwapPct >= 2.00)
+    );
+
     let isWhipOrDown = false;
+    let granularRising = false;
+    let granularDown = false;
     const tr = st.trailCache.get(d.sym);
-    const tPts = trailZonePts(tr);
-    if (tPts && tPts.length >= 2) {
-      const recent = tPts.slice(-3);
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (let i = 0; i < recent.length; i++) {
-        const px = recent[i][0], py = recent[i][1];
-        if (px < minX) minX = px;
-        if (px > maxX) maxX = px;
-        if (py < minY) minY = py;
-        if (py > maxY) maxY = py;
+    const rawPts = (tr && Array.isArray(tr.pts)) ? tr.pts : null;
+    if (rawPts && rawPts.length >= 2) {
+      const validPts = [];
+      let post0917Count = 0;
+      for (let i = 0; i < rawPts.length; i++) {
+        const p = rawPts[i];
+        if (!Array.isArray(p) || !fin(p[0]) || !fin(p[1])) continue;
+        validPts.push(p);
+        if (typeof p[2] === 'string' && p[2] >= '09:17') post0917Count++;
       }
-      const pPrev = tPts[tPts.length - 2];
-      const pLast = tPts[tPts.length - 1];
-      const dx = pLast[0] - pPrev[0];
-      const dy = pLast[1] - pPrev[1];
-      if ((maxY - minY) >= 0.70 || (maxX - minX) >= 3.0 || dx < 0 || dy < -0.02) {
+      if (validPts.length >= 2) {
+        const recent = validPts.slice(-3);
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < recent.length; i++) {
+          const px = recent[i][0], py = recent[i][1];
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        const pLast = validPts[validPts.length - 1];
+        const curDp = fin(d.dayPct) ? d.dayPct : pLast[0];
+        const curCir = fin(d.cir) ? d.cir : pLast[1];
+        const lastSec = trailPtSec(pLast);
+        let pRef = validPts[validPts.length - 2];
+        let localLowDp = Math.min(curDp, pLast[0]);
+        if (fin(lastSec)) {
+          let bestDiff = Infinity;
+          for (let i = validPts.length - 2; i >= 0; i--) {
+            const s = trailPtSec(validPts[i]);
+            if (!fin(s)) continue;
+            const dt = lastSec - s;
+            if (dt < 0) continue;
+            if (dt <= 120 && validPts[i][0] < localLowDp) localLowDp = validPts[i][0];
+            if (dt >= 30 && dt <= 90) {
+              const dTarget = Math.abs(dt - 60);
+              if (dTarget < bestDiff) { bestDiff = dTarget; pRef = validPts[i]; }
+            }
+            if (dt > 120) break;
+          }
+        } else {
+          const backIdx = Math.max(0, validPts.length - 4);
+          for (let i = backIdx; i < validPts.length; i++) {
+            if (validPts[i][0] < localLowDp) localLowDp = validPts[i][0];
+          }
+        }
+        const dx = curDp - pRef[0];
+        const dy = curCir - pRef[1];
+        const bounceFromLow = fin(localLowDp) ? (curDp - localLowDp) : 0;
+        const whip = (maxY - minY) >= 0.70 || (maxX - minX) >= 3.0;
+        granularDown = dx < 0 || dy < -0.02;
+        if (!st.frozenClose) {
+          granularRising = post0917Count >= 2 && (dx >= 0.15 || (bounceFromLow >= 0.05 && dx >= 0)) && dy >= 0;
+        } else {
+          granularRising = dx >= 0 && dy >= 0;
+        }
+        if (whip || granularDown || !granularRising) {
+          isWhipOrDown = true;
+        }
+      } else {
         isWhipOrDown = true;
       }
+    } else {
+      isWhipOrDown = true;
     }
+
+    // Immediate reversal cancel: drop active green ring the instant a dot stalls or turns down
+    if ((rec.hitXAt > 0 || rec.hitYAt > 0) && (velW <= 0 || liveTickDown || granularDown || isUcOrNoAsk)) {
+      rec.hitXAt = 0;
+      rec.hitYAt = 0;
+    }
+
     const microRec = st.microMap.get(d.sym);
     const isLowerHighs = Boolean(microRec && microRec.data && String(microRec.data.structure || '').toUpperCase() === 'LOWER_HIGHS');
-    const buyAllowed = aboveVwap && !isClimax && !isWhipOrDown && !isLowerHighs;
+    const buyAllowed = isRisingVel && !isUcOrNoAsk && aboveVwap && !isClimax && !isWhipOrDown && !isLowerHighs;
 
     let freshX = false;
     let freshY = false;
@@ -2478,7 +2574,8 @@
     if (freshY) { rec.hitYAt = now; rec.yPoc = bz.yPoc; }
     const activeX = buyAllowed && hasX && rec.hitXAt > 0 && (now - rec.hitXAt) < WATCH_BZ_GLOW_MS;
     const activeY = buyAllowed && hasY && rec.hitYAt > 0 && (now - rec.hitYAt) < WATCH_BZ_GLOW_MS;
-    return { activeX, activeY, freshHit: freshX || freshY };
+    const turboVol = Boolean((activeX || activeY) && isLiquidVolSurge(d, now) && fin(d.dayPct) && d.dayPct > 0);
+    return { activeX, activeY, freshHit: freshX || freshY, turboVol };
   }
 
   // Unified Holdings-only Sell Zone (purely visual — zero auto-sell): powered by /api/swarm/held-micro sellSignal with P&L-aware fallback
@@ -2592,9 +2689,11 @@
     const f5 = Math.max(0, Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0);
     const vel = Math.max(0, Number.isFinite(d.velPct) ? d.velPct : 0);
     const cir = Math.max(0, Math.min(1, Number.isFinite(d.cir) ? d.cir : 0.5));
-    // Float active upward ⚡ BUY ZONE hits first (+500), then ▲ HOD rockets (+100), then ↗ Rockets (+50), ranked by live 5m ₹Flow + velocity
-    const tier = kind === 'bz' ? 500 : (kind === 'hod' ? 100 : 50);
-    return tier + Math.log1p(f5 * 10) * 6.0 + Math.min(2.5, vel) * 3.0 + cir * 1.5;
+    const risingSurge = isLiquidVolSurge(d) && fin(d.dayPct) && d.dayPct > 0;
+    // Float active upward ⚡ BUY ZONE hits first (+500; +150 turbo boost if liquid volSurge), then ▲ HOD rockets (+100), then ↗ Rockets (+50), plus +40 liquid volSurge boost
+    const tier = kind === 'bz' ? (500 + (risingSurge ? 150 : 0)) : (kind === 'hod' ? 100 : 50);
+    const surgeBoost = (kind !== 'bz' && risingSurge) ? 40 : 0;
+    return tier + surgeBoost + Math.log1p(f5 * 10) * 6.0 + Math.min(2.5, vel) * 3.0 + cir * 1.5;
   }
 
   function isActivelyFiringComet(d) {
@@ -2906,11 +3005,13 @@
     const padX = 44, padY = 38;
     const innerW = w - padX * 2, innerH = h - padY * 2;
     if (Array.isArray(j.d)) {
+      if (j.d.length > 0 && !st.frozenClose) st.liveTickCount = (st.liveTickCount || 0) + 1;
       for (let i = 0; i < j.d.length; i++) {
         // Locked SSE delta schema [0..14]: [idx, ltp, dayPct, cir, turnCr, emaVel, vwapPct, flowImp, cometHot, flow5mCr, relVol, ucRoom, hDriftDayAbs, hDriftDayRel, hDrift30]
         const row = j.d[i];
         const d = st.swarmByIdx[row[0]];
         if (!d) continue;
+        if (!st.frozenClose) d._liveTicks = (d._liveTicks || 0) + 1;
         d.prevLtp = d.ltp;
         if (Math.abs(row[2] - d.dayPct) > 0.02 || Math.abs(row[3] - d.cir) > 0.005) {
           d.prevDayPct = d.dayPct;
@@ -4242,13 +4343,14 @@
       const isFlashing = Boolean(flashAt && (nowMs - flashAt) < COMET_FLASH_MS);
       const f5 = Number.isFinite(d.flow5mCr) ? d.flow5mCr : 0;
 
-      // 1-Channel = 1-Variable (Nolan): Opacity + Radius strictly encode Live 5m ₹Flow!
+      // 1-Channel = 1-Variable (Nolan): Opacity + Radius encode Live 5m ₹Flow + folded Rising Liquid VolSurge (zero extra rings)
       // Auto-Mute Trap Dots (⚠ FADE / ⚠ THIN) to 0.28 opacity unless hovered/held/spotlit
       const trap = getTrapInfo(d);
+      const isRisingSurge = !dimmed && isLiquidVolSurge(d, nowMs) && fin(d.dayPct) && d.dayPct > 0;
       let alpha;
       if (dimmed) {
         alpha = 0.10;
-      } else if (isSpotlit || isHot || d.held || st.watchlist.has(d.sym) || isFreshComet || isFlashing || q) {
+      } else if (isSpotlit || isHot || d.held || st.watchlist.has(d.sym) || isFreshComet || isFlashing || q || (isRisingSurge && !trap)) {
         alpha = 1.0;
       } else {
         alpha = flowAlphaFor(f5);
@@ -4325,27 +4427,9 @@
         else col = `rgba(148,163,184,${0.55 * alpha})`;
       }
 
-      const drawR = isSpotlit ? (spot.type === 'sym' ? sr + 3.2 : sr + 1.5) : (isHot ? sr + 2.8 : sr);
+      const surgeRadBoost = isRisingSurge ? Math.min(2.0, 1.5 + Math.min(0.5, Math.log(d.volSurge / 5.0) * 0.3)) : 0;
+      const drawR = (isSpotlit ? (spot.type === 'sym' ? sr + 3.2 : sr + 1.5) : (isHot ? sr + 2.8 : sr)) + surgeRadBoost;
       const isAboveVwap = (Number.isFinite(d.vwapPct) ? d.vwapPct : 0) >= 0;
-
-      // Baked-In Abnormal Volume Glow (>= 5x 21D avg vol AND liquid >= ₹5 Cr turnover): pure canvas aura, zero clutter
-      if (!dimmed && Number.isFinite(d.volSurge) && d.volSurge >= 5.0 && Number.isFinite(d.turnCr) && d.turnCr >= 5.0) {
-        const vsT = Math.min(1, Math.max(0, Math.log(d.volSurge / 5.0) / Math.log(5.0))); // 0 at 5x -> 1 at 25x+
-        const auraR = drawR + 4.5 + vsT * 6.5;
-        const ringR = drawR + 3.2 + vsT * 3.8;
-        const prevAlpha = ctx.globalAlpha;
-        ctx.globalAlpha = 1;
-        ctx.beginPath();
-        ctx.arc(sx, sy, auraR, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(251,191,36,${((0.14 + vsT * 0.14) * Math.max(0.55, alpha)).toFixed(3)})`;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(253,224,71,${((0.48 + vsT * 0.36) * Math.max(0.65, alpha)).toFixed(3)})`;
-        ctx.lineWidth = 1.2 + vsT * 0.8;
-        ctx.stroke();
-        ctx.globalAlpha = prevAlpha;
-      }
 
       // Fill Style = VWAP Side: Solid filled orb (>VWAP) vs Thick hollow ring (<VWAP pullback!)
       if (isAboveVwap) {
@@ -4963,37 +5047,41 @@
         const gx = wd.sx, gy = wd.sy;
         const baseR = (Number.isFinite(wd.sr) ? wd.sr : 6) + 3;
         if (gx >= -24 && gx <= w + 24 && gy >= -24 && gy <= h + 24) {
-          const pulse = 0.5 + 0.5 * Math.sin(ts * 0.012);
-          const ph1 = ((ts * 0.0018) % 1);
-          const ph2 = ((ts * 0.0018 + 0.5) % 1);
+          const isTurbo = !!bzHit.turboVol;
+          const pulse = 0.5 + 0.5 * Math.sin(ts * (isTurbo ? 0.018 : 0.012));
+          const waveRate = isTurbo ? 0.0026 : 0.0018;
+          const ph1 = ((ts * waveRate) % 1);
+          const ph2 = ((ts * waveRate + 0.5) % 1);
+          const maxSpread = isTurbo ? 27 : 22;
           ctx.save();
-          ctx.shadowColor = 'rgba(16,185,129,0.95)';
-          ctx.shadowBlur = 8 + pulse * 10;
-          // Two staggered expanding GREEN sonar rings around live dot
+          ctx.shadowColor = isTurbo ? 'rgba(52,211,153,1)' : 'rgba(16,185,129,0.95)';
+          ctx.shadowBlur = (isTurbo ? 14 : 8) + pulse * (isTurbo ? 14 : 10);
+          // Two staggered expanding GREEN sonar rings around live dot (brighter/faster double-wave when turboVol)
           ctx.beginPath();
-          ctx.arc(gx, gy, baseR + ph1 * 22, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(52,211,153,${((1 - ph1) * 0.95).toFixed(2)})`;
-          ctx.lineWidth = 2.4 + pulse * 0.8;
+          ctx.arc(gx, gy, baseR + ph1 * maxSpread, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(52,211,153,${((1 - ph1) * (isTurbo ? 1.0 : 0.95)).toFixed(2)})`;
+          ctx.lineWidth = (isTurbo ? 3.2 : 2.4) + pulse * 0.8;
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(gx, gy, baseR + ph2 * 22, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(16,185,129,${((1 - ph2) * 0.88).toFixed(2)})`;
-          ctx.lineWidth = 2.0 + pulse * 0.6;
+          ctx.arc(gx, gy, baseR + ph2 * maxSpread, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(${isTurbo ? '110,231,183' : '16,185,129'},${((1 - ph2) * (isTurbo ? 0.96 : 0.88)).toFixed(2)})`;
+          ctx.lineWidth = (isTurbo ? 2.6 : 2.0) + pulse * 0.6;
           ctx.stroke();
           // Tight pulsing emerald halo on dot rim
           ctx.beginPath();
           ctx.arc(gx, gy, baseR + 1.5, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(110,231,183,${(0.65 + pulse * 0.35).toFixed(2)})`;
-          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = `rgba(110,231,183,${((isTurbo ? 0.80 : 0.65) + pulse * (isTurbo ? 0.20 : 0.35)).toFixed(2)})`;
+          ctx.lineWidth = isTurbo ? 2.8 : 2.2;
           ctx.stroke();
           ctx.restore();
           drawTrailTag(`⚡ ${wd.sym} BUY ZONE`, gx, gy - baseR - 14, '#6ee7b7', 'rgba(16,185,129,0.95)');
         }
 
         const lastC = st.watchBzChimeAt.get(wd.sym) || 0;
+        const globalThrottleMs = bzHit.turboVol ? 3000 : 10000;
         if ((nowMs - lastC) >= 300000) {
           st.watchBzChimeAt.set(wd.sym, nowMs);
-          if (st.chimeOn && (nowMs - (st._lastGlobalBzChimeAt || 0)) >= 10000) {
+          if (st.chimeOn && (nowMs - (st._lastGlobalBzChimeAt || 0)) >= globalThrottleMs) {
             st._lastGlobalBzChimeAt = nowMs;
             playCometChime();
           }
