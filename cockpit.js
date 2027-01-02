@@ -1218,19 +1218,8 @@
         const ttl = 'Rocket Scanner ' + vtxt;
         if (document.title !== ttl) document.title = ttl;
       }
-      const buySpan = $('autoBuyStatus'), sellSpan = $('autoSellStatus');
-      if (buySpan && $('lblAutoBuy')) {
-        const on = buySpan.textContent.trim() === 'ON';
-        $('lblAutoBuy').textContent = buySpan.textContent.trim() || '—';
-        $('btnAutoBuy').className = on ? BTN_ON : BTN_OFF_BUY;
-        $('btnAutoBuy').title = ($('autoBuyBtn') && $('autoBuyBtn').title) || '';
-      }
-      if (sellSpan && $('lblAutoSell')) {
-        const on = sellSpan.textContent.trim() === 'ON';
-        $('lblAutoSell').textContent = sellSpan.textContent.trim() || '—';
-        $('btnAutoSell').className = on ? BTN_ON : BTN_OFF_SELL;
-        $('btnAutoSell').title = 'Server-side Kite Sell GTT only: arms at +0.65%, trails -0.26% w/ Zerodha default step · Zero Auto-Sell IOC / Zero Loss Trim';
-      }
+      // D-060: #btnAutoBuy & #btnAutoSell are owned directly by app.js renderAutoBuyBtn()/renderAutoSellBtn()
+      // so syncHeader() never overwrites them with stale copy or classes.
       const g = $('goalBtn');
       if (g && $('btnGoal')) {
         const txt = g.textContent.replace('🎯', '').trim();

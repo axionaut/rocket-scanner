@@ -1,5 +1,5 @@
-const BUILD_TS='2027-01-02 09:14 IST'; // release build date (IST)
-const APP_VERSION=2221;
+const BUILD_TS='2027-01-02 09:45 IST'; // release build date (IST)
+const APP_VERSION=2222;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8873,15 +8873,19 @@ async function loadProfitLockStatus(){
     const aPct=Number(j.dynamicGtt.armPct);
     const tPct=Number(j.dynamicGtt.trailPct);
     if(Number.isFinite(aPct)&&Number.isFinite(tPct)){
+      const faPct=Number(j.dynamicGtt.flashArmPct)||1.71;
+      const ftPct=Number(j.dynamicGtt.flashTrailPct)||0.05;
+      const nWin=Number(j.dynamicGtt.optWinnerCount)||0;
       const lastParam=j.dynamicGtt.activeParam||'arm';
       const lastP=j.dynamicGtt.lastSellProfitPct;
       const lastReason=j.dynamicGtt.lastReason||'';
       const lastTxt=Number.isFinite(Number(lastP))?` · last sell: ${Number(lastP)>=0?'+':''}${Number(lastP).toFixed(2)}%`:'';
-      const reasonTxt=lastReason?` · ${lastReason}`:` · smart (${lastParam})`;
-      window._rsDynamicGtt={armPct:aPct,trailPct:tPct,activeParam:lastParam,lastReason:lastReason||null,lastSellProfitPct:lastP??null};
+      const winTxt=nWin>0?` (${nWin} winners)`:'';
+      const reasonTxt=lastReason?` · ${lastReason}`:'';
+      window._rsDynamicGtt={armPct:aPct,trailPct:tPct,flashArmPct:faPct,flashTrailPct:ftPct,optWinnerCount:nWin,activeParam:lastParam,lastReason:lastReason||null,lastSellProfitPct:lastP??null};
       if(badge){
-        badge.textContent=`Trail GTT +${aPct.toFixed(2)}% / -${tPct.toFixed(2)}%`;
-        badge.title=`Green-Winner Trail GTT (D-058 smart dynamic): arms at +${aPct.toFixed(2)}% above cost, trails -${tPct.toFixed(2)}% upward only${reasonTxt}${lastTxt} · Never overwrites any manual Zerodha GTT · Zero Auto-Buy / Zero Auto-Sell IOC`;
+        badge.textContent=`GTT +${aPct.toFixed(2)}%/-${tPct.toFixed(2)}% · Flash +${faPct.toFixed(2)}%/-${ftPct.toFixed(2)}%`;
+        badge.title=`D-060 Dual Winner Optimizer${winTxt}: Zerodha Trail GTT arms +${aPct.toFixed(2)}% / trails -${tPct.toFixed(2)}% · Server Peak-Sell Flash arms +${faPct.toFixed(2)}% / trails -${ftPct.toFixed(2)}%${reasonTxt}${lastTxt} · Never overwrites any manual Zerodha GTT`;
       }
     }
   }
@@ -8932,7 +8936,7 @@ function bracketLearningStatusText(){
   return 'Adaptive distances: '+mode+' | '+Math.min(40,l.ready||0)+'/40 observations ready'+(l.busy?' | learning in progress':'')+(l.error?' | learning retry pending':'')+(b.positionMonitor?.error?' | position sync retry pending':'')+lossText;
 }
 // ── Auto-Buy Execution Status (v1449) ──────────────────────────────────────────
-var AUTO_BUY_ENABLED = localStorage.getItem('rs_auto_buy_enabled') === '1';
+var AUTO_BUY_ENABLED = false; // D-060 FAIL-CLOSED: ALWAYS default OFF on page load until synced from /api/health
 var AUTO_BUY_STATUS = { enabled: AUTO_BUY_ENABLED, executedToday: [], countToday: 0, at: 0 };
 
 async function loadAutoBuyStatus(){
@@ -9002,9 +9006,6 @@ async function syncFilledBuyBasketToKite(){
 
 async function toggleAutoBuy(){
   const next = !AUTO_BUY_ENABLED;
-  AUTO_BUY_ENABLED = next;
-  localStorage.setItem('rs_auto_buy_enabled', next ? '1' : '0');
-  renderAutoBuyBtn();
   try {
     const res = await fetch((typeof KITE_HELPER !== 'undefined' ? KITE_HELPER : '') + '/api/auto-buy/toggle', {
       method: 'POST',
@@ -9012,52 +9013,70 @@ async function toggleAutoBuy(){
       body: JSON.stringify({ enabled: next })
     });
     const j = await res.json();
-    if (j && j.ok) {
-      AUTO_BUY_ENABLED = !!j.enabled;
-      localStorage.setItem('rs_auto_buy_enabled', AUTO_BUY_ENABLED ? '1' : '0');
-      AUTO_BUY_STATUS.mode = j.mode || (j.apiOrdersAllowed ? 'api' : 'gtt-dip');
-      AUTO_BUY_STATUS.blockedWhy = (j.apiOrdersAllowed === false && !j.mode && j.why) ? String(j.why) : '';
-    }
+    if (!j || !j.ok) throw Error(j && j.why || 'helper refused');
+    AUTO_BUY_ENABLED = !!j.enabled;
   } catch (e) {
-    console.warn('Auto-buy toggle sync notice:', e);
-  }
-  renderAutoBuyBtn();
-  if (next && !AUTO_BUY_ENABLED && AUTO_BUY_STATUS.blockedWhy) {
-    showToast('<strong>⚡ Auto-Buy unavailable:</strong> ' + escHtml(AUTO_BUY_STATUS.blockedWhy), 8000);
+    showToast('<strong>⚡ Auto-Buy toggle failed:</strong> ' + escHtml(e.message || String(e)), 6000);
     return;
   }
+  renderAutoBuyBtn();
   showToast(AUTO_BUY_ENABLED
-    ? '<strong>⚡ Auto-Buy ON:</strong> Fresh signals buy through Kite with a capped LIMIT; unfilled shares cancel immediately. Target GTT follows the confirmed fill.'
-    : '<strong>⚡ Auto-Buy OFF:</strong> Baskets will be exported to Zerodha_Basket_Buy.json for manual execution.',
-    6000
+    ? '<strong>⚡ Auto-Buy ON:</strong> Armed-ready pending Sir\'s Swarm buy rule (zero legacy ML orders; resets OFF on helper restart).'
+    : '<strong>⚡ Auto-Buy OFF:</strong> 100% manual buying.',
+    5000
   );
 }
 
-// Owner 11 Dec 2026: Auto-Sell switch. OFF = manual exits only (helper sells blocked, all Kite SELL GTT stops cancelled).
-let AUTO_SELL_ENABLED = true;
+// D-060: Auto-Sell defaults OFF on every boot (visual Peak-Sell Flash + Zerodha Trail GTT always active).
+let AUTO_SELL_ENABLED = false;
 async function loadAutoSellStatus(){
+  try{
+    const r=await fetch((typeof KITE_HELPER!=='undefined'?KITE_HELPER:'')+'/api/health');
+    const j=await r.json();
+    if(j&&j.ok&&j.protection){
+      AUTO_SELL_ENABLED=j.protection.autoSellEnabled===true;
+      AUTO_BUY_ENABLED=j.protection.autoBuyEnabled===true;
+      renderAutoSellBtn();
+      renderAutoBuyBtn();
+      return;
+    }
+  }catch(e){}
   try{const r=await fetch((typeof KITE_HELPER!=='undefined'?KITE_HELPER:'')+'/api/auto-sell/status');const j=await r.json();if(j&&j.ok){AUTO_SELL_ENABLED=!!j.enabled;renderAutoSellBtn();}}catch(e){}
 }
 async function toggleAutoSell(){
   const next=!AUTO_SELL_ENABLED;
-  if(!next&&!confirm('Turn Auto-Sell OFF?\n\nThis cancels helper-managed single SELL GTTs, pauses new Auto-Buys, and blocks all automated exits (your manual Kite trailing-single GTTs are preserved). Turn Auto-Sell back ON to resume automated protection.'))return;
   try{
     const res=await fetch((typeof KITE_HELPER!=='undefined'?KITE_HELPER:'')+'/api/auto-sell/toggle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({enabled:next})});
     const j=await res.json();
     if(!j||!j.ok)throw Error(j&&j.why||'helper refused');
     AUTO_SELL_ENABLED=!!j.enabled;renderAutoSellBtn();
-    if(AUTO_SELL_ENABLED)showToast('<strong>🛑 Auto-Sell ON:</strong> Helper exits and Kite GTT stop protection resume on the next tick.',6000);
-    else{const c=j.cancel||{cancelled:[],failed:[],skipped:[]};showToast('<strong>🛑 Auto-Sell OFF:</strong> Manual exits only (Auto-Buys paused). Cancelled '+c.cancelled.length+' helper GTT(s)'+(c.skipped?.length?', preserved '+c.skipped.length+' manual trailing GTT(s)':'')+(c.failed.length?'. <b style="color:var(--red)">'+c.failed.length+' failed</b>':'')+'.',10000);}
-  }catch(e){showToast('<strong>🛑 Auto-Sell toggle failed:</strong> '+escHtml(e.message||String(e)),8000);loadAutoSellStatus();}
+    if(AUTO_SELL_ENABLED)showToast('<strong>🛑 Auto-Sell ON:</strong> Peak-Sell Flash will queue 1-shot Extension Sell IOC on green winners (Zerodha Trail GTT stays active as backup; resets OFF on restart).',6000);
+    else showToast('<strong>🛑 Auto-Sell OFF:</strong> Visual Peak-Sell Flash + chime & Zerodha Trail GTT only (manual exits).',5000);
+  }catch(e){showToast('<strong>🛑 Auto-Sell toggle failed:</strong> '+escHtml(e.message||String(e)),6000);loadAutoSellStatus();}
 }
 function renderAutoSellBtn(){
+  const hBtn=document.getElementById('btnAutoSell'),hLbl=document.getElementById('lblAutoSell'),hDot=document.getElementById('dotAutoSell');
+  if(hBtn&&hLbl){
+    hLbl.textContent=AUTO_SELL_ENABLED?'ON':'OFF';
+    hBtn.className='px-2.5 py-1 rounded-lg border text-[11px] font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer '+(AUTO_SELL_ENABLED?'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/30':'bg-obs-raised border-obs-borderHi text-obs-t2 hover:text-obs-t1');
+    if(hDot)hDot.className='w-1.5 h-1.5 rounded-full '+(AUTO_SELL_ENABLED?'bg-emerald-400 pulse-soft':'bg-slate-400');
+    hBtn.title=AUTO_SELL_ENABLED?'Auto-Sell ON: Peak-Sell Flash queues 1-shot Extension Sell IOC on green winners (Zerodha Trail GTT backup active; never touches manual GTTs). Click to turn OFF.':'Auto-Sell OFF (boot default): visual Peak-Sell Flash + chime & Zerodha Trail GTT only. Click to turn ON.';
+  }
   const btn=document.getElementById('autoSellBtn'),span=document.getElementById('autoSellStatus');
-  if(!btn||!span)return;
-  if(AUTO_SELL_ENABLED){btn.style.background='rgba(16,185,129,.16)';btn.style.borderColor='rgba(16,185,129,.4)';btn.style.color='var(--green)';span.textContent='ON';btn.title='Auto-Sell ON: helper exits and Kite SELL GTT stops are active. Click to switch to manual exits only.';}
-  else{btn.style.background='rgba(239,68,68,.14)';btn.style.borderColor='rgba(239,68,68,.45)';btn.style.color='var(--red)';span.textContent='OFF';btn.title='Auto-Sell OFF: manual exits only (Auto-Buys paused; manual trailing GTTs preserved). Click to re-enable protection.';}
+  if(btn&&span){
+    if(AUTO_SELL_ENABLED){btn.style.background='rgba(16,185,129,.16)';btn.style.borderColor='rgba(16,185,129,.4)';btn.style.color='var(--green)';span.textContent='ON';}
+    else{btn.style.background='rgba(239,68,68,.14)';btn.style.borderColor='rgba(239,68,68,.45)';btn.style.color='var(--red)';span.textContent='OFF';}
+  }
   try{if(typeof renderStatusBar==='function')renderStatusBar();}catch(_){}
 }
 function renderAutoBuyBtn(){
+  const hBtn=document.getElementById('btnAutoBuy'),hLbl=document.getElementById('lblAutoBuy'),hDot=document.getElementById('dotAutoBuy');
+  if(hBtn&&hLbl){
+    hLbl.textContent=AUTO_BUY_ENABLED?'ON':'OFF';
+    hBtn.className='px-2.5 py-1 rounded-lg border text-[11px] font-mono font-medium transition-all flex items-center gap-1.5 cursor-pointer '+(AUTO_BUY_ENABLED?'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/30':'bg-obs-raised border-obs-borderHi text-obs-t2 hover:text-obs-t1');
+    if(hDot)hDot.className='w-1.5 h-1.5 rounded-full '+(AUTO_BUY_ENABLED?'bg-emerald-400 pulse-soft':'bg-slate-400');
+    hBtn.title=AUTO_BUY_ENABLED?'Auto-Buy ON: armed-ready pending Sir\'s Swarm buy rule · Zero legacy ML orders · Resets OFF on restart. Click to turn OFF.':'Auto-Buy OFF (boot default): armed-ready pending Sir\'s Swarm buy rule · Zero legacy ML orders. Click to turn ON.';
+  }
   const btn = document.getElementById('autoBuyBtn');
   const span = document.getElementById('autoBuyStatus');
   if (!btn || !span) return;
@@ -9066,16 +9085,13 @@ function renderAutoBuyBtn(){
     btn.style.borderColor = 'rgba(16,185,129,.4)';
     btn.style.color = 'var(--green)';
     span.textContent = 'ON';
-    btn.title = AUTO_BUY_STATUS.mode==='browser-ioc' ? 'Auto-Buy: immediate CNC LIMIT IOC through logged-in Kite, capped 0.25% above the signal price. Unfilled quantity cancels; confirmed fills receive target GTTs. Bridge 1.6.0 and open Kite required. Click to disable.' : 'Auto-Buy: legacy dip GTT entry. Update helper and bridge for immediate capped entry. Click to disable.';
+    btn.title = 'Auto-Buy ON: armed-ready pending Sir\'s Swarm buy rule · Zero legacy ML orders.';
   } else {
     btn.style.background = 'var(--bg-card)';
     btn.style.borderColor = 'var(--border)';
     btn.style.color = 'var(--t2)';
-    const blocked = AUTO_BUY_STATUS && AUTO_BUY_STATUS.blockedWhy;
-    span.textContent = blocked ? 'OFF (unavailable)' : 'OFF';
-    btn.title = blocked
-      ? 'Auto-Buy unavailable: ' + blocked + ' Buy basket and Zerodha_Basket_Sell.json are for manual execution in Kite.'
-      : 'Auto-Buy is DISABLED. Baskets are exported to Zerodha_Basket_Buy.json for manual review and execution. Click to enable.';
+    span.textContent = 'OFF';
+    btn.title = 'Auto-Buy OFF (boot default): armed-ready pending Sir\'s Swarm buy rule · Zero legacy ML orders. Click to turn ON.';
   }
 }
 function getEffectiveCapital(){

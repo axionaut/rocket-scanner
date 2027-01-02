@@ -2487,8 +2487,23 @@
     const now = nowMs || Date.now();
     let rec = st.sellZoneHitState.get(d.sym);
     if (!rec) {
-      rec = { hitAt: 0, reason: '', lastDayPct: null, lastCir: null };
+      rec = { hitAt: 0, reason: '', lastDayPct: null, lastCir: null, _flashChimeAt: 0 };
       st.sellZoneHitState.set(d.sym, rec);
+    }
+    // D-060 Server Peak-Sell Flash: always pulses red Sell Zone ring + chime on held dot (even when Auto-Sell is OFF)
+    const plPos = (typeof PROFIT_LOCK_STATUS !== 'undefined' && PROFIT_LOCK_STATUS && PROFIT_LOCK_STATUS.bySym)
+      ? PROFIT_LOCK_STATUS.bySym.get(d.sym)
+      : null;
+    const pf = plPos && plPos.peakSellFlash;
+    if (pf && Number(pf.at) > 0 && (now - Number(pf.at)) < 30000) {
+      rec.hitAt = now;
+      const pTxt = Number.isFinite(Number(pf.pnlPct)) ? `+${Number(pf.pnlPct).toFixed(2)}%` : '';
+      rec.reason = `Peak-Sell Flash ${pTxt} (peak ₹${Number(pf.peakPx || 0).toFixed(2)})`.trim();
+      if (rec._flashChimeAt !== Number(pf.at)) {
+        rec._flashChimeAt = Number(pf.at);
+        if (st.chimeOn) playCometChime();
+      }
+      return { active: true, reason: rec.reason };
     }
     const microEntry = st.microMap.get(d.sym);
     const micro = microEntry && microEntry.data;
