@@ -1,5 +1,5 @@
-const BUILD_TS='2027-01-02 16:26 IST'; // release build date (IST)
-const APP_VERSION=2226;
+const BUILD_TS='2027-01-02 18:47 IST'; // release build date (IST)
+const APP_VERSION=2227;
 const RADAR_SCORE_VERSION='v1419-recross-batches'; // Eligible on crossing the score floor at any time; selected model's evolving target and movement-based profit protection.
 
 // ── v1358: AN UNCAUGHT ERROR MUST NAME ITSELF ─────────────────────────────────────────────────
@@ -8873,8 +8873,12 @@ async function loadProfitLockStatus(){
     const aPct=Number(j.dynamicGtt.armPct);
     const tPct=Number(j.dynamicGtt.trailPct);
     if(Number.isFinite(aPct)&&Number.isFinite(tPct)){
-      const faPct=Number(j.dynamicGtt.flashArmPct)||1.71;
-      const ftPct=Number(j.dynamicGtt.flashTrailPct)||0.05;
+      const faPct=Number(j.dynamicGtt.flashArmPct)||1.60;
+      const ftPct=Number(j.dynamicGtt.flashTrailPct)||0.15;
+      const kVel=Number.isFinite(Number(j.dynamicGtt.kVel))?Number(j.dynamicGtt.kVel):0;
+      const vLb=Number.isFinite(Number(j.dynamicGtt.velLookbackMin))?Number(j.dynamicGtt.velLookbackMin):15;
+      const fkVel=Number.isFinite(Number(j.dynamicGtt.flashKVel))?Number(j.dynamicGtt.flashKVel):0;
+      const fvLb=Number.isFinite(Number(j.dynamicGtt.flashLookbackMin))?Number(j.dynamicGtt.flashLookbackMin):10;
       const nWin=Number(j.dynamicGtt.optWinnerCount)||0;
       const lastParam=j.dynamicGtt.activeParam||'arm';
       const lastP=j.dynamicGtt.lastSellProfitPct;
@@ -8882,10 +8886,10 @@ async function loadProfitLockStatus(){
       const lastTxt=Number.isFinite(Number(lastP))?` · last sell: ${Number(lastP)>=0?'+':''}${Number(lastP).toFixed(2)}%`:'';
       const winTxt=nWin>0?` (${nWin} winners)`:'';
       const reasonTxt=lastReason?` · ${lastReason}`:'';
-      window._rsDynamicGtt={armPct:aPct,trailPct:tPct,flashArmPct:faPct,flashTrailPct:ftPct,optWinnerCount:nWin,activeParam:lastParam,lastReason:lastReason||null,lastSellProfitPct:lastP??null};
+      window._rsDynamicGtt={armPct:aPct,trailPct:tPct,kVel,velLookbackMin:vLb,flashArmPct:faPct,flashTrailPct:ftPct,flashKVel:fkVel,flashLookbackMin:fvLb,optWinnerCount:nWin,activeParam:lastParam,lastReason:lastReason||null,lastSellProfitPct:lastP??null};
       if(badge){
         badge.textContent=`GTT +${aPct.toFixed(2)}%/-${tPct.toFixed(2)}% · Flash +${faPct.toFixed(2)}%/-${ftPct.toFixed(2)}%`;
-        badge.title=`D-060 Dual Winner Optimizer${winTxt}: Zerodha Trail GTT arms +${aPct.toFixed(2)}% / trails -${tPct.toFixed(2)}% · Server Peak-Sell Flash arms +${faPct.toFixed(2)}% / trails -${ftPct.toFixed(2)}%${reasonTxt}${lastTxt} · Never overwrites any manual Zerodha GTT`;
+        badge.title=`D-060 ITER-18 Velocity Optimizer${winTxt}: Zerodha Trail GTT arms +${aPct.toFixed(2)}%+${kVel}v (${vLb}m) / trails -${tPct.toFixed(2)}% · Server Peak-Sell Flash arms +${faPct.toFixed(2)}%+${fkVel}v (${fvLb}m) / trails -${ftPct.toFixed(2)}%${reasonTxt}${lastTxt} · Never overwrites any manual Zerodha GTT`;
       }
     }
   }
