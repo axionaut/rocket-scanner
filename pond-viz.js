@@ -505,10 +505,14 @@
   }
 
   function trailPtSec(p) {
-    if (!p) return null;
-    if (Number.isFinite(Number(p[3]))) return Number(p[3]);
-    const m = parseTrailMin(p[2]);
-    return m !== null ? m * 60 : null;
+    if (!Array.isArray(p)) return null;
+    if (p.length >= 4 && fin(p[3])) return p[3];
+    if (typeof p[2] === 'string' && p[2].length >= 5 && p[2][2] === ':') {
+      const hh = Number(p[2].slice(0, 2));
+      const mm = Number(p[2].slice(3, 5));
+      if (fin(hh) && fin(mm)) return (hh * 60 + mm) * 60;
+    }
+    return null;
   }
 
   // Strictly today's granular live trail (>= 09:15 IST, never prior-day dashed segments, never 5m-thinned).
@@ -2427,17 +2431,6 @@
   function isBuyZoneTracked(sym) {
     if (!sym) return false;
     return st.watchlist.has(sym) || sym === st.swarmPinSym || sym === st.swarmHoverSym;
-  }
-
-  function trailPtSec(p) {
-    if (!Array.isArray(p)) return null;
-    if (p.length >= 4 && fin(p[3])) return p[3];
-    if (typeof p[2] === 'string' && p[2].length >= 5 && p[2][2] === ':') {
-      const hh = Number(p[2].slice(0, 2));
-      const mm = Number(p[2].slice(3, 5));
-      if (fin(hh) && fin(mm)) return (hh * 60 + mm) * 60;
-    }
-    return null;
   }
 
   function evalWatchBuyZoneHit(d, bz, nowMs) {
